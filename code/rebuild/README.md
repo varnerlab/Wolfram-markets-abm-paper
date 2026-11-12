@@ -72,8 +72,8 @@ submit or publish the manuscript.
 ### Figure 1 TikZ presentation
 
 The active manuscript uses `paper-arxiv/figures/Fig1-RuleComparison.tex`
-for an enlarged example of the changed response and aligned complete rule
-tables. Rebuild with `python3 code/rebuild/RenderRuleFigure.py`, or use the
+for Rule 19280 as a base-three number, an enlarged example of the changed
+response, and aligned complete rule tables. Rebuild with `python3 code/rebuild/RenderRuleFigure.py`, or use the
 normal manuscript `make`. The renderer updates both copies of
 `Fig1-RuleQuench.pdf` and decodes the rule numbers without simulations.
 

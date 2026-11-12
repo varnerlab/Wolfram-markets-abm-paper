@@ -233,7 +233,7 @@ numbers are benchmarking and are out of scope; never propose adding them.
 headings, past tense throughout. Fixed order, matching the abstract,
 Introduction P4, and Discussion:
 
-1. Rule diagrams and paired snapshots (Fig. 1A--C), paired switch,
+1. Rule diagrams and paired snapshots (Fig. 1A--D), paired switch,
    matched Sell pulse, and single-entry rule screen (Tables S1, S2, S5, S6).
 2. Technical traders held: the transition survives removal of price feedback
    (Fig. 2A,B).
@@ -534,12 +534,14 @@ Before considering revised prose complete, ask:
   yes, simplify it.
 
 
-Figure 1 uses TikZ for the changed-response example (A) and the complete
-rule comparison (B), followed by paired market snapshots (C). Panel A
+Figure 1 uses TikZ for Rule 19280 as a base-three number (A), the
+changed-response example (B), and the complete rule comparison (C), followed
+by paired market snapshots (D). Panels A and C run from neighbor sum 8 on the
+left to 0 on the right, so the digits read as the rule number. Panel B
 shows three Buy neighbors and one Hold neighbor, with the center excluded
-from the input. Panel B aligns both rules across all nine neighbor sums;
+from the input. Panel C aligns both rules across all nine neighbor sums;
 the highlighted sum of one is the only changed response, Buy to Sell.
 The source is `paper-arxiv/figures/Fig1-RuleComparison.tex`, rebuilt by
 `code/rebuild/RenderRuleFigure.py` and the manuscript Makefile. Figure 1 contains no
 price or Sell-fraction curves. Cite Table S2 for the comparison over all
-starting markets and onset values; Fig. 1C shows the selected example only.
+starting markets and onset values; Fig. 1D shows the selected example only.

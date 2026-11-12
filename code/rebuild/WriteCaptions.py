@@ -17,17 +17,23 @@ def figure(name,width,caption,label):
 def main(output=None):
     m=json.loads((STUDY/'code/data/Rebuild-Figure-Metadata.json').read_text())
     seeds=', '.join(str(x) for x in m['figure4_seeds'][:-1])+', and '+str(m['figure4_seeds'][-1])
-    captions=[('Fig1-RuleQuench','0.95',rf'''The changed response and paired market decisions.
-\textbf{{(A)}}~The trader marked $i$ reads only its four neighbors: three
+    captions=[('Fig1-RuleQuench','0.95',rf'''Rule numbers, the changed response, and paired market decisions.
+\textbf{{(A)}}~Rule~19280 written as a base-three number. Each column is one
+neighbor sum $k$, with one example of four neighbors and the next intention
+$a_{{k}}$ that the rule assigns. Read from left to right, the nine intentions
+are the digits of the rule number, with place values $3^{{k}}$
+(Eq.~\ref{{eq:rule-index}}). The highlighted column is the response that the
+switch changes.
+\textbf{{(B)}}~The trader marked $i$ reads only its four neighbors: three
 Buys and one Hold give neighbor sum $c_{{i}}=1$. Its own current intention is
 not an input, and every arrangement with the same neighbor sum produces the
 same response.
-\textbf{{(B)}}~Complete lookup tables, with the baseline and switched rules
-aligned by neighbor sum. The highlighted column, $c=1$, is the only response
+\textbf{{(C)}}~Complete lookup tables, with the baseline and switched rules
+aligned by neighbor sum. The highlighted column, $k=1$, is the only response
 changed by the switch: Buy~(0) under Rule~19280 and Sell~(2) under
 Rule~19286. Blue, gray, and orange denote Buy~(0), Hold~(1), and Sell~(2);
 arrows indicate the neighbor-sum lookup, not completed trades.
-\textbf{{(C)}}~Paired $64\times64$ grids at the rule switch and after 100,
+\textbf{{(D)}}~Paired $64\times64$ grids at the rule switch and after 100,
 400, and 3,000 steps. The upper row retains the baseline rule; the lower
 assigns the new rule to 20\% of interior traders. Both markets share a
 1,000-step baseline, dealer depth $h=100$, and active technical traders. Starting

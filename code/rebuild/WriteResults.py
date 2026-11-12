@@ -45,7 +45,7 @@ def generate():
 their neighbors could turn a mixed market into one dominated by sellers.
 Rule~19286 differs from the baseline Rule~19280 in a single response:
 a trader with three neighbors in Buy and one in Hold chooses Sell rather
-than Buy (Fig.~\ref{{fig:rule-quench}}A,B). We paired each switched market
+than Buy (Fig.~\ref{{fig:rule-quench}}A--C). We paired each switched market
 with a no-switch control that kept Rule~19280 and shared its baseline
 history and first post-switch quoted price (Supplementary
 Table~\ref{{tab:campaigns}}). With active technical traders and dealer
@@ -56,7 +56,7 @@ reached a majority over the same period. The median onset fell from
 {r.loc[.2,'median_onset']:,.1f} steps at fraction $f=0.20$ to {r.loc[.25,'median_onset']:,.1f} steps at $f=0.25$
 (Supplementary Table~\ref{{tab:paired-switch}}). In the displayed pair,
 groups of sellers expanded after the rule switch while the control kept
-its mixture of decisions (Fig.~\ref{{fig:rule-quench}}C). A one-time
+its mixture of decisions (Fig.~\ref{{fig:rule-quench}}D). A one-time
 instruction did not have the same effect: setting the selected traders
 to Sell once at fraction $f=0.15$, 0.20, or 0.25 {pulse_description}
 (Supplementary Table~\ref{{tab:revision-pulse}}). Which response changed
