@@ -15,85 +15,59 @@
 #
 # Private helpers:
 #
-#   _countseats!(colorcounts, k, market)            one pass over the seats: intentions, colors, and budgets
+#   _countseats(market)                             the price-sensitive players, and the players who can buy and sell
 #   _traitmeans(market)                             the mean lean, conformity, and Hold share of the social players
 #   _snapshot(market, t)                            copies of the state of every seat at the end of step t
 #   _leaverframe(leaverlog)                         the leaver log of a run as a DataFrame with typed columns
 # ------------------------------------------------------------------------------------------------ #
 
 """
-    _countseats!(colorcounts::Matrix{Int64}, k::Int64, market::MySocialMarketModel) -> NamedTuple
+    _countseats(market::MySocialMarketModel) -> NamedTuple
 
-Count the players of the market at the end of a step, with one pass over the seats in seat order, and write
-the number of social players at each color into row `k` of `colorcounts`. A social player is the player in a
-seat with `market.pricesensitive[i] == false`. With the colors running from `-K` to `K` and
-`K = div(market.number_of_colors - 1, 2)`, column `s + K + 1` of row `k` gets the number of social players at
-color `s`. The function reads the intention of each player in `market.lastorders`, and compares the cash of
-each player with the dealer's price `P = dealerprice(market.dealer)`. The function does not allocate. This
-helper is private to `simulate(...)`.
+Count the players of the market at the end of a step, after new players have taken the seats of the players
+who left, with one pass over the seats in seat order. The function counts the players whose cash covers one
+share at the dealer's price `P = dealerprice(market.dealer)`, the players who own at least one share, and the
+price-sensitive players. The function does not allocate. This helper is private to `simulate(...)`.
 
 ### Arguments
-- `colorcounts::Matrix{Int64}`: the color counts of a run, one row per step and one column per color; the
-  function overwrites row `k`.
-- `k::Int64`: the row of `colorcounts` to write, the place of the step in the run.
 - `market::MySocialMarketModel`: the market; the function does not change it.
 
 ### Returns
-- `NamedTuple`: the fields `social`, the number of social players; `buy` and `sell`, the number of social
-  players whose intention in `market.lastorders` is Buy (`1`) or Sell (`-1`); `canbuy`, the number of all
-  players, social or price-sensitive, whose cash is at or above the price `P`; and `cansell`, the number of
-  all players who own at least one share.
+- `NamedTuple`: the fields `pricesensitive`, the number of price-sensitive players; `canbuy`, the number of
+  all players, social or price-sensitive, whose cash is at or above the price `P`; and `cansell`, the number
+  of all players who own at least one share.
 
 ### Example
 ```julia
-# market comes from build(MySocialMarketModel, ...) with 5 colors, after a step
-colorcounts = zeros(Int64, 1, 5);
-counts = SocialGraphMarkets._countseats!(colorcounts, 1, market);
-counts.buy / counts.social   # the share of the social players who intend to buy
+# market comes from build(MySocialMarketModel, ...), after a step
+counts = SocialGraphMarkets._countseats(market);
+counts.canbuy / length(market.cash)   # the share of the players who can buy one share
 ```
 """
-function _countseats!(colorcounts::Matrix{Int64}, k::Int64, market::MySocialMarketModel)::NamedTuple
+function _countseats(market::MySocialMarketModel)::NamedTuple
 
     # initialize -
     N = length(market.cash) # the number of seats
-    K = div(market.number_of_colors - 1, 2) # the colors run from -K to K
     price = dealerprice(market.dealer) # the dealer's price at the end of the step
-    social = 0 # the social players
-    buy = 0 # the social players who intend to buy
-    sell = 0 # the social players who intend to sell
+    pricesensitive = 0 # the price-sensitive players
     canbuy = 0 # the players whose cash covers one share at the dealer's price
     cansell = 0 # the players who own at least one share
 
-    # clear row k of the color counts -
-    for c in 1:market.number_of_colors
-        colorcounts[k, c] = 0
-    end
-
-    # go through the seats in seat order -
+    # go through the seats in seat order: can each player back a Buy order, and can it back a Sell order? -
     for i in 1:N
-
-        # every player, social or price-sensitive: can it back a Buy order, and can it back a Sell order? -
         if (market.cash[i] >= price)
             canbuy += 1
         end
         if (market.holdings[i] >= 1)
             cansell += 1
         end
-
-        # a social player: count its color, in column s + K + 1 for color s, and its intention -
-        if (market.pricesensitive[i] == false)
-            social += 1
-            colorcounts[k, market.colors[i] + K + 1] += 1
-            if (market.lastorders[i] == 1)
-                buy += 1
-            elseif (market.lastorders[i] == -1)
-                sell += 1
-            end
+        if (market.pricesensitive[i] == true)
+            pricesensitive += 1
         end
     end
 
     # return the counts -
-    return (social = social, buy = buy, sell = sell, canbuy = canbuy, cansell = cansell)
+    return (pricesensitive = pricesensitive, canbuy = canbuy, cansell = cansell)
 end
 
 """
@@ -258,16 +232,24 @@ example with a new entry mix from `setentrymix!(...)`, and run it again, with th
 the first run. The panic steps `panicsteps` and the snapshot steps `snapshots` are step numbers in the same
 count.
 
-In the steps inside `panicsteps`, the players in the seats of `panicgroup` intend to sell, social or
-price-sensitive. In every other step, the function passes no panic group to `step!(...)`. A run with an
-empty panic group, or with no panic step inside the run, is the same run as one without a panic.
+A player is social or price-sensitive. A social player, the player in a seat with
+`market.pricesensitive[i] == false`, reads the intentions of the traders its seat follows; a
+price-sensitive player reads the dealer's price. In the steps inside `panicsteps`, the players in the seats
+of `panicgroup` intend to sell, whether social or price-sensitive. In every other step, the function passes
+no panic group to `step!(...)`. A run with an empty panic group, or with no panic step inside the run, is
+the same run as one without a panic.
 
-The function measures each step after `step!(...)` returns, on the market at the end of the step, after the
-players who left have been replaced. A social player is the player in a seat with
-`market.pricesensitive[i] == false`. The base rules in the seats change only when a new player takes the
-seat of a player who leaves, so the function computes the three trait means at the first step of the run and
-in each step in which a player left, and keeps the means of the step before in every other step. A run
-stores nothing per seat in each step: the state of every seat is kept only in the snapshots.
+The record measures each step at two moments. The Buy share, the Sell share, and the color counts, the
+number of social players at each color, describe the players who held the seats during the step. The
+function `step!(...)` takes these counts after it stores the intentions of the step and before any player
+leaves, so a player who sells its last share and then leaves in that step still counts. The trait means are
+the mean lean, the mean conformity, and the mean Hold share of the policies of the social players. The trait
+means, the share of the players who can buy, the share of the players who can sell, and the number of
+price-sensitive players describe the market at the end of the step, after new players have taken the seats
+of the players who left. The base rules in the seats change only when a new player takes the seat of a
+player who leaves, so the function computes the trait means at the first step of the run and in each step
+in which a player left, and keeps the means of the step before in every other step. A run stores nothing per
+seat in each step: the state of every seat is kept only in the snapshots.
 
 ### Arguments
 - `market::MySocialMarketModel`: the market; the run changes it.
@@ -283,25 +265,26 @@ stores nothing per seat in each step: the state of every seat is kept only in th
     - `record::DataFrame`: one row per step of the run, with the columns
         - `step`: the step number.
         - `price`: the dealer's price after the fills of the step.
-        - `buyshare` and `sellshare`: the share of the social players whose intention in the step, in
-          `market.lastorders`, is Buy (`1`) or Sell (`-1`). A social player intends to buy at the Buy end
-          of the ladder and to sell at the Sell end.
+        - `buyshare` and `sellshare`: the share of the social players during the step who are at the Buy end
+          or at the Sell end of the ladder, the social players who intend to buy or to sell in the step.
+          Both shares come from the color counts of the step, before any player leaves.
         - `buys`, `sells`, `matched`, `dealer`, `filled`, `canceled`, `rejected`, `buyqueue`, `sellqueue`, and
           `left`: the counts of the step that `step!(...)` returns.
-        - `canbuy`: the share of all players, social or price-sensitive, whose cash is at or above the
-          dealer's price.
-        - `cansell`: the share of all players who own at least one share.
-        - `pricesensitive`: the number of price-sensitive players.
-        - `meanlean`, `meanconformity`, and `meanhold`: the mean, over the social players, of the lean, the
-          conformity, and the Hold share of the policy of each player. The traits of a policy are the means,
-          over its base rules, of the traits that `ruletraits(...)` returns.
+        - `canbuy`: the share of all players at the end of the step, social or price-sensitive, whose cash is
+          at or above the dealer's price.
+        - `cansell`: the share of all players at the end of the step who own at least one share.
+        - `pricesensitive`: the number of price-sensitive players at the end of the step.
+        - `meanlean`, `meanconformity`, and `meanhold`: the trait means at the end of the step, the mean, over
+          the social players, of the lean, the conformity, and the Hold share of the policy of each player.
+          The traits of a policy are the means, over its base rules, of the traits that `ruletraits(...)`
+          returns.
 
-      In a market with no social player, the two shares and the three means are `0.0`. The step, the
-      counts, and `pricesensitive` are `Int64` columns, and the price, the shares, and the means are
-      `Float64` columns.
-    - `colorcounts::Matrix{Int64}`: row `k` and column `s + K + 1`, with
-      `K = div(market.number_of_colors - 1, 2)`: the number of social players at color `s` after the `k`-th
-      step of the run.
+      With no social player, the two shares and the three trait means are `0.0`. The step, the counts, and
+      `pricesensitive` are `Int64` columns, and the price, the shares, and the trait means are `Float64`
+      columns.
+    - `colorcounts::Matrix{Int64}`: row `k` and column `s + K + 1`, with the colors running from `-K`, the
+      Sell end, to `K`, the Buy end, and `K = div(market.number_of_colors - 1, 2)`: the number of social
+      players at color `s` during the `k`-th step of the run, counted before any player leaves.
     - `snapshots::Vector{NamedTuple}`: one snapshot for each step in `snapshots` that the run reaches, in the
       order of the steps, with the fields `step`, `colors`, `cash`, `holdings`, `age` (the number of steps
       since the player in each seat entered), `rules`, and `pricesensitive`. The arrays of a snapshot are new
@@ -311,8 +294,8 @@ stores nothing per seat in each step: the state of every seat is kept only in th
       `holdings`. A run in which no player leaves gives an empty DataFrame with the same ten columns.
 
 ### Throws
-- `ArgumentError`: `number_of_steps` is negative, or a seat of `panicgroup` is outside `1` to the number of
-  seats.
+- `ArgumentError`: the number of steps `number_of_steps` is negative, or a seat of `panicgroup` is outside
+  `1` to the number of seats.
 
 ### Example
 ```julia
@@ -327,6 +310,7 @@ function simulate(market::MySocialMarketModel, number_of_steps::Int64; panicgrou
 
     # initialize -
     N = length(market.cash) # the number of seats
+    K = div(market.number_of_colors - 1, 2) # the colors run from -K, the Sell end, to K, the Buy end
     firststep = market.steps + 1 # the run continues from the last step of the market
     laststep = market.steps + number_of_steps # the last step of the run
 
@@ -366,6 +350,7 @@ function simulate(market::MySocialMarketModel, number_of_steps::Int64; panicgrou
         pricesensitive = zeros(Int64, number_of_steps), meanlean = zeros(Float64, number_of_steps),
         meanconformity = zeros(Float64, number_of_steps), meanhold = zeros(Float64, number_of_steps))
     colorcounts = zeros(Int64, number_of_steps, market.number_of_colors) # row k: the social players at each color
+    colorcount = zeros(Int64, market.number_of_colors) # the buffer that step!(...) fills in each step
     taken = NamedTuple[] # the snapshots of the run
     leaverlog = NamedTuple[] # one row for each player who leaves; step!(...) appends the rows
     means = (lean = 0.0, conformity = 0.0, hold = 0.0) # the trait means of the social players
@@ -380,8 +365,9 @@ function simulate(market::MySocialMarketModel, number_of_steps::Int64; panicgrou
             group = panic
         end
 
-        # 2. one step of the market, which appends a row to the leaver log for each player who leaves -
-        result = step!(market, t; panic = group, leaverlog = leaverlog)
+        # 2. one step of the market, which appends a row to the leaver log for each player who leaves, and fills
+        # the buffer with the social players at each color before any player leaves -
+        result = step!(market, t; panic = group, leaverlog = leaverlog, colorcount = colorcount)
 
         # 3. the counts of the step that step!(...) returns -
         columns.step[k] = t
@@ -397,20 +383,29 @@ function simulate(market::MySocialMarketModel, number_of_steps::Int64; panicgrou
         columns.sellqueue[k] = result.sellqueue
         columns.left[k] = result.left
 
-        # 4. one pass over the seats: the intentions and the colors of the social players, and the budgets of all -
-        counts = _countseats!(colorcounts, k, market)
-        if (counts.social > 0)
-            columns.buyshare[k] = counts.buy / counts.social
-            columns.sellshare[k] = counts.sell / counts.social
+        # 4. the players who held the seats during the step: copy the buffer into row k of the color counts -
+        social = 0 # the social players during the step
+        for c in 1:market.number_of_colors
+            colorcounts[k, c] = colorcount[c]
+            social += colorcount[c]
+        end
+
+        # the Buy share and the Sell share: the Buy end K is entry 2K + 1 of the buffer, and the Sell end -K is entry 1 -
+        if (social > 0)
+            columns.buyshare[k] = colorcount[2 * K + 1] / social
+            columns.sellshare[k] = colorcount[1] / social
         else # no social player: the two shares are 0.0
             columns.buyshare[k] = 0.0
             columns.sellshare[k] = 0.0
         end
+
+        # 5. the market at the end of the step, after new players are seated: the budgets and the price-sensitive players -
+        counts = _countseats(market)
         columns.canbuy[k] = counts.canbuy / N
         columns.cansell[k] = counts.cansell / N
-        columns.pricesensitive[k] = N - counts.social
+        columns.pricesensitive[k] = counts.pricesensitive
 
-        # 5. the trait means change only when a player leaves: compute them at the first step and after a leaver -
+        # 6. the trait means change only when a player leaves: compute them at the first step and after a leaver -
         if (k == 1 || result.left > 0)
             means = _traitmeans(market)
         end
@@ -418,7 +413,7 @@ function simulate(market::MySocialMarketModel, number_of_steps::Int64; panicgrou
         columns.meanconformity[k] = means.conformity
         columns.meanhold[k] = means.hold
 
-        # 6. a snapshot of every seat at the chosen steps -
+        # 7. a snapshot of every seat at the chosen steps -
         if (takesnapshot[k] == true)
             push!(taken, _snapshot(market, t))
         end
@@ -451,7 +446,7 @@ function between two runs of `simulate(...)`, to change the mix of the players w
 - `MySocialMarketModel`: the same market, with the new entry mix.
 
 ### Throws
-- `ArgumentError`: `mix` has a different number of colors from the market.
+- `ArgumentError`: the entry mix `mix` has a different number of colors from the market.
 
 ### Example
 ```julia
@@ -491,7 +486,7 @@ does not change the market.
 - `MyTraderPolicyModel`: the policy of the player in seat `i`.
 
 ### Throws
-- `ArgumentError`: `i` is outside `1` to the number of seats.
+- `ArgumentError`: the seat `i` is outside `1` to the number of seats.
 
 ### Example
 ```julia

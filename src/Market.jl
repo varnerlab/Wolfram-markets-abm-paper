@@ -11,7 +11,7 @@
 #
 #   dealerprice(dealer)                             the price of the dealer, its cash divided by its shares
 #   neighborhoodbin(total, followed, rounding)      the bin, from -4 to 4, of a social player
-#   step!(market, t; panic, leaverlog)              runs step t: intentions, orders, fills, then leaving and entering
+#   step!(market, t; panic, leaverlog, colorcount)  runs step t: intentions, orders, fills, then leaving and entering
 #
 # Private helpers:
 #
@@ -25,6 +25,7 @@
 #   _dropseatorders!(queue, leaving)                removes the orders of the players who leave
 #   _leavers!(rule, market, t, leaving)             marks the players who leave at the end of step t
 #   _seattraits(market, i)                          the mean lean, conformity, Hold share, and rest of seat i
+#   _countcolors!(colorcount, market)               the number of social players at each color
 # ------------------------------------------------------------------------------------------------ #
 
 """
@@ -972,8 +973,63 @@ function _seattraits(market::MySocialMarketModel, i::Int64)::NamedTuple
 end
 
 """
+    _countcolors!(colorcount::Vector{Int64}, market::MySocialMarketModel) -> Nothing
+
+Count the social players of the market at each color, with one pass over the seats in seat order, and write
+the counts into `colorcount`. A social player is the player in a seat with
+`market.pricesensitive[i] == false`. With the colors running from `-K`, the Sell end, to `K`, the Buy end,
+and `K = div(market.number_of_colors - 1, 2)`, entry `s + K + 1` of `colorcount` gets the number of social
+players at color `s`. A social player intends to buy exactly when it is at the Buy end, and to sell exactly
+when it is at the Sell end, so the last entry and the first entry of `colorcount` are also the numbers of
+social players who intend to buy and to sell. The function `step!(...)` calls this helper after it stores
+the intentions of the step in `market.lastorders` and before it marks the players who leave, so that the
+counts describe the players who held the seats during the step. The function does not allocate. This helper
+is private to the market code.
+
+### Arguments
+- `colorcount::Vector{Int64}`: the counts, one entry per color; the function overwrites every entry.
+- `market::MySocialMarketModel`: the market; the function does not change it.
+
+### Returns
+- `nothing`.
+
+### Throws
+- `ArgumentError`: the buffer `colorcount` does not have `market.number_of_colors` entries.
+
+### Example
+```julia
+# market comes from build(MySocialMarketModel, ...) with 5 colors
+colorcount = zeros(Int64, 5);
+SocialGraphMarkets._countcolors!(colorcount, market);
+colorcount[1]   # the number of social players at the Sell end, color -2
+```
+"""
+function _countcolors!(colorcount::Vector{Int64}, market::MySocialMarketModel)::Nothing
+
+    # check that the buffer has one entry for each color -
+    if (length(colorcount) != market.number_of_colors)
+        throw(ArgumentError("colorcount needs $(market.number_of_colors) entries, one for each color, but it has $(length(colorcount))"))
+    end
+
+    # initialize: clear every entry of the buffer -
+    K = div(market.number_of_colors - 1, 2) # the colors run from -K to K
+    fill!(colorcount, 0)
+
+    # go through the seats in seat order: entry s + K + 1 counts the social players at color s -
+    for i in eachindex(market.colors)
+        if (market.pricesensitive[i] == false)
+            colorcount[market.colors[i] + K + 1] += 1
+        end
+    end
+
+    # return nothing: the function changes colorcount in place -
+    return nothing
+end
+
+"""
     step!(market::MySocialMarketModel, t::Int64; panic::Union{Nothing, BitVector} = nothing,
-        leaverlog::Union{Nothing, Vector{NamedTuple}} = nothing) -> NamedTuple
+        leaverlog::Union{Nothing, Vector{NamedTuple}} = nothing,
+        colorcount::Union{Nothing, Vector{Int64}} = nothing) -> NamedTuple
 
 Run step `t` of the market. A step has eight parts, in this order:
 
@@ -987,7 +1043,10 @@ Run step `t` of the market. A step has eight parts, in this order:
    price (`_matchorders!(...)`).
 6. The dealer fills up to `market.dealer.limit` of the orders that are left, and the dealer's price moves
    (`_dealerfill!(...)`).
-7. The intentions of this step become `market.lastorders`, which the players read in the next step.
+7. The intentions of this step become `market.lastorders`, which the players read in the next step. When a
+   buffer `colorcount` is given, the function fills it with the number of social players at each color
+   (`_countcolors!(...)`). The count comes before any player leaves, so it describes the players who held
+   the seats during the step, including a player who sells its last share in the step and then leaves.
 8. Leaving and entering. The exit rule `market.exitrule` marks the players who leave at the end of step `t`
    (`_leavers!(...)`): under `NoExit()`, no player; under `ExitWhenEmpty()`, each player who entered before
    step `t` and owns no share or has cash below the dealer's price after the fills of step `t`; under
@@ -1022,6 +1081,10 @@ before the new player enters, with the fields
   player who is forced to sell in this step. The default `nothing` means no panic.
 - `leaverlog::Union{Nothing, Vector{NamedTuple}}`: the log of the players who leave (keyword argument); the
   function appends one row for each player who leaves. The default `nothing` means no log.
+- `colorcount::Union{Nothing, Vector{Int64}}`: a buffer with one entry per color (keyword argument), which
+  the function overwrites with the number of social players at each color during the step: entry
+  `s + K + 1` counts the social players at color `s`, with `K = div(market.number_of_colors - 1, 2)`. The
+  default `nothing` means no count and no extra work. The buffer does not change the returned NamedTuple.
 
 ### Returns
 - `NamedTuple`: the fields
@@ -1038,16 +1101,20 @@ before the new player enters, with the fields
     - `buyqueue` and `sellqueue`: the number of orders still waiting in each queue at the end of the step.
     - `left`: the number of players who left at the end of the step.
 
+### Throws
+- `ArgumentError`: a buffer `colorcount` is given that does not have `market.number_of_colors` entries.
+
 ### Example
 ```julia
-# market comes from build(MySocialMarketModel, ...) with exitrule = ExitWhenEmpty()
+# market comes from build(MySocialMarketModel, ...) with exitrule = ExitWhenEmpty() and 5 colors
 leavers = NamedTuple[];   # the rows of the players who leave
-result = step!(market, 1; leaverlog = leavers);
+colorcount = zeros(Int64, 5);   # the social players at each color during the step
+result = step!(market, 1; leaverlog = leavers, colorcount = colorcount);
 result.price   # the dealer's price after step 1
 ```
 """
 function step!(market::MySocialMarketModel, t::Int64; panic::Union{Nothing, BitVector} = nothing,
-    leaverlog::Union{Nothing, Vector{NamedTuple}} = nothing)::NamedTuple
+    leaverlog::Union{Nothing, Vector{NamedTuple}} = nothing, colorcount::Union{Nothing, Vector{Int64}} = nothing)::NamedTuple
 
     # initialize -
     N = length(market.cash) # the number of seats
@@ -1075,6 +1142,11 @@ function step!(market::MySocialMarketModel, t::Int64; panic::Union{Nothing, BitV
 
     # 7. the intentions of this step are what the players read in the next step -
     market.lastorders = orders
+
+    # when a buffer is given, count the social players at each color, before any player leaves -
+    if (colorcount !== nothing)
+        _countcolors!(colorcount, market)
+    end
 
     # 8. leaving and entering: the exit rule of the market marks every player who leaves -
     left = _leavers!(market.exitrule, market, t, leaving)

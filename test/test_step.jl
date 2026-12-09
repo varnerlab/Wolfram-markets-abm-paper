@@ -48,3 +48,17 @@ end
     left = sum(step!(market, t).left for t in 1:200)
     @test 0.007 < left / (200 * 1024) < 0.013
 end
+
+@testset "the color count of a step" begin
+    market = smallmarket()
+    control = smallmarket()
+    K = div(market.number_of_colors - 1, 2)
+    colorcount = zeros(Int64, market.number_of_colors)
+    for t in 1:50
+        result = step!(market, t; colorcount = colorcount)
+        @test result == step!(control, t)                                 # the buffer does not change the step
+        social = findall(.!market.pricesensitive)
+        @test sum(colorcount) == length(social)
+        @test colorcount == [count(==(s), market.colors[social]) for s in -K:K]
+    end
+end

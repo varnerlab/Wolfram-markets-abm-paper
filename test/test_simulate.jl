@@ -50,3 +50,33 @@ end
     @test all(==(-1), market.lastorders[1:3])                               # panicking price-sensitive traders intend to sell
     @test run.record.sells[5] >= 3                                          # and place Sell orders
 end
+
+@testset "the shares count the players who leave in the step" begin
+    market = smallmarket(exitrule = ExitWhenEmpty(), mix = (lean = 0.0, conformity = 0.0, hold = 1000.0, pricesensitive = 0.0))   # every rule is all Hold
+    market.news = 0.0
+    market.holdings[1:10] .= 1
+    run = simulate(market, 1; panicgroup = collect(1:10), panicsteps = 1:1)   # the ten panicking players sell their last share and leave
+    @test run.record.sells[1] == 10 && run.record.left[1] == 10
+    @test run.record.sellshare[1] == 10 / 1024 && run.record.buyshare[1] == 0.0
+    @test run.colorcounts[1, 1] == 10 && sum(run.colorcounts[1, :]) == 1024
+end
+
+@testset "a continued run equals one run" begin
+    m1 = smallmarket(exitrule = ExitWhenEmpty())
+    m2 = smallmarket(exitrule = ExitWhenEmpty())
+    a = simulate(m1, 100)
+    b = simulate(m1, 50)
+    c = simulate(m2, 150)
+    @test vcat(a.record, b.record) == c.record
+    @test vcat(a.colorcounts, b.colorcounts) == c.colorcounts
+    @test vcat(a.leavers, b.leavers) == c.leavers
+end
+
+@testset "an empty panic group changes nothing" begin
+    @test simulate(smallmarket(), 400; panicgroup = Int64[], panicsteps = 201:250).record == simulate(smallmarket(), 400).record
+end
+
+@testset "an entry mix with another number of colors" begin
+    market = smallmarket()
+    @test_throws ArgumentError setentrymix!(market, build(MyEntryMixModel, (colors = 7, lean = 0.0, conformity = 0.0, hold = 0.0, pricesensitive = 0.0)))
+end
