@@ -51,9 +51,27 @@ intentions of the traders its seat follows, and a price-sensitive player reads o
 Every player holds cash and a whole number of shares.
 
 In step ``t``, the player in seat ``i`` forms the intention ``x_i(t)``: Buy (``1``), Hold (``0``), or
-Sell (``-1``). The followers of seat ``i`` read the intention ``x_i(t)`` in step ``t + 1``, whether or
-not the player could back the intention with cash or a share. Every player starts with a Hold
-intention, so in step ``1`` every social player reads Hold from every trader it follows.
+Sell (``-1``). The orders of the player in step ``t`` come from the intention ``x_i(t)``, and so do the
+Buy share and the Sell share of step ``t`` (see [What a run records](@ref)). The followers of seat ``i``
+read the shown intention ``\hat{x}_i(t)`` of seat ``i`` in step ``t + 1``, whether or not the player
+could back the intention ``x_i(t)`` with cash or a share. The shown intention ``\hat{x}_i(t)`` equals the
+intention ``x_i(t)`` when the player in seat ``i`` stays, and it is Hold when the player in seat ``i``
+leaves at the end of step ``t`` and a new player takes the seat:
+
+```math
+\hat{x}_i(t) =
+\begin{cases}
+x_i(t) & \text{if the player in seat } i \text{ stays after step } t, \\
+0 & \text{if the player in seat } i \text{ leaves at the end of step } t.
+\end{cases}
+```
+
+The followers of a seat therefore never read the last intention of a player who leaves. Under the exit
+rule `ExitWhenEmpty()`, for example, a player who sells its last share in step ``t`` leaves at the end of
+step ``t``, and its followers read Hold, not its intention ``x_i(t)``, in step ``t + 1``. Under the exit
+rule `NoExit()`, no player leaves, and the shown intention ``\hat{x}_i(t)`` always equals the intention
+``x_i(t)``. The market starts with the shown intention ``\hat{x}_i(0) = 0`` at every seat, so in step
+``1`` every social player reads Hold from every trader it follows.
 
 ## The hidden color
 
@@ -61,7 +79,7 @@ Each social player has a hidden color ``s_i(t)``, a whole number from ``-K`` to 
 `colors` gives the number of colors ``C = 2K + 1``, an odd number at least ``3``. The examples on this
 site use ``C = 5`` colors, so ``K = 2``. The colors form a ladder from the Sell end ``-K`` to the Buy
 end ``K``, and the colors from ``-K + 1`` to ``K - 1`` are the middle colors. The color ``s_i(t)`` is
-hidden: the followers of a seat see only the intention ``x_i(t)`` of its player. The intention
+hidden: the followers of seat ``i`` read only its shown intention ``\hat{x}_i(t)``. The intention
 ``x_i(t)`` of a social player follows from its color ``s_i(t)``:
 
 ```math
@@ -76,15 +94,16 @@ x_i(t) =
 ## The bin and its rounding
 
 In step ``t``, a social player in seat ``i`` looks at each trader ``j`` in its follow set ``F_i`` with
-the chance ``\alpha_{ij}``, and adds up the intentions ``x_j(t - 1)`` of the traders it looks at. With
-``\xi_{ij}(t) = 1`` when the player looks at trader ``j`` and ``\xi_{ij}(t) = 0`` otherwise, the sum
-``z_i(t)`` is:
+the chance ``\alpha_{ij}``, and adds up the shown intentions ``\hat{x}_j(t - 1)`` of the traders it looks
+at. With ``\xi_{ij}(t) = 1`` when the player looks at trader ``j`` and ``\xi_{ij}(t) = 0`` otherwise, the
+sum ``z_i(t)`` is:
 
 ```math
-z_i(t) = \sum_{j \in F_i} \xi_{ij}(t)\, x_j(t - 1)
+z_i(t) = \sum_{j \in F_i} \xi_{ij}(t)\, \hat{x}_j(t - 1)
 ```
 
-A trader that the player does not look at adds nothing to the sum ``z_i(t)``, as a Hold intention would.
+A trader that the player does not look at adds nothing to the sum ``z_i(t)``, as a shown intention of
+Hold would.
 For a player who follows at least one trader, the bin ``b_i(t)`` rescales the sum ``z_i(t)`` to the
 range from ``-4`` to ``4`` and rounds it to the nearest whole number:
 
@@ -292,15 +311,16 @@ are canceled. A new player takes the seat at the end of the same step ``t`` and 
 the followers, and the attention weights of the seat. The new player is price-sensitive with the chance
 ``q`` and social otherwise, and it draws its policy from the entry mix and its averaging window
 ``w_i`` and band width ``\beta_i`` from their ranges. The new player starts with the starting cash (the
-setting `cash`), the starting shares (the setting `holdings`), the color ``0``, and a Hold intention,
-which the followers of the seat read in step ``t + 1``.
+setting `cash`), the starting shares (the setting `holdings`), and the color ``0``. The shown intention
+of the seat is Hold, ``\hat{x}_i(t) = 0``, so in step ``t + 1`` the followers of the seat read Hold, not
+the last intention ``x_i(t)`` of the player who left.
 
 ## The order of a step
 
 A step ``t`` runs eight parts, in this order:
 
-1. Each social player forms its new color ``s_i(t)`` and its intention ``x_i(t)`` from the intentions
-   ``x_j(t - 1)`` of the step before.
+1. Each social player forms its new color ``s_i(t)`` and its intention ``x_i(t)`` from the shown
+   intentions ``\hat{x}_j(t - 1)`` of the step before.
 2. Each price-sensitive player forms its intention ``x_i(t)`` from the dealer's price ``P`` at the start
    of the step.
 3. The intentions that the players can back become orders at the backs of the two queues, with the
@@ -308,14 +328,15 @@ A step ``t`` runs eight parts, in this order:
 4. The orders that have waited ``\tau`` steps are canceled.
 5. The orders at the fronts of the two queues trade with each other at the dealer's price ``P``.
 6. The dealer fills up to ``L`` of the orders that are left, and its price ``P`` moves.
-7. The intentions ``x_i(t)`` of the step replace the intentions ``x_i(t - 1)`` as the intentions that
-   the followers read in step ``t + 1``.
-8. The exit rule marks the players who leave, a new player takes each of their seats, and the orders of
-   the players who left are removed from the two queues.
+7. The intentions ``x_i(t)`` of the step become the shown intentions ``\hat{x}_i(t)`` that the followers
+   read in step ``t + 1``, in place of the shown intentions ``\hat{x}_i(t - 1)``.
+8. The exit rule marks the players who leave, a new player takes each of their seats, and the shown
+   intention ``\hat{x}_i(t)`` of each of these seats becomes Hold. The orders of the players who left
+   are removed from the two queues.
 
-Every social player reads the intentions ``x_j(t - 1)`` of the step before, and every price-sensitive
-player reads the same price ``P``, so the order of the seats within parts 1 and 2 does not change any
-color or intention. The function `step!(market, t)` runs one step, and the function
+Every social player reads the shown intentions ``\hat{x}_j(t - 1)`` of the step before, and every
+price-sensitive player reads the same price ``P``, so the order of the seats within parts 1 and 2 does
+not change any color or intention. The function `step!(market, t)` runs one step, and the function
 `simulate(market, number_of_steps)` runs many steps and records them.
 
 ## What a run records

@@ -338,7 +338,9 @@ agree.
 - `colors::Vector{Int64}`: the hidden color of the player in each seat, from `-K` to `K`.
 - `lastorders::Vector{Int64}`: the intention of the player in each seat in the last step: Buy (`1`),
   Hold (`0`), or Sell (`-1`). The followers of a seat read this intention, whether or not the player could
-  back it with cash or a share.
+  back it with cash or a share. At the seat of a player who left at the end of the last step, the entry is
+  Hold (`0`), the intention of the new player, so the followers never read the last intention of a player
+  who leaves.
 - `cash::Vector{Float64}`: the cash of the player in each seat.
 - `holdings::Vector{Int64}`: the shares that the player in each seat owns.
 - `born::Vector{Int64}`: the step at which the player in each seat entered, `0` for the players who start
@@ -391,7 +393,7 @@ mutable struct MySocialMarketModel
     rules::Matrix{Int64} # seat i, column s + K => the rule number of the base rule for middle color s
     pricesensitive::Vector{Bool} # whether the player in each seat is price-sensitive
     colors::Vector{Int64} # the hidden color of each player
-    lastorders::Vector{Int64} # last step's intention of each player: 1 Buy, 0 Hold, -1 Sell
+    lastorders::Vector{Int64} # last step's intention of each seat, Hold for a new player: 1 Buy, 0 Hold, -1 Sell
     cash::Vector{Float64} # each player's cash
     holdings::Vector{Int64} # the shares each player owns
     born::Vector{Int64} # the step at which each player entered, 0 at the start

@@ -68,11 +68,13 @@ and draws the rest of its settings from the random stream `market.entryrng`, in 
 Draws 2 to 4 happen for every player, price-sensitive or social, so that every entry uses the same number
 of random numbers. A step uses the base rules only of a social player, and the window and the band width
 only of a price-sensitive player. The new player starts with the cash `market.startcash`, the shares
-`market.startholdings`, color `0`, and a Hold intention (`0`). The entry `market.born[i]` records the step
-`t`. The moving average `market.average[i]` of the price starts at the dealer's price `P`, and the spread
-`market.spread[i]`, the average distance of the price from the moving average, starts at `0.01 ⋅ P`. The
-function does not change the two queues. This helper is private to the market code; the market builder
-`build(MySocialMarketModel, ...)` calls it for every seat at step `0`.
+`market.startholdings`, color `0`, and a Hold intention: the entry `market.lastorders[i]` becomes `0`, so
+the followers of seat `i` read Hold in the next step, and never the last intention of a player who left
+the seat. The entry `market.born[i]` records the step `t`. The moving average `market.average[i]` of the
+price starts at the dealer's price `P`, and the spread `market.spread[i]`, the average distance of the
+price from the moving average, starts at `0.01 ⋅ P`. The function does not change the two queues. This
+helper is private to the market code; the market builder `build(MySocialMarketModel, ...)` calls it for
+every seat at step `0`.
 
 ### Arguments
 - `market::MySocialMarketModel`: the market; the function changes the entries of seat `i`.
@@ -233,8 +235,9 @@ end
 
 Form the new color and the new intention of each social player in a step of the market. A social player
 is a player who is not price-sensitive, the player in a seat with `market.pricesensitive[i] == false`.
-The update is synchronous: every player reads `market.lastorders`, the intentions of the last step, and
-the function never changes `market.lastorders`. The function goes through the seats in seat order. For
+The update is synchronous: every player reads `market.lastorders`, the intentions of the last step, with
+Hold (`0`) at the seat of each player who left at the end of the last step, and the function never
+changes `market.lastorders`. The function goes through the seats in seat order. For
 the player in seat `i`, with the colors running from `-K` to `K` and
 `K = div(market.number_of_colors - 1, 2)`:
 
@@ -453,8 +456,8 @@ position from `1` to `k`, and the seats at the two positions swap places. The sh
 in every step, whatever the intentions are, so that a run and a second run that differs in one setting use
 the same random numbers in the shuffle. The
 function never changes `orders` or `market.lastorders`: the followers of a seat read the intention of its
-player in the next step, whether or not the player could back that intention. This helper is private to
-the market code.
+player in the next step, whether or not the player could back that intention, unless the player leaves at
+the end of the step. This helper is private to the market code.
 
 ### Arguments
 - `market::MySocialMarketModel`: the market; the function changes the two queues and the random stream
@@ -1043,16 +1046,18 @@ Run step `t` of the market. A step has eight parts, in this order:
    price (`_matchorders!(...)`).
 6. The dealer fills up to `market.dealer.limit` of the orders that are left, and the dealer's price moves
    (`_dealerfill!(...)`).
-7. The intentions of this step become `market.lastorders`, which the players read in the next step. When a
-   buffer `colorcount` is given, the function fills it with the number of social players at each color
-   (`_countcolors!(...)`). The count comes before any player leaves, so it describes the players who held
-   the seats during the step, including a player who sells its last share in the step and then leaves.
+7. The intentions of this step become `market.lastorders`, which the players read in the next step,
+   except at the seats of the players who leave in part 8. When a buffer `colorcount` is given, the
+   function fills it with the number of social players at each color (`_countcolors!(...)`). The count
+   comes before any player leaves, so it describes the players who held the seats during the step,
+   including a player who sells its last share in the step and then leaves.
 8. Leaving and entering. The exit rule `market.exitrule` marks the players who leave at the end of step `t`
    (`_leavers!(...)`): under `NoExit()`, no player; under `ExitWhenEmpty()`, each player who entered before
    step `t` and owns no share or has cash below the dealer's price after the fills of step `t`; under
    `RandomTurnover(chance)`, the player in each seat with the chance `chance`. Then the function goes
    through the players who leave in seat order: it appends a row for the player in seat `i` to
-   `leaverlog`, when a log is given, and then puts a new player in seat `i` with `_enter!(market, i, t)`.
+   `leaverlog`, when a log is given, and then puts a new player in seat `i` with `_enter!(market, i, t)`,
+   which sets `market.lastorders[i]` to Hold (`0`).
    Last, the orders of the players who left are removed from the two queues (`_dropseatorders!(...)`).
 
 A player in the panic group, the seats with `panic[i] == true`, intends to sell in this step, social or
@@ -1140,7 +1145,7 @@ function step!(market::MySocialMarketModel, t::Int64; panic::Union{Nothing, BitV
     fills = _dealerfill!(market)
     price = dealerprice(market.dealer) # the price after the fills; leaving and entering do not change it
 
-    # 7. the intentions of this step are what the players read in the next step -
+    # 7. the intentions of this step are what the players read in the next step; part 8 sets the seat of each player who leaves to Hold -
     market.lastorders = orders
 
     # when a buffer is given, count the social players at each color, before any player leaves -
