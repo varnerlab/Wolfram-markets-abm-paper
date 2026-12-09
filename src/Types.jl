@@ -1,8 +1,10 @@
 # ------------------------------------------------------------------------------------------------ #
 # Types.jl
 #
-# The types of the trader policy and of the entry mix. Each type is a mutable struct with an empty
-# constructor; the `build(...)` methods in Factory.jl fill the fields in and check the settings.
+# The types of the trader policy, the entry mix, the social graph, and the market. Each model type
+# except MyOrderModel is a mutable struct with an empty constructor; the `build(...)` methods in
+# Factory.jl fill the fields in and check the settings. An order is created directly, with
+# MyOrderModel(trader, side, step).
 #
 # Public types:
 #
@@ -11,6 +13,14 @@
 #   AbstractSocialGraphKind the family of graph kinds, with the tags GridSocialGraph, RandomSocialGraph,
 #                           PreferentialSocialGraph, and SmallWorldSocialGraph
 #   MySocialGraphModel      the social graph: whom each trader follows, and how much attention it pays
+#   MyOrderModel            one order in the buy queue or the sell queue
+#   MyDealerModel           the constant-product dealer that fills orders and sets the price
+#   AbstractExitRule        the family of exit rules, with the tags NoExit, ExitWhenEmpty, and
+#                           RandomTurnover
+#   AbstractBinRounding     the family of bin roundings, with the tags RoundHalfTowardZero and
+#                           RoundHalfDown
+#   MySocialMarketModel     the market: the graph, the dealer, the two queues, and the state of
+#                           the player in each seat
 # ------------------------------------------------------------------------------------------------ #
 
 """
@@ -154,4 +164,261 @@ mutable struct MySocialGraphModel
 
     # empty constructor: new() makes a graph with no fields set; build(...) in Factory.jl fills them in -
     MySocialGraphModel() = new()
+end
+
+"""
+    struct MyOrderModel
+
+One order in the buy queue or the sell queue of the market. An order asks to buy or to sell one share.
+
+### Fields
+- `trader::Int64`: the number of the trader who placed the order, from `1` to the number of traders.
+- `side::Int64`: Buy (`1`) or Sell (`-1`).
+- `step::Int64`: the step at which the trader placed the order.
+
+### How to create one
+Call `MyOrderModel(trader, side, step)`, e.g., `MyOrderModel(7, 1, 12)` for a Buy order that trader `7`
+placed at step `12`.
+"""
+struct MyOrderModel
+    trader::Int64 # the trader who placed the order
+    side::Int64 # 1 Buy, -1 Sell
+    step::Int64 # the step at which the order was placed
+end
+
+"""
+    mutable struct MyDealerModel
+
+The constant-product dealer of the market. Orders at the fronts of the buy queue and the sell queue trade
+with each other, and the dealer fills the orders that are left over. The dealer keeps the product of its
+cash and its shares fixed. The price of the dealer is its cash divided by its shares, the value that
+`dealerprice(...)` returns.
+
+### Fields
+- `cash::Float64`: the dealer's cash `W`.
+- `shares::Float64`: the dealer's shares `Q`.
+- `limit::Int64`: the most orders the dealer fills in one step.
+
+### How to create one
+Call `build(MyDealerModel, (price = 100.0, depth = 5.0, number_of_traders = 65536, limit_per_trader = 10 / 225))`,
+defined in Factory.jl.
+"""
+mutable struct MyDealerModel
+
+    # data -
+    cash::Float64 # the dealer's cash W
+    shares::Float64 # the dealer's shares Q
+    limit::Int64 # the most orders filled in one step
+
+    # empty constructor: new() makes a dealer with no fields set; build(...) in Factory.jl fills them in -
+    MyDealerModel() = new()
+end
+
+"""
+    abstract type AbstractExitRule end
+
+The family of exit rules. The market has one seat for each trader of the social graph, and the player in
+a seat is the trader who trades from it. An exit rule says when a player leaves the market; a new player
+then takes the seat. The members are [`NoExit`](@ref), [`ExitWhenEmpty`](@ref), and
+[`RandomTurnover`](@ref). We pass a member as the `exitrule` setting of `build(MySocialMarketModel, ...)`.
+"""
+abstract type AbstractExitRule end
+
+# Exit-rule types. NoExit and ExitWhenEmpty are tag types with no fields; RandomTurnover holds its
+# chance. We create one with parentheses, e.g., NoExit() or RandomTurnover(0.001) -
+
+"""
+    struct NoExit <: AbstractExitRule
+
+A tag for a closed market: no player leaves, and no new player enters. The total cash and the total
+shares of the traders and the dealer stay fixed.
+"""
+struct NoExit <: AbstractExitRule end
+
+"""
+    struct ExitWhenEmpty <: AbstractExitRule
+
+A tag for an open market in which a player leaves when it has no shares, or when its cash is below the
+dealer's price. The check runs at the end of each step, and a player does not leave in the step in which
+it entered. A new player takes the seat of each player who leaves.
+"""
+struct ExitWhenEmpty <: AbstractExitRule end
+
+"""
+    struct RandomTurnover <: AbstractExitRule
+
+An exit rule for random turnover: at the end of each step, the player in each seat leaves with the chance
+`chance`, whatever its cash and its shares, and a new player takes the seat.
+
+### Fields
+- `chance::Float64`: the chance, from `0` to `1`, that the player in a seat leaves in one step. The
+  market builder `build(MySocialMarketModel, ...)` checks the range.
+
+### How to create one
+Call `RandomTurnover(0.001)`.
+"""
+struct RandomTurnover <: AbstractExitRule
+    chance::Float64 # the chance that the player in a seat leaves in one step
+end
+
+"""
+    abstract type AbstractBinRounding end
+
+The family of bin roundings. The bin of a social trader, a trader who reads the traders it follows, is
+the value `4 ⋅ total / followed` rounded to a whole number from `-4` to `4`. Here `total` is the sum of
+the intentions, Buy (`1`), Hold (`0`), or Sell (`-1`), that the trader sees from the last step, and
+`followed` is the number of traders it follows. A bin rounding says which way a value exactly halfway
+between two whole numbers goes. The members are [`RoundHalfTowardZero`](@ref), the default, and
+[`RoundHalfDown`](@ref). A half occurs only for a trader who does not follow exactly 4 traders, so the
+two roundings give the same bins on a grid social graph, where every trader follows 4 traders. We pass a
+member as the `rounding` setting of `build(MySocialMarketModel, ...)`.
+"""
+abstract type AbstractBinRounding end
+
+# Bin-rounding tag types. A tag type has no fields. We create one with empty parentheses, e.g.,
+# RoundHalfTowardZero(), and pass it to build(...) to choose how the bin rounds a half -
+
+"""
+    struct RoundHalfTowardZero <: AbstractBinRounding
+
+A tag for the bin rounding that sends a half toward bin `0`: `1.5` becomes bin `1`, and `-1.5` becomes
+bin `-1`. This rounding treats Buy and Sell alike, and it is the default.
+"""
+struct RoundHalfTowardZero <: AbstractBinRounding end
+
+"""
+    struct RoundHalfDown <: AbstractBinRounding
+
+A tag for the bin rounding that sends a half down, toward Sell: `1.5` becomes bin `1`, and `-1.5` becomes
+bin `-2`.
+"""
+struct RoundHalfDown <: AbstractBinRounding end
+
+"""
+    mutable struct MySocialMarketModel
+
+The market of traders on a social graph. The market has one seat for each trader of the social graph. A
+seat keeps its place in the graph: the traders it follows, its followers, and its attention weights. The
+player in a seat is the trader who trades from it, and in an open market a new player takes the seat of a
+player who leaves.
+
+A player is social or price-sensitive. A social player has a hidden color from `-K`, the Sell end, to
+`K`, the Buy end, with `K = div(number_of_colors - 1, 2)`, and one base rule for each middle color
+`-K + 1` to `K - 1`. In each step, a social player reads the intentions of the traders it follows, and the
+base rule for its own color gives a signal that moves the color one step up (Buy), keeps the color (Hold),
+or moves the color one step down (Sell). A social player at the Buy end intends to buy, a social player at
+the Sell end intends to sell, and both return to color `0` in the next step; every other social player
+intends to hold. A price-sensitive player does not read the traders its seat follows. It keeps a moving
+average `μ` of the price and the average distance `σ` of the price from `μ`. With its band width `β`, it
+intends to buy when the price falls below the band `μ ± β ⋅ σ`, and to sell when the price rises above
+that band.
+
+Each player holds cash and shares, and an intention becomes an order only when the player can back it.
+Orders wait in the buy queue and the sell queue, first in, first out, and the dealer fills the orders that
+are left over and sets the price. Each mechanism draws from its own random stream, a seeded random number
+generator, so that two runs that differ in one setting use the same random numbers wherever the two runs
+agree.
+
+### Fields
+- `graph::MySocialGraphModel`: the social graph: whom each seat follows, and its attention weights.
+- `dealer::MyDealerModel`: the dealer, which fills the orders that are left over and sets the price.
+- `number_of_colors::Int64`: the number of hidden colors, an odd number at least `3`.
+- `rules::Matrix{Int64}`: the base rules, of size `N × (number_of_colors - 2)`, where `N` is the number
+  of seats. Row `i` and column `s + K` hold the rule number of the player in seat `i` for middle color
+  `s`. A price-sensitive player has base rules too, which a step does not use.
+- `pricesensitive::Vector{Bool}`: whether the player in each seat is price-sensitive.
+- `colors::Vector{Int64}`: the hidden color of the player in each seat, from `-K` to `K`.
+- `lastorders::Vector{Int64}`: the intention of the player in each seat in the last step: Buy (`1`),
+  Hold (`0`), or Sell (`-1`). The followers of a seat read this intention, whether or not the player could
+  back it with cash or a share.
+- `cash::Vector{Float64}`: the cash of the player in each seat.
+- `holdings::Vector{Int64}`: the shares that the player in each seat owns.
+- `born::Vector{Int64}`: the step at which the player in each seat entered, `0` for the players who start
+  the market.
+- `buyqueue::MyQueue{MyOrderModel}`: the Buy orders that wait to fill.
+- `sellqueue::MyQueue{MyOrderModel}`: the Sell orders that wait to fill.
+- `news::Float64`: the chance that a social player moves one more color, up or down, in a step.
+- `patience::Int64`: the number of steps an order waits before it is canceled.
+- `activity::Float64`: the chance that a price-sensitive player acts in a step.
+- `windows::Tuple{Float64, Float64}`: the shortest and the longest averaging window, in steps. Each new
+  player draws its window uniformly from this range.
+- `bands::Tuple{Float64, Float64}`: the narrowest and the widest band width. Each new player draws its
+  band width uniformly from this range.
+- `window::Vector{Float64}`: the averaging window of the player in each seat, in steps.
+- `band::Vector{Float64}`: the band width `β` of the player in each seat.
+- `average::Vector{Float64}`: the moving average `μ` of the price for the player in each seat.
+- `spread::Vector{Float64}`: the average distance `σ` of the price from `μ` for the player in each seat.
+- `entrymix::MyEntryMixModel`: the entry mix, the distribution from which a new player draws whether it
+  is price-sensitive and its base rules.
+- `exitrule::AbstractExitRule`: the exit rule, which says when a player leaves: `NoExit()`,
+  `ExitWhenEmpty()`, or `RandomTurnover(chance)`.
+- `rounding::AbstractBinRounding`: the bin rounding, `RoundHalfTowardZero()` or `RoundHalfDown()`.
+- `startcash::Float64`: the cash of a new player.
+- `startholdings::Int64`: the shares of a new player.
+- `steps::Int64`: the number of steps the market has run.
+- `attentionrng::Xoshiro`: the random stream that decides whether a player looks at each trader it
+  follows.
+- `newsrng::Xoshiro`: the random stream of the news.
+- `pricerng::Xoshiro`: the random stream that decides whether a price-sensitive player acts.
+- `orderrng::Xoshiro`: the random stream that shuffles the new orders of a step.
+- `entryrng::Xoshiro`: the random stream from which each new player draws whether it is price-sensitive,
+  its base rules, its window, and its band width.
+
+The four fields `window`, `band`, `average`, and `spread` have one entry per seat, and a step uses an
+entry only where the player in the seat is price-sensitive.
+
+### How to create one
+Call `build(MySocialMarketModel, (graph = graph, dealer = dealer, entrymix = mix, colors = 5, news = 0.01, patience = 5, activity = 0.1, windows = (10.0, 40.0), bands = (1.0, 2.0), cash = 1000.0, holdings = 10, exitrule = NoExit(), rounding = RoundHalfTowardZero(), seed = 1))`,
+defined in Factory.jl.
+"""
+mutable struct MySocialMarketModel
+
+    # the parts of the market -
+    graph::MySocialGraphModel # whom each seat follows
+    dealer::MyDealerModel # the dealer that fills the orders left over and sets the price
+    number_of_colors::Int64 # the number of hidden colors
+
+    # the players in the seats -
+    rules::Matrix{Int64} # seat i, column s + K => the rule number of the base rule for middle color s
+    pricesensitive::Vector{Bool} # whether the player in each seat is price-sensitive
+    colors::Vector{Int64} # the hidden color of each player
+    lastorders::Vector{Int64} # last step's intention of each player: 1 Buy, 0 Hold, -1 Sell
+    cash::Vector{Float64} # each player's cash
+    holdings::Vector{Int64} # the shares each player owns
+    born::Vector{Int64} # the step at which each player entered, 0 at the start
+
+    # the queues -
+    buyqueue::MyQueue{MyOrderModel} # Buy orders waiting to fill
+    sellqueue::MyQueue{MyOrderModel} # Sell orders waiting to fill
+
+    # settings -
+    news::Float64 # the chance of a random move of one color
+    patience::Int64 # steps an order waits before it is canceled
+    activity::Float64 # the chance a price-sensitive player acts in a step
+
+    # the price-sensitive players: the two ranges, and one entry per seat -
+    windows::Tuple{Float64, Float64} # the shortest and the longest averaging window
+    bands::Tuple{Float64, Float64} # the narrowest and the widest band width
+    window::Vector{Float64} # averaging window of each player
+    band::Vector{Float64} # band width β of each player
+    average::Vector{Float64} # average price μ of each player
+    spread::Vector{Float64} # average distance σ of the price from μ
+
+    # the entry mix, the exit rule, the bin rounding, and a new player's cash and shares -
+    entrymix::MyEntryMixModel # the distribution from which a new player draws
+    exitrule::AbstractExitRule # how players leave
+    rounding::AbstractBinRounding # how the bin rounds a half
+    startcash::Float64 # a new player's cash
+    startholdings::Int64 # a new player's shares
+
+    # the step count, and one random stream per mechanism -
+    steps::Int64 # the number of steps the market has run
+    attentionrng::Xoshiro # whether a player looks at each trader it follows
+    newsrng::Xoshiro # the news
+    pricerng::Xoshiro # whether a price-sensitive player acts
+    orderrng::Xoshiro # the shuffle of the new orders
+    entryrng::Xoshiro # the draws of each new player
+
+    # empty constructor: new() makes a market with no fields set; build(...) in Factory.jl fills them in -
+    MySocialMarketModel() = new()
 end

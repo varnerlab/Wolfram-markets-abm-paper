@@ -1,8 +1,11 @@
 using SocialGraphMarkets, Test, Random
 
+include("helpers.jl") # smallmarket(...), the small market that the market tests build
+
 @testset "SocialGraphMarkets" begin
     include("test_queues.jl")
     include("test_rules.jl")
     include("test_policy.jl")
     include("test_graphs.jl")
+    include("test_market_build.jl")
 end

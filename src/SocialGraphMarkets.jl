@@ -23,10 +23,11 @@ using JLD2 # reads and writes .jld2 files, a Julia data format for snapshots
 
 # load my codes - order matters: a file that defines a type comes before the files that use it -
 include("Queues.jl"); # MyQueue, the first-in-first-out queue of orders
-include("Types.jl"); # MyTraderPolicyModel, MyEntryMixModel, and the social-graph types
-include("Factory.jl"); # the build(...) methods; they call rulesignal only when they run
+include("Types.jl"); # the policy, entry-mix, social-graph, dealer, and market types, and the tag types
+include("Factory.jl"); # the build(...) methods; they call rulesignal and _enter! only when they run
 include("Rules.jl"); # rule numbers, the callable policy, policytraits, drawrule, and drawpolicy
 include("Graphs.jl"); # the four social-graph kinds, followercounts, and mostfollowed
+include("Market.jl"); # dealerprice, and the entry of a new player into a seat
 
 # export the public names -
 export MyQueue; # a first-in-first-out queue that holds items of type T
@@ -48,5 +49,16 @@ export SmallWorldSocialGraph; # tag: a ring of nearest traders with some links m
 export MySocialGraphModel; # whom each trader follows, and its attention weights
 export followercounts; # the number of followers of each trader
 export mostfollowed; # the traders ranked by followers, from most to fewest
+export MyOrderModel; # one order in the buy queue or the sell queue
+export MyDealerModel; # the constant-product dealer that fills orders and sets the price
+export dealerprice; # the price of the dealer, its cash divided by its shares
+export AbstractExitRule; # the family of exit rules
+export NoExit; # tag: a closed market, where no player leaves
+export ExitWhenEmpty; # tag: a player leaves when it has no shares, or too little cash to buy one
+export RandomTurnover; # the player in each seat leaves with a fixed chance in each step
+export AbstractBinRounding; # the family of bin roundings
+export RoundHalfTowardZero; # tag: the bin rounds a half toward bin 0 (the default)
+export RoundHalfDown; # tag: the bin rounds a half down, toward Sell
+export MySocialMarketModel; # the market: the graph, the dealer, the queues, and the player in each seat
 
 end # module

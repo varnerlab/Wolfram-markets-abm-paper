@@ -7,6 +7,8 @@
 #   build(MyTraderPolicyModel, data)   the policy of a trader, with its table of next colors
 #   build(MyEntryMixModel, data)       the entry mix, with its table of chances
 #   build(MySocialGraphModel, data)    the social graph: follow lists and attention weights
+#   build(MyDealerModel, data)         the constant-product dealer, with its fill limit
+#   build(MySocialMarketModel, data)   the market, with a new player in each seat
 #
 # Private helper:
 #
@@ -323,6 +325,220 @@ function build(modeltype::Type{MySocialGraphModel}, data::NamedTuple)::MySocialG
     model.kind = kind # the kind of graph
     model.followed = followed # whom each trader follows
     model.attention = attention # the attention weight of each followed trader
+
+    # return the populated model -
+    return model
+end
+
+"""
+    build(modeltype::Type{MyDealerModel}, data::NamedTuple) -> MyDealerModel
+
+Build the constant-product dealer of the market. The dealer starts with `depth` shares per trader, and
+with the cash that makes its price equal to `price`. The most orders the dealer fills in one step is
+`limit_per_trader ⋅ number_of_traders`, rounded to the nearest whole number and at least `1`, so that the
+limit grows with the number of traders.
+
+### Arguments
+- `modeltype::Type{MyDealerModel}`: the type of model to build.
+- `data::NamedTuple`: the settings, with the fields
+    - `price::Float64`: the starting price `P₀`, greater than `0`.
+    - `depth::Float64`: the shares per trader `h`, greater than `0`, so the dealer starts with
+      `Q₀ = h ⋅ number_of_traders` shares.
+    - `number_of_traders::Int64`: the number of traders in the market.
+    - `limit_per_trader::Float64`: the most orders the dealer fills in one step, per trader, `0` or more.
+
+### Returns
+- `MyDealerModel`: a dealer with `shares = depth ⋅ number_of_traders`, `cash = price ⋅ shares`, and
+  `limit = max(1, round(Int64, limit_per_trader ⋅ number_of_traders))`.
+
+### Throws
+- `ArgumentError`: `price` or `depth` is not positive, `depth ⋅ number_of_traders` is less than `1`, or
+  `limit_per_trader` is negative.
+
+### Example
+```julia
+dealer = build(MyDealerModel, (price = 100.0, depth = 5.0, number_of_traders = 225, limit_per_trader = 10 / 225));
+dealer.limit   # 10
+```
+"""
+function build(modeltype::Type{MyDealerModel}, data::NamedTuple)::MyDealerModel
+
+    # initialize -
+    price = Float64(data.price) # the starting price P₀
+    depth = Float64(data.depth) # the shares per trader h
+    N = data.number_of_traders # the number of traders
+    shares = depth * N # the starting shares Q₀ = h ⋅ N
+    cash = price * shares # the starting cash W₀ = P₀ ⋅ Q₀
+
+    # check the price and the depth: a positive price, and at least one share -
+    if (price <= 0.0)
+        throw(ArgumentError("price must be positive"))
+    end
+    if (depth <= 0.0 || shares < 1.0)
+        throw(ArgumentError("depth must be positive, and depth ⋅ number_of_traders must be at least 1"))
+    end
+
+    # check the fill limit per trader: a negative limit has no meaning -
+    if (data.limit_per_trader < 0.0)
+        throw(ArgumentError("limit_per_trader must be zero or positive"))
+    end
+
+    # the most orders filled in one step: the limit per trader times the number of traders, at least one -
+    limit = max(1, round(Int64, data.limit_per_trader * N))
+
+    # build and fill the model -
+    model = MyDealerModel() # an empty dealer
+    model.cash = cash # the cash W
+    model.shares = shares # the shares Q
+    model.limit = limit # the most orders filled in one step
+
+    # return the populated model -
+    return model
+end
+
+"""
+    build(modeltype::Type{MySocialMarketModel}, data::NamedTuple) -> MySocialMarketModel
+
+Build the market from its social graph, its dealer, and its entry mix, with one seat for each trader of
+the graph. Both queues start empty. The builder creates a master generator `Xoshiro(seed)`, and then seeds
+the five random streams `attentionrng`, `newsrng`, `pricerng`, `orderrng`, and `entryrng`, in that order,
+each with `Xoshiro(rand(master, UInt64))`. The graph was built from its own seed, and the market builder
+does not change the graph. The builder then puts a new player in each seat, in seat order, at step `0`.
+Each new player draws whether it is price-sensitive and its base rules from the entry mix, and its
+averaging window and its band width from the ranges `windows` and `bands`. Each new player starts at color
+`0` with a Hold intention and the starting cash and shares. The moving average `μ` of the price of each
+new player starts at the dealer's price `P`, and the spread `σ`, the average distance of the price from
+`μ`, starts at `0.01 ⋅ P`.
+
+### Arguments
+- `modeltype::Type{MySocialMarketModel}`: the type of model to build.
+- `data::NamedTuple`: the settings, with the fields
+    - `graph::MySocialGraphModel`: the social graph.
+    - `dealer::MyDealerModel`: the dealer. The market changes the dealer, so build a new dealer for each
+      market.
+    - `entrymix::MyEntryMixModel`: the entry mix, with the same number of colors as the market.
+    - `colors::Int64`: the number of hidden colors, an odd number at least `3`.
+    - `news::Float64`: the chance of a random move of one color, from `0` to `1`.
+    - `patience::Int64`: the steps an order waits before it is canceled, at least `1`.
+    - `activity::Float64`: the chance that a price-sensitive player acts in a step, from `0` to `1`.
+    - `windows::Tuple{Float64, Float64}`: the shortest and the longest averaging window, in steps, with
+      `1 ≤ shortest ≤ longest`.
+    - `bands::Tuple{Float64, Float64}`: the narrowest and the widest band width `β`.
+    - `cash::Float64`: the starting cash of each player, `0` or more.
+    - `holdings::Int64`: the starting shares of each player, `0` or more.
+    - `exitrule::AbstractExitRule`: the exit rule, `NoExit()` for a closed market, or `ExitWhenEmpty()` or
+      `RandomTurnover(chance)` for an open market.
+    - `rounding::AbstractBinRounding`: the bin rounding, `RoundHalfTowardZero()` or `RoundHalfDown()`.
+    - `seed::Int64`: the seed of the master generator.
+
+### Returns
+- `MySocialMarketModel`: a market with a player in every seat, two empty queues, and `steps = 0`.
+
+### Throws
+- `ArgumentError`: `colors` is even or less than `3`, the entry mix has a different number of colors,
+  `news` or `activity` is outside `0` to `1`, the chance of a `RandomTurnover` exit rule is outside `0`
+  to `1`, `patience` is less than `1`, `windows` does not satisfy `1 ≤ shortest ≤ longest`, or `cash` or
+  `holdings` is negative.
+
+### Example
+```julia
+graph = build(MySocialGraphModel, (kind = PreferentialSocialGraph(), number_of_traders = 1024,
+    mean_followed = 4, attention = (0.5, 1.0), rewire = 0.1, seed = 1));
+dealer = build(MyDealerModel, (price = 100.0, depth = 5.0, number_of_traders = 1024,
+    limit_per_trader = 10 / 225));
+mix = build(MyEntryMixModel, (colors = 5, lean = 0.0, conformity = 0.0, hold = 0.0,
+    pricesensitive = 20 / 225));
+market = build(MySocialMarketModel, (graph = graph, dealer = dealer, entrymix = mix, colors = 5,
+    news = 0.01, patience = 5, activity = 0.1, windows = (10.0, 40.0), bands = (1.0, 2.0), cash = 1000.0,
+    holdings = 10, exitrule = NoExit(), rounding = RoundHalfTowardZero(), seed = 1)); # a closed market
+```
+"""
+function build(modeltype::Type{MySocialMarketModel}, data::NamedTuple)::MySocialMarketModel
+
+    # initialize -
+    graph = data.graph # the social graph
+    N = length(graph.followed) # the number of seats, one for each trader of the graph
+    colors = data.colors # the number of hidden colors
+    exitrule = data.exitrule # how players leave
+
+    # check the number of colors: a Buy end, a Sell end, and a color 0 halfway between them -
+    if (colors < 3 || iseven(colors))
+        throw(ArgumentError("colors must be an odd number, at least 3"))
+    end
+
+    # check that the entry mix draws base rules for the middle colors of this market -
+    if (data.entrymix.colors != colors)
+        throw(ArgumentError("the entry mix has $(data.entrymix.colors) colors, but the market has $(colors)"))
+    end
+
+    # check the chances: news, activity, and the chance of random turnover -
+    if (data.news < 0.0 || data.news > 1.0 || data.activity < 0.0 || data.activity > 1.0)
+        throw(ArgumentError("news and activity must be between 0 and 1"))
+    end
+    if (exitrule isa RandomTurnover)
+        if (exitrule.chance < 0.0 || exitrule.chance > 1.0)
+            throw(ArgumentError("the chance of RandomTurnover must be between 0 and 1"))
+        end
+    end
+
+    # check the patience, the windows, and the budget of a new player -
+    if (data.patience < 1) # an order waits at least one step
+        throw(ArgumentError("patience must be at least 1"))
+    end
+    if (data.windows[1] < 1.0 || data.windows[1] > data.windows[2]) # a window is at least one step
+        throw(ArgumentError("windows must satisfy 1 ≤ shortest ≤ longest"))
+    end
+    if (data.cash < 0.0 || data.holdings < 0) # a player cannot start in debt
+        throw(ArgumentError("cash and holdings must be zero or positive"))
+    end
+
+    # one random stream per mechanism, each seeded from a master generator, so the same seed gives the same run -
+    master = Xoshiro(data.seed) # the master generator
+    attentionrng = Xoshiro(rand(master, UInt64)) # whether a trader looks at each trader it follows
+    newsrng = Xoshiro(rand(master, UInt64)) # the news
+    pricerng = Xoshiro(rand(master, UInt64)) # whether a price-sensitive player acts
+    orderrng = Xoshiro(rand(master, UInt64)) # the shuffle of the new orders
+    entryrng = Xoshiro(rand(master, UInt64)) # the draws of each new player
+
+    # build and fill the model; the per-seat entries are placeholders until a player enters each seat -
+    model = MySocialMarketModel() # an empty market
+    model.graph = graph # the social graph
+    model.dealer = data.dealer # the dealer
+    model.number_of_colors = colors # the number of hidden colors
+    model.rules = zeros(Int64, N, colors - 2) # one row per seat, one column per middle color
+    model.pricesensitive = fill(false, N) # whether the player in each seat is price-sensitive
+    model.colors = zeros(Int64, N) # the hidden color of each player
+    model.lastorders = zeros(Int64, N) # last step's intention of each player
+    model.cash = zeros(Float64, N) # each player's cash
+    model.holdings = zeros(Int64, N) # the shares each player owns
+    model.born = zeros(Int64, N) # the step at which each player entered
+    model.buyqueue = MyQueue{MyOrderModel}() # an empty buy queue
+    model.sellqueue = MyQueue{MyOrderModel}() # an empty sell queue
+    model.news = data.news # the chance of a random move
+    model.patience = data.patience # steps before an order is canceled
+    model.activity = data.activity # the chance a price-sensitive player acts
+    model.windows = (Float64(data.windows[1]), Float64(data.windows[2])) # the range of the windows
+    model.bands = (Float64(data.bands[1]), Float64(data.bands[2])) # the range of the band widths
+    model.window = zeros(Float64, N) # averaging window of each player
+    model.band = zeros(Float64, N) # band width of each player
+    model.average = zeros(Float64, N) # average price of each player
+    model.spread = zeros(Float64, N) # average distance of the price from the average
+    model.entrymix = data.entrymix # the distribution from which a new player draws
+    model.exitrule = exitrule # how players leave
+    model.rounding = data.rounding # how the bin rounds a half
+    model.startcash = Float64(data.cash) # a new player's cash
+    model.startholdings = data.holdings # a new player's shares
+    model.steps = 0 # no steps yet
+    model.attentionrng = attentionrng # the random stream of attention
+    model.newsrng = newsrng # the random stream of the news
+    model.pricerng = pricerng # the random stream of the price-sensitive players
+    model.orderrng = orderrng # the random stream of the order shuffle
+    model.entryrng = entryrng # the random stream of the new players
+
+    # put a new player in each seat, in seat order, at step 0 (_enter! is in Market.jl) -
+    for i in 1:N
+        _enter!(model, i, 0)
+    end
 
     # return the populated model -
     return model
