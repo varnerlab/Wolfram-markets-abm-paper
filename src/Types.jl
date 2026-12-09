@@ -230,25 +230,33 @@ abstract type AbstractExitRule end
 """
     struct NoExit <: AbstractExitRule
 
-A tag for a closed market: no player leaves, and no new player enters. The total cash and the total
-shares of the traders and the dealer stay fixed.
+A tag for a closed market: no player leaves, and no new player enters. The check at the end of each step
+draws no random numbers. The total cash and the total shares of the players and the dealer stay fixed.
 """
 struct NoExit <: AbstractExitRule end
 
 """
     struct ExitWhenEmpty <: AbstractExitRule
 
-A tag for an open market in which a player leaves when it has no shares, or when its cash is below the
-dealer's price. The check runs at the end of each step, and a player does not leave in the step in which
-it entered. A new player takes the seat of each player who leaves.
+A tag for an open market in which a player leaves when it owns no share, or when its cash is below the
+dealer's price. The check runs at the end of each step `t`, after the dealer's fills, and uses the
+dealer's price after those fills. Only a player who entered before step `t` can leave at step `t`, and the
+rule covers social and price-sensitive players alike. A player who leaves takes its cash and its shares
+out of the market, and its orders in the two queues are canceled. A new player takes the seat of each
+player who leaves, at the end of the same step and after the check, so every new player takes part in at
+least one full step before it can leave. The check draws no random numbers.
 """
 struct ExitWhenEmpty <: AbstractExitRule end
 
 """
     struct RandomTurnover <: AbstractExitRule
 
-An exit rule for random turnover: at the end of each step, the player in each seat leaves with the chance
-`chance`, whatever its cash and its shares, and a new player takes the seat.
+An exit rule for random turnover: at the end of each step, after the dealer's fills, the player in each
+seat leaves with the chance `chance`, whatever its cash and its shares, and a new player takes the seat.
+The check takes one uniform draw from the entry stream `entryrng` of the market for each seat, in seat
+order, in every step, and takes all of these draws before any new player of the step draws from the
+same stream. A player who leaves takes its cash and its shares out of the market, and its orders in the
+two queues are canceled.
 
 ### Fields
 - `chance::Float64`: the chance, from `0` to `1`, that the player in a seat leaves in one step. The
@@ -362,7 +370,8 @@ agree.
 - `pricerng::Xoshiro`: the random stream that decides whether a price-sensitive player acts.
 - `orderrng::Xoshiro`: the random stream that shuffles the new orders of a step.
 - `entryrng::Xoshiro`: the random stream from which each new player draws whether it is price-sensitive,
-  its base rules, its window, and its band width.
+  its base rules, its window, and its band width. Under the exit rule `RandomTurnover(chance)`, the same
+  stream also gives the draw for each seat that decides whether its player leaves.
 
 The four fields `window`, `band`, `average`, and `spread` have one entry per seat, and a step uses an
 entry only where the player in the seat is price-sensitive.

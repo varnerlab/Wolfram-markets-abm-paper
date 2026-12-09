@@ -2,15 +2,16 @@
 # Market.jl
 #
 # The market of traders on a social graph: the price of the dealer, the entry of a new player into
-# a seat, the intentions that the players form in a step, and the orders that the intentions
-# become. The market has one seat for each trader of the social graph, and the player in a seat is
-# the trader who trades from it. An intention uses the one code of the package: Buy = 1,
-# Hold = 0, Sell = -1.
+# a seat, the intentions that the players form in a step, the orders that the intentions become,
+# the players who leave, and the step that runs these parts in order. The market has one seat for
+# each trader of the social graph, and the player in a seat is the trader who trades from it. An
+# intention uses the one code of the package: Buy = 1, Hold = 0, Sell = -1.
 #
 # Public functions:
 #
 #   dealerprice(dealer)                             the price of the dealer, its cash divided by its shares
 #   neighborhoodbin(total, followed, rounding)      the bin, from -4 to 4, of a social player
+#   step!(market, t; panic, leaverlog)              runs step t: intentions, orders, fills, then leaving and entering
 #
 # Private helpers:
 #
@@ -22,6 +23,7 @@
 #   _matchorders!(market)                           trades the Buy and Sell orders with each other
 #   _dealerfill!(market)                            the dealer fills the orders that are left
 #   _dropseatorders!(queue, leaving)                removes the orders of the players who leave
+#   _leavers!(rule, market, t, leaving)             marks the players who leave at the end of step t
 # ------------------------------------------------------------------------------------------------ #
 
 """
@@ -783,4 +785,289 @@ function _dropseatorders!(queue::MyQueue{MyOrderModel}, leaving::BitVector)::Int
 
     # return the number of orders removed -
     return removed
+end
+
+"""
+    _leavers!(rule::NoExit, market::MySocialMarketModel, t::Int64, leaving::BitVector) -> Int64
+
+Mark the seats whose players leave at the end of step `t` under the exit rule `NoExit()`, the rule of a
+closed market. No player leaves a closed market, so the function sets every entry of `leaving` to `false`
+and draws no random numbers. The function `step!(...)` calls this helper after the dealer's fills of step
+`t`. This helper is private to the market code.
+
+### Arguments
+- `rule::NoExit`: the exit rule of a closed market.
+- `market::MySocialMarketModel`: the market; the function does not change it.
+- `t::Int64`: the step.
+- `leaving::BitVector`: one entry per seat; the function sets every entry to `false`.
+
+### Returns
+- `Int64`: the number of players who leave, always `0`.
+
+### Example
+```julia
+# market comes from build(MySocialMarketModel, ...) with exitrule = NoExit()
+leaving = falses(length(market.cash));
+SocialGraphMarkets._leavers!(market.exitrule, market, 12, leaving);   # 0: no player leaves a closed market
+```
+"""
+function _leavers!(rule::NoExit, market::MySocialMarketModel, t::Int64, leaving::BitVector)::Int64
+
+    # no player leaves a closed market: clear the mark of every seat, and draw no random numbers -
+    fill!(leaving, false)
+
+    # return the number of players who leave -
+    return 0
+end
+
+"""
+    _leavers!(rule::ExitWhenEmpty, market::MySocialMarketModel, t::Int64, leaving::BitVector) -> Int64
+
+Mark the seats whose players leave at the end of step `t` under the exit rule `ExitWhenEmpty()`. The
+player in seat `i` leaves when it owns no share, `market.holdings[i] < 1`, or when its cash is below the
+dealer's price, `market.cash[i] < P` with `P = dealerprice(market.dealer)`, and only when it entered
+before step `t`, `market.born[i] < t`. The function `step!(...)` calls this helper after the dealer's
+fills of step `t`, so the price `P` is the dealer's price after those fills. The rule covers social and
+price-sensitive players alike. The function sets every entry of `leaving`, `true` for a player who leaves
+and `false` for every other player, and draws no random numbers. This helper is private to the market
+code.
+
+### Arguments
+- `rule::ExitWhenEmpty`: the exit rule.
+- `market::MySocialMarketModel`: the market; the function does not change it.
+- `t::Int64`: the step.
+- `leaving::BitVector`: one entry per seat; the function sets every entry.
+
+### Returns
+- `Int64`: the number of players who leave.
+
+### Example
+```julia
+# market comes from build(MySocialMarketModel, ...) with exitrule = ExitWhenEmpty()
+leaving = falses(length(market.cash));
+left = SocialGraphMarkets._leavers!(market.exitrule, market, 12, leaving);   # the players out of shares or short of cash
+```
+"""
+function _leavers!(rule::ExitWhenEmpty, market::MySocialMarketModel, t::Int64, leaving::BitVector)::Int64
+
+    # initialize -
+    N = length(market.cash) # the number of seats
+    price = dealerprice(market.dealer) # the dealer's price after the fills of step t
+    left = 0 # the players who leave
+
+    # go through the seats in seat order: a player who entered before step t leaves when it owns no share,
+    # or when its cash is below the dealer's price -
+    for i in 1:N
+        leaving[i] = false
+        if (market.born[i] < t)
+            if (market.holdings[i] < 1 || market.cash[i] < price)
+                leaving[i] = true
+                left += 1
+            end
+        end
+    end
+
+    # return the number of players who leave -
+    return left
+end
+
+"""
+    _leavers!(rule::RandomTurnover, market::MySocialMarketModel, t::Int64, leaving::BitVector) -> Int64
+
+Mark the seats whose players leave at the end of step `t` under the exit rule `RandomTurnover(chance)`.
+The function goes through the seats in seat order and takes one uniform draw `u = rand(market.entryrng)`
+for each seat, whatever player the seat holds. The player in seat `i` leaves when `u < rule.chance`, which
+happens with the chance `rule.chance`, whatever its cash and its shares. The check takes `N` draws from the
+entry stream `market.entryrng` in every step, where `N` is the number of seats. The function `step!(...)`
+calls this helper after the dealer's fills of step `t` and before any new player enters, so the draws of
+the check come before the draws of the new players in the entry stream. The function sets every entry of
+`leaving`, `true` for a player who leaves and `false` for every other player. This helper is private to
+the market code.
+
+### Arguments
+- `rule::RandomTurnover`: the exit rule, with the chance `rule.chance` that the player in a seat leaves.
+- `market::MySocialMarketModel`: the market; the function changes the random stream `market.entryrng`.
+- `t::Int64`: the step.
+- `leaving::BitVector`: one entry per seat; the function sets every entry.
+
+### Returns
+- `Int64`: the number of players who leave.
+
+### Example
+```julia
+# market comes from build(MySocialMarketModel, ...) with exitrule = RandomTurnover(0.01)
+leaving = falses(length(market.cash));
+left = SocialGraphMarkets._leavers!(market.exitrule, market, 12, leaving);   # about 1% of the seats
+```
+"""
+function _leavers!(rule::RandomTurnover, market::MySocialMarketModel, t::Int64, leaving::BitVector)::Int64
+
+    # initialize -
+    N = length(market.cash) # the number of seats
+    left = 0 # the players who leave
+
+    # go through the seats in seat order: one draw from the entry stream for each seat, and the player
+    # leaves when the draw is below the chance of the rule -
+    for i in 1:N
+        u = rand(market.entryrng)
+        if (u < rule.chance)
+            leaving[i] = true
+            left += 1
+        else
+            leaving[i] = false
+        end
+    end
+
+    # return the number of players who leave -
+    return left
+end
+
+"""
+    step!(market::MySocialMarketModel, t::Int64; panic::Union{Nothing, BitVector} = nothing,
+        leaverlog::Union{Nothing, Vector{NamedTuple}} = nothing) -> NamedTuple
+
+Run step `t` of the market. A step has eight parts, in this order:
+
+1. Each social player forms its new color and its intention from the last intentions, in
+   `market.lastorders`, of the traders that its seat follows (`_updatesocial!(...)`).
+2. Each price-sensitive player forms its intention from the dealer's price (`_updatepricesensitive!(...)`).
+3. Each Buy or Sell intention that the player can back with cash or a share becomes an order at the back of
+   the buy queue or the sell queue, with the seats visited in a random order (`_placeorders!(...)`).
+4. The orders that have waited `market.patience` steps or more are canceled (`_cancelorders!(...)`).
+5. The Buy orders and the Sell orders at the fronts of the two queues trade with each other at the dealer's
+   price (`_matchorders!(...)`).
+6. The dealer fills up to `market.dealer.limit` of the orders that are left, and the dealer's price moves
+   (`_dealerfill!(...)`).
+7. The intentions of this step become `market.lastorders`, which the players read in the next step.
+8. Leaving and entering. The exit rule `market.exitrule` marks the players who leave at the end of step `t`
+   (`_leavers!(...)`): under `NoExit()`, no player; under `ExitWhenEmpty()`, each player who entered before
+   step `t` and owns no share or has cash below the dealer's price after the fills of step `t`; under
+   `RandomTurnover(chance)`, the player in each seat with the chance `chance`. Then the function goes
+   through the players who leave in seat order: it appends a row for the player in seat `i` to
+   `leaverlog`, when a log is given, and then puts a new player in seat `i` with `_enter!(market, i, t)`.
+   Last, the orders of the players who left are removed from the two queues (`_dropseatorders!(...)`).
+
+A player in the panic group, the seats with `panic[i] == true`, intends to sell in this step, social or
+price-sensitive. A player who leaves takes its cash and its shares out of the market, and a new player
+brings the starting cash and the starting shares in, so the total cash and the total shares of the players
+and the dealer stay fixed only in a closed market. A new player starts with a Hold intention in
+`market.lastorders`, which the followers of its seat read in the next step. The function does not change
+the step count `market.steps`, which the caller keeps.
+
+Each row of `leaverlog` is a NamedTuple that describes the player who leaves seat `i` at step `t`, read
+before the new player enters, with the fields
+- `step`: the step `t`.
+- `seat`: the seat `i`.
+- `age`: the number of steps since the player entered, `t - market.born[i]`.
+- `pricesensitive`: whether the player is price-sensitive.
+- `lean`, `conformity`, `hold`, and `rest`: the lean, the conformity, the Hold share, and the resting signal
+  (the signal at bin `0`) of the policy of the player. Each is the mean, over the base rules in row `i` of
+  `market.rules`, of the trait that `ruletraits(...)` returns. A price-sensitive player has base rules too,
+  which a step does not use.
+- `cash` and `holdings`: the cash and the shares that the player takes out of the market.
+
+### Arguments
+- `market::MySocialMarketModel`: the market; the step changes it.
+- `t::Int64`: the number of this step. Each new order and each new player records it.
+- `panic::Union{Nothing, BitVector}`: the panic group (keyword argument), one entry per seat, `true` for a
+  player who is forced to sell in this step. The default `nothing` means no panic.
+- `leaverlog::Union{Nothing, Vector{NamedTuple}}`: the log of the players who leave (keyword argument); the
+  function appends one row for each player who leaves. The default `nothing` means no log.
+
+### Returns
+- `NamedTuple`: the fields
+    - `price`: the dealer's price after the fills of this step.
+    - `buys` and `sells`: the number of new Buy orders and the number of new Sell orders.
+    - `matched`: the number of pairs of orders that traded with each other.
+    - `dealer`: the dealer's net sale, the shares the dealer sold minus the shares it bought; negative when
+      the dealer bought more shares than it sold.
+    - `filled`: the number of orders the dealer filled.
+    - `canceled`: the number of orders canceled, for waiting `market.patience` steps or more, because a
+      player's own Buy and Sell orders met, or because the player who placed them left.
+    - `rejected`: the number of intentions and orders that the players could not back with cash or a share,
+      at placing, at matching, and at the dealer's fills.
+    - `buyqueue` and `sellqueue`: the number of orders still waiting in each queue at the end of the step.
+    - `left`: the number of players who left at the end of the step.
+
+### Example
+```julia
+# market comes from build(MySocialMarketModel, ...) with exitrule = ExitWhenEmpty()
+leavers = NamedTuple[];   # the rows of the players who leave
+result = step!(market, 1; leaverlog = leavers);
+result.price   # the dealer's price after step 1
+```
+"""
+function step!(market::MySocialMarketModel, t::Int64; panic::Union{Nothing, BitVector} = nothing,
+    leaverlog::Union{Nothing, Vector{NamedTuple}} = nothing)::NamedTuple
+
+    # initialize -
+    N = length(market.cash) # the number of seats
+    orders = zeros(Int64, N) # the intention of each player in this step: 1 Buy, 0 Hold, -1 Sell
+    leaving = falses(N) # true for each seat whose player leaves at the end of this step
+
+    # 1. each social player forms its new color and its intention from the intentions of the last step -
+    _updatesocial!(market, orders, panic)
+
+    # 2. each price-sensitive player forms its intention from the dealer's price -
+    _updatepricesensitive!(market, orders, panic)
+
+    # 3. the intentions that the players can back become orders at the backs of the two queues -
+    placed = _placeorders!(market, orders, t)
+
+    # 4. cancel the orders that have waited patience steps or more -
+    expired = _cancelorders!(market, t)
+
+    # 5. the Buy orders and the Sell orders at the fronts of the two queues trade with each other -
+    matches = _matchorders!(market)
+
+    # 6. the dealer fills the orders that are left, and its price moves -
+    fills = _dealerfill!(market)
+    price = dealerprice(market.dealer) # the price after the fills; leaving and entering do not change it
+
+    # 7. the intentions of this step are what the players read in the next step -
+    market.lastorders = orders
+
+    # 8. leaving and entering: the exit rule of the market marks every player who leaves -
+    left = _leavers!(market.exitrule, market, t, leaving)
+    dropped = 0 # the orders of the players who leave
+    if (left > 0)
+
+        # in seat order, log each player who leaves, and put a new player in its seat -
+        for i in 1:N
+            if (leaving[i] == true)
+
+                # log the player who leaves: its age, its budget, and the mean traits of its base rules -
+                if (leaverlog !== nothing)
+                    number = size(market.rules, 2) # the number of base rules, one for each middle color
+                    lean = 0.0
+                    conformity = 0.0
+                    hold = 0.0
+                    rest = 0.0
+                    for c in 1:number
+                        traits = ruletraits(market.rules[i, c])
+                        lean += traits.lean
+                        conformity += traits.conformity
+                        hold += traits.hold
+                        rest += traits.rest
+                    end
+                    push!(leaverlog, (step = t, seat = i, age = t - market.born[i], pricesensitive = market.pricesensitive[i],
+                        lean = lean / number, conformity = conformity / number, hold = hold / number, rest = rest / number,
+                        cash = market.cash[i], holdings = market.holdings[i]))
+                end
+
+                # a new player takes seat i, with the starting cash and the starting shares -
+                _enter!(market, i, t)
+            end
+        end
+
+        # remove the orders of the players who left, with one pass over each queue -
+        dropped += _dropseatorders!(market.buyqueue, leaving)
+        dropped += _dropseatorders!(market.sellqueue, leaving)
+    end
+
+    # return what happened in this step -
+    return (price = price, buys = placed.buys, sells = placed.sells, matched = matches.matched, dealer = fills.net,
+        filled = fills.filled, canceled = expired + matches.canceled + dropped,
+        rejected = placed.rejected + matches.rejected + fills.rejected,
+        buyqueue = length(market.buyqueue), sellqueue = length(market.sellqueue), left = left)
 end
