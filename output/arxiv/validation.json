@@ -1,8 +1,0 @@
-{
-  "archive": "output/arxiv/Wolfram-markets-arxiv-source.tar.gz",
-  "source_files": 29,
-  "source_sha256": "342f9fb3100f2d1ec87180b2dce4bf5bc985d43eaa8657346dceb6168b05e9ba",
-  "manuscript_sha256": "b6ab2831133198ea1a06d13cc5ae6eff8428e9512a8134a4b9d27170b4f04d37",
-  "clean_compile": true,
-  "pdf_text_identical": true
-}
