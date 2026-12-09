@@ -1,0 +1,6 @@
+[deps]
+Documenter = "e30172f5-a6a5-5a46-863b-614d45cd2de4"
+SocialGraphMarkets = "28fba4c4-c1c6-4791-9c25-85203530604a"
+
+[sources]
+SocialGraphMarkets = { path = ".." }

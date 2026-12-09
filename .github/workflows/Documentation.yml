@@ -1,0 +1,42 @@
+name: Documentation
+
+# Builds the Documenter.jl site on Julia 1.12 for every push to main, and deploys it to the gh-pages
+# branch with the GITHUB_TOKEN of the workflow.
+
+on:
+  push:
+    branches: [main]
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pages: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: julia-actions/setup-julia@v2
+        with:
+          version: '1.12'
+
+      - uses: julia-actions/cache@v2
+
+      - name: Instantiate the docs environment
+        run: julia --project=docs --startup-file=no -e 'using Pkg; Pkg.instantiate()'
+
+      - name: Build and deploy the site
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: julia --project=docs --startup-file=no docs/make.jl
+
+      # Documenter's GITHUB_TOKEN push does not trigger branch-based Pages publishing, so the workflow
+      # asks GitHub Pages to build the gh-pages branch.
+      - name: Request a GitHub Pages build
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh api --method POST "repos/${GITHUB_REPOSITORY}/pages/builds"

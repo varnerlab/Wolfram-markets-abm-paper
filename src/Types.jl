@@ -289,16 +289,16 @@ abstract type AbstractBinRounding end
 """
     struct RoundHalfTowardZero <: AbstractBinRounding
 
-A tag for the bin rounding that sends a half toward bin `0`: `1.5` becomes bin `1`, and `-1.5` becomes
-bin `-1`. This rounding treats Buy and Sell alike, and it is the default.
+A tag for the bin rounding that sends a half toward bin `0`: the value `1.5` becomes bin `1`, and the
+value `-1.5` becomes bin `-1`. This rounding treats Buy and Sell alike, and it is the default.
 """
 struct RoundHalfTowardZero <: AbstractBinRounding end
 
 """
     struct RoundHalfDown <: AbstractBinRounding
 
-A tag for the bin rounding that sends a half down, toward Sell: `1.5` becomes bin `1`, and `-1.5` becomes
-bin `-2`.
+A tag for the bin rounding that sends a half down, toward Sell: the value `1.5` becomes bin `1`, and the
+value `-1.5` becomes bin `-2`.
 """
 struct RoundHalfDown <: AbstractBinRounding end
 
@@ -317,8 +317,8 @@ base rule for its own color gives a signal that moves the color one step up (Buy
 or moves the color one step down (Sell). A social player at the Buy end intends to buy, a social player at
 the Sell end intends to sell, and both return to color `0` in the next step; every other social player
 intends to hold. A price-sensitive player does not read the traders its seat follows. It keeps a moving
-average `μ` of the price and the average distance `σ` of the price from `μ`. With its band width `β`, it
-intends to buy when the price falls below the band `μ ± β ⋅ σ`, and to sell when the price rises above
+average `m` of the price and the average distance `σ` of the price from `m`. With its band width `β`, it
+intends to buy when the price falls below the band `m ± β ⋅ σ`, and to sell when the price rises above
 that band.
 
 Each player holds cash and shares, and an intention becomes an order only when the player can back it.
@@ -354,8 +354,8 @@ agree.
   band width uniformly from this range.
 - `window::Vector{Float64}`: the averaging window of the player in each seat, in steps.
 - `band::Vector{Float64}`: the band width `β` of the player in each seat.
-- `average::Vector{Float64}`: the moving average `μ` of the price for the player in each seat.
-- `spread::Vector{Float64}`: the average distance `σ` of the price from `μ` for the player in each seat.
+- `average::Vector{Float64}`: the moving average `m` of the price for the player in each seat.
+- `spread::Vector{Float64}`: the average distance `σ` of the price from `m` for the player in each seat.
 - `entrymix::MyEntryMixModel`: the entry mix, the distribution from which a new player draws whether it
   is price-sensitive and its base rules.
 - `exitrule::AbstractExitRule`: the exit rule, which says when a player leaves: `NoExit()`,
@@ -410,8 +410,8 @@ mutable struct MySocialMarketModel
     bands::Tuple{Float64, Float64} # the narrowest and the widest band width
     window::Vector{Float64} # averaging window of each player
     band::Vector{Float64} # band width β of each player
-    average::Vector{Float64} # average price μ of each player
-    spread::Vector{Float64} # average distance σ of the price from μ
+    average::Vector{Float64} # average price m of each player
+    spread::Vector{Float64} # average distance σ of the price from m
 
     # the entry mix, the exit rule, the bin rounding, and a new player's cash and shares -
     entrymix::MyEntryMixModel # the distribution from which a new player draws

@@ -239,9 +239,10 @@ end
     _followlists(kind::SmallWorldSocialGraph, data::NamedTuple, rng::AbstractRNG) -> Vector{Vector{Int64}}
 
 Build the follow lists of the small-world graph. The traders sit on a ring, and each follows its
-`mean_followed` nearest traders: `cld(mean_followed, 2)` on the left and the rest on the right. Each link
-then moves, with the chance `rewire`, to a trader drawn at random from all traders, drawn again when the
-target is the trader itself or is already followed. The time grows in proportion to the number of links.
+`mean_followed` nearest traders, with the nearest `cld(mean_followed, 2)` on the left and the rest on the
+right. Each link then moves, with the chance `rewire`, to a trader drawn at random from all traders, drawn
+again when the target is the trader itself or is already followed. The time grows in proportion to the
+number of links.
 
 ### Arguments
 - `kind::SmallWorldSocialGraph`: the kind of graph.

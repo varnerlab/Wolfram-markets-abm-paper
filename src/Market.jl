@@ -139,9 +139,9 @@ to `4`, with halves rounded toward bin `0`. In a step, the player looks at each 
 chance of an attention weight, and adds up the last intentions, Buy (`1`), Hold (`0`), or Sell (`-1`), of
 the traders it looks at. The sum `total` then runs from `-followed` to `followed`, where `followed` is the
 number of traders the player follows. The bin is the value `4 ⋅ total / followed` rounded to the nearest
-whole number. A value exactly halfway between two whole numbers goes toward `0`: `1.5` becomes bin `1`,
-and `-1.5` becomes bin `-1`. The function uses whole-number arithmetic only. A player who follows no one
-has bin `0`, and for a player who follows 4 traders, the bin is the sum `total` itself.
+whole number. A value exactly halfway between two whole numbers goes toward `0`: the value `1.5` becomes
+bin `1`, and the value `-1.5` becomes bin `-1`. The function uses whole-number arithmetic only. A player
+who follows no one has bin `0`, and for a player who follows 4 traders, the bin is the sum `total` itself.
 
 ### Arguments
 - `total::Int64`: the sum of the last intentions that the player sees, from `-followed` to `followed`.
@@ -189,10 +189,10 @@ to `4`, with halves rounded down, toward Sell. In a step, the player looks at ea
 the chance of an attention weight, and adds up the last intentions, Buy (`1`), Hold (`0`), or Sell (`-1`),
 of the traders it looks at. The sum `total` then runs from `-followed` to `followed`, where `followed` is
 the number of traders the player follows. The bin is the value `4 ⋅ total / followed` rounded to the
-nearest whole number. A value exactly halfway between two whole numbers goes down: `1.5` becomes bin `1`,
-and `-1.5` becomes bin `-2`. The bin is `cld(8 ⋅ total - followed, 2 ⋅ followed)`, the ceiling of
-`4 ⋅ total / followed - 1/2`, computed in whole numbers. A player who follows no one has bin `0`, and for
-a player who follows 4 traders, the bin is the sum `total` itself.
+nearest whole number. A value exactly halfway between two whole numbers goes down: the value `1.5` becomes
+bin `1`, and the value `-1.5` becomes bin `-2`. The bin is `cld(8 ⋅ total - followed, 2 ⋅ followed)`,
+the ceiling of `4 ⋅ total / followed - 1/2`, computed in whole numbers. A player who follows no one has
+bin `0`, and for a player who follows 4 traders, the bin is the sum `total` itself.
 
 ### Arguments
 - `total::Int64`: the sum of the last intentions that the player sees, from `-followed` to `followed`.
@@ -355,12 +355,12 @@ Form the new intention of each price-sensitive player in a step of the market, t
 seat `i`, with its averaging window `w = market.window[i]` and its band width `β = market.band[i]`:
 
 1. Activity: one draw `u = rand(market.pricerng)`.
-2. The player updates its moving average `μ = market.average[i]` of the price to `μ + (P - μ) / w`, and
-   then its spread `σ = market.spread[i]`, the average distance of the price from `μ`, to
-   `σ + (|P - μ| - σ) / w` with the new `μ`.
+2. The player updates its moving average `m = market.average[i]` of the price to `m + (P - m) / w`, and
+   then its spread `σ = market.spread[i]`, the average distance of the price from `m`, to
+   `σ + (|P - m| - σ) / w` with the new `m`.
 3. The player acts when `u < market.activity`, which happens with the chance `market.activity`. A player
-   who acts intends to buy (`1`) when the price is below the band, `P < μ - β ⋅ σ`, and to sell (`-1`)
-   when the price is above the band, `P > μ + β ⋅ σ`. A player who does not act, or who sees the price
+   who acts intends to buy (`1`) when the price is below the band, `P < m - β ⋅ σ`, and to sell (`-1`)
+   when the price is above the band, `P > m + β ⋅ σ`. A player who does not act, or who sees the price
    inside the band, intends to hold (`0`).
 4. A player in the panic group, the seats with `panic[i] == true`, intends to sell (`-1`).
 5. The function writes the intention into `orders[i]`.
@@ -403,11 +403,11 @@ function _updatepricesensitive!(market::MySocialMarketModel, orders::Vector{Int6
         # a social player discards the draw, and keeps its entry in orders -
         if (market.pricesensitive[i] == true)
 
-            # 2. update the average μ, then the spread σ with the new μ, each a moving average over about window[i] steps -
+            # 2. update the average m, then the spread σ with the new m, each a moving average over about window[i] steps -
             market.average[i] = market.average[i] + (price - market.average[i]) / market.window[i]
             market.spread[i] = market.spread[i] + (abs(price - market.average[i]) - market.spread[i]) / market.window[i]
 
-            # 3. with the chance activity, act when the price leaves the band μ ± β ⋅ σ; otherwise hold -
+            # 3. with the chance activity, act when the price leaves the band m ± β ⋅ σ; otherwise hold -
             intention = 0 # Hold
             if (u < market.activity)
                 if (price < market.average[i] - market.band[i] * market.spread[i]) # below the band: buy

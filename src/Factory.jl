@@ -342,8 +342,8 @@ limit grows with the number of traders.
 - `modeltype::Type{MyDealerModel}`: the type of model to build.
 - `data::NamedTuple`: the settings, with the fields
     - `price::Float64`: the starting price `P₀`, greater than `0`.
-    - `depth::Float64`: the shares per trader `h`, greater than `0`, so the dealer starts with
-      `Q₀ = h ⋅ number_of_traders` shares.
+    - `depth::Float64`: the shares per trader `d`, greater than `0`, so the dealer starts with
+      `Q₀ = d ⋅ number_of_traders` shares.
     - `number_of_traders::Int64`: the number of traders in the market.
     - `limit_per_trader::Float64`: the most orders the dealer fills in one step, per trader, `0` or more.
 
@@ -365,9 +365,9 @@ function build(modeltype::Type{MyDealerModel}, data::NamedTuple)::MyDealerModel
 
     # initialize -
     price = Float64(data.price) # the starting price P₀
-    depth = Float64(data.depth) # the shares per trader h
+    depth = Float64(data.depth) # the shares per trader d
     N = data.number_of_traders # the number of traders
-    shares = depth * N # the starting shares Q₀ = h ⋅ N
+    shares = depth * N # the starting shares Q₀ = d ⋅ N
     cash = price * shares # the starting cash W₀ = P₀ ⋅ Q₀
 
     # check the price and the depth: a positive price, and at least one share -
@@ -406,9 +406,9 @@ each with `Xoshiro(rand(master, UInt64))`. The graph was built from its own seed
 does not change the graph. The builder then puts a new player in each seat, in seat order, at step `0`.
 Each new player draws whether it is price-sensitive and its base rules from the entry mix, and its
 averaging window and its band width from the ranges `windows` and `bands`. Each new player starts at color
-`0` with a Hold intention and the starting cash and shares. The moving average `μ` of the price of each
+`0` with a Hold intention and the starting cash and shares. The moving average `m` of the price of each
 new player starts at the dealer's price `P`, and the spread `σ`, the average distance of the price from
-`μ`, starts at `0.01 ⋅ P`.
+`m`, starts at `0.01 ⋅ P`.
 
 ### Arguments
 - `modeltype::Type{MySocialMarketModel}`: the type of model to build.

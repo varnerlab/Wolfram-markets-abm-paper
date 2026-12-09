@@ -272,8 +272,8 @@ const _TRAITTABLE = _buildtraittable() # the table of the traits of all rules, b
 """
     (policy::MyTraderPolicyModel)(s::Int64, b::Int64) -> Int64
 
-Call a `MyTraderPolicyModel` like a function: `policy(s, b)` returns the signal of the policy for
-own color `s` and bin `b`, Buy (`1`), Hold (`0`), or Sell (`-1`). The signal is the base-3 digit at
+Call a `MyTraderPolicyModel` like a function: the call `policy(s, b)` returns the signal of the policy
+for own color `s` and bin `b`, Buy (`1`), Hold (`0`), or Sell (`-1`). The signal is the base-3 digit at
 position `b + 4` of the rule number of the base rule that the policy gives the middle color `s`,
 minus one.
 
