@@ -29,6 +29,7 @@ include("Rules.jl"); # rule numbers, the callable policy, policytraits, drawrule
 include("Graphs.jl"); # the four social-graph kinds, followercounts, and mostfollowed
 include("Market.jl"); # dealerprice, the entry of a new player into a seat, the bin, the intentions, the orders, leaving, and step!
 include("Simulate.jl"); # simulate and its records, setentrymix!, and traderpolicy; it calls step! from Market.jl
+include("Files.jl"); # saverun, loadrun, savegraph, and loadgraph
 
 # export the public names -
 export MyQueue; # a first-in-first-out queue that holds items of type T
@@ -66,5 +67,9 @@ export step!; # runs one step of the market: intentions, orders, fills, then lea
 export simulate; # runs many steps, and records each step, the colors, snapshots, and the players who leave
 export setentrymix!; # replaces the entry mix, from which the new players draw
 export traderpolicy; # the policy of the player in a seat, built from the rules of the market
+export saverun; # writes a run into a folder: record.csv, leavers.csv, and snapshots.jld2
+export loadrun; # reads a run back from its folder
+export savegraph; # writes a social graph into one .jld2 file
+export loadgraph; # reads a social graph back
 
 end # module
