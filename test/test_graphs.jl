@@ -38,3 +38,10 @@ end
         @test large < 12 * small                                         # 4 times the links; 12 leaves room for noise
     end
 end
+
+@testset "small world where every trader follows every other trader" begin
+    graph = build(MySocialGraphModel, (kind = SmallWorldSocialGraph(), number_of_traders = 9, mean_followed = 8, attention = (0.5, 1.0), rewire = 0.5, seed = 1))
+    for i in 1:9
+        @test sort(graph.followed[i]) == [j for j in 1:9 if j != i]      # the 8 other traders, no repeats, no self-follow
+    end
+end

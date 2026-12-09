@@ -289,7 +289,7 @@ function _followlists(kind::SmallWorldSocialGraph, data::NamedTuple, rng::Abstra
 
         # move each link, with the chance rewire, to a trader that i is not yet following -
         for k in eachindex(followed[i])
-            if (rand(rng) < data.rewire)
+            if (length(followed[i]) < N - 1 && rand(rng) < data.rewire) # a trader that follows every other trader has no link to move
                 target = i # redrawn at least once, because a trader never follows itself
                 while (target == i || target in followed[i])
                     target = rand(rng, 1:N)
