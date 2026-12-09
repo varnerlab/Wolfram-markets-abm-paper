@@ -23,7 +23,9 @@ using JLD2 # reads and writes .jld2 files, a Julia data format for snapshots
 
 # load my codes - order matters: a file that defines a type comes before the files that use it -
 include("Queues.jl"); # MyQueue, the first-in-first-out queue of orders
-include("Rules.jl"); # rule numbers: rulesignals, rulenumber, rulesignal, and ruletraits
+include("Types.jl"); # MyTraderPolicyModel and MyEntryMixModel
+include("Factory.jl"); # the build(...) methods; they call rulesignal only when they run
+include("Rules.jl"); # rule numbers, the callable policy, policytraits, drawrule, and drawpolicy
 
 # export the public names -
 export MyQueue; # a first-in-first-out queue that holds items of type T
@@ -31,5 +33,11 @@ export rulesignals; # the nine signals of a base rule, from its rule number
 export rulenumber; # the rule number of nine signals
 export rulesignal; # one signal of a base rule, read from a table
 export ruletraits; # the lean, conformity, hold share, and rest signal of a base rule
+export MyTraderPolicyModel; # the policy of a trader: one base rule for each middle color
+export MyEntryMixModel; # the distribution from which a new trader draws its base rules
+export build; # builds a model from a type and a NamedTuple of settings
+export policytraits; # the mean rule traits over the base rules of a policy
+export drawrule; # draws one base rule from an entry mix
+export drawpolicy; # draws a policy from an entry mix
 
 end # module

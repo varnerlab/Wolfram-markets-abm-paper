@@ -16,6 +16,10 @@
 #   rulenumber(signals)     the rule number of nine signals (the inverse of rulesignals)
 #   rulesignal(rule, b)     one signal of a base rule, read from a table built once at load
 #   ruletraits(rule)        the lean, conformity, hold share, and rest signal of a base rule
+#   policy(s, b)            the signal of a MyTraderPolicyModel for own color s and bin b
+#   policytraits(policy)    the mean of each field of ruletraits over the base rules of a policy
+#   drawrule(rng, mix, s)   one base rule for middle color s, drawn from an entry mix
+#   drawpolicy(rng, mix)    a policy with one drawn base rule for each middle color
 #
 # Private helpers (a leading underscore marks a name that callers should not use):
 #
@@ -219,4 +223,168 @@ function ruletraits(rule::Int64)::NamedTuple
     end
 
     return (lean = total / 9, conformity = weighted / 60, hold = holds / 9, rest = signals[5])
+end
+
+"""
+    (policy::MyTraderPolicyModel)(s::Int64, b::Int64) -> Int64
+
+Call a `MyTraderPolicyModel` like a function: `policy(s, b)` returns the signal of the policy for
+own color `s` and bin `b`, Buy (`1`), Hold (`0`), or Sell (`-1`). The signal is the base-3 digit at
+position `b + 4` of the rule number of the base rule that the policy gives the middle color `s`,
+minus one.
+
+### Arguments
+- `policy::MyTraderPolicyModel`: the policy.
+- `s::Int64`: the own color, a middle color from `-K + 1` to `K - 1`, with
+  `K = div(policy.colors - 1, 2)`. A trader at either end of the ladder returns to color `0` and
+  uses no signal.
+- `b::Int64`: the bin, from `-4` to `4`.
+
+### Returns
+- `Int64`: the signal: `1` Buy, `0` Hold, or `-1` Sell.
+
+### Throws
+- `ArgumentError`: `s` is not a middle color, or `b` is outside `-4` to `4`.
+
+### Example
+```julia
+policy = build(MyTraderPolicyModel, (colors = 5, rules = Dict(-1 => 6426, 0 => 6426, 1 => 6426)));
+signal = policy(0, 3); # 1: rule 6426 signals Buy in bin 3
+```
+"""
+function (policy::MyTraderPolicyModel)(s::Int64, b::Int64)::Int64
+
+    # check the arguments -
+    K = div(policy.colors - 1, 2) # the colors run from -K to K
+    if (s < -K + 1 || s > K - 1)
+        throw(ArgumentError("s must be a middle color from $(-K + 1) to $(K - 1)"))
+    end
+    if (b < -4 || b > 4)
+        throw(ArgumentError("b must be between -4 and 4"))
+    end
+
+    # read the signal of the base rule of color s at bin b -
+    return rulesignal(policy.rules[s], b)
+end
+
+"""
+    policytraits(policy::MyTraderPolicyModel) -> NamedTuple
+
+Return the mean of each field of `ruletraits(...)` over the base rules of a policy, one base rule
+for each middle color.
+
+### Arguments
+- `policy::MyTraderPolicyModel`: the policy.
+
+### Returns
+- `NamedTuple`: the fields `lean`, `conformity`, `hold`, and `rest`, each the mean over the base
+  rules of the policy.
+
+### Example
+```julia
+policy = build(MyTraderPolicyModel, (colors = 5, rules = Dict(-1 => 6426, 0 => 6426, 1 => 6426)));
+policytraits(policy).conformity   # 11 / 60
+```
+"""
+function policytraits(policy::MyTraderPolicyModel)::NamedTuple
+
+    # add up the traits of the base rules, one middle color at a time -
+    K = div(policy.colors - 1, 2) # the colors run from -K to K
+    lean = 0.0
+    conformity = 0.0
+    hold = 0.0
+    rest = 0.0
+    for s in (-K + 1):(K - 1)
+        traits = ruletraits(policy.rules[s])
+        lean += traits.lean
+        conformity += traits.conformity
+        hold += traits.hold
+        rest += traits.rest
+    end
+
+    # divide by the number of base rules, to get the means -
+    number = policy.colors - 2
+    return (lean = lean / number, conformity = conformity / number, hold = hold / number, rest = rest / number)
+end
+
+"""
+    drawrule(rng::AbstractRNG, mix::MyEntryMixModel, s::Int64) -> Int64
+
+Draw one base rule for middle color `s` from an entry mix. The function draws one signal for each
+bin from `-4` to `4`, in that order, using one `rand(rng)` call per bin: with chances `p(Sell)`,
+`p(Hold)`, and `p(Buy)` for the bin, a draw `u` gives Sell if `u < p(Sell)`, Hold if
+`u < p(Sell) + p(Hold)`, and Buy otherwise. The nine signals make the rule number.
+
+### Arguments
+- `rng::AbstractRNG`: the random number generator.
+- `mix::MyEntryMixModel`: the entry mix.
+- `s::Int64`: the middle color, from `-K + 1` to `K - 1`, with `K = div(mix.colors - 1, 2)`.
+
+### Returns
+- `Int64`: the rule number of the drawn base rule, from `0` to `19682`.
+
+### Throws
+- `ArgumentError`: `s` is not a middle color.
+
+### Example
+```julia
+mix = build(MyEntryMixModel, (colors = 5, lean = 0.0, conformity = 0.0, hold = 0.0, pricesensitive = 0.0));
+rule = drawrule(Xoshiro(1), mix, 0);
+```
+"""
+function drawrule(rng::AbstractRNG, mix::MyEntryMixModel, s::Int64)::Int64
+
+    # check that s is a middle color -
+    K = div(mix.colors - 1, 2) # the colors run from -K to K
+    if (s < -K + 1 || s > K - 1)
+        throw(ArgumentError("s must be a middle color from $(-K + 1) to $(K - 1)"))
+    end
+
+    # draw one signal for each bin, from bin -4 to bin 4 -
+    signals = zeros(Int64, 9)
+    for j in 1:9
+        u = rand(rng) # one uniform draw for this bin
+        psell = mix.chances[s + K, j, 1] # the chance of Sell (-1)
+        phold = mix.chances[s + K, j, 2] # the chance of Hold (0)
+        if (u < psell)
+            signals[j] = -1
+        elseif (u < psell + phold)
+            signals[j] = 0
+        else
+            signals[j] = 1
+        end
+    end
+
+    return rulenumber(signals)
+end
+
+"""
+    drawpolicy(rng::AbstractRNG, mix::MyEntryMixModel) -> MyTraderPolicyModel
+
+Draw a policy from an entry mix: one base rule for each middle color, drawn with `drawrule(...)`
+from color `-K + 1` up to color `K - 1`, with `K = div(mix.colors - 1, 2)`.
+
+### Arguments
+- `rng::AbstractRNG`: the random number generator.
+- `mix::MyEntryMixModel`: the entry mix.
+
+### Returns
+- `MyTraderPolicyModel`: a policy with the drawn base rules.
+
+### Example
+```julia
+mix = build(MyEntryMixModel, (colors = 5, lean = 0.0, conformity = 0.0, hold = 0.0, pricesensitive = 0.0));
+policy = drawpolicy(Xoshiro(1), mix);
+```
+"""
+function drawpolicy(rng::AbstractRNG, mix::MyEntryMixModel)::MyTraderPolicyModel
+
+    # draw one base rule for each middle color, in increasing order of color -
+    K = div(mix.colors - 1, 2) # the colors run from -K to K
+    rules = Dict{Int64, Int64}()
+    for s in (-K + 1):(K - 1)
+        rules[s] = drawrule(rng, mix, s)
+    end
+
+    return build(MyTraderPolicyModel, (colors = mix.colors, rules = rules))
 end

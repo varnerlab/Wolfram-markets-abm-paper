@@ -1,0 +1,42 @@
+@testset "policy" begin
+    policy = build(MyTraderPolicyModel, (colors = 5, rules = Dict(-1 => 6426, 0 => 6426, 1 => 6426)))
+    @test policy(0, 3) == 1
+    @test policy.table[1, :] == fill(0, 9)        # the Sell end returns to color 0
+    @test policy.table[5, :] == fill(0, 9)        # the Buy end returns to color 0
+    @test policy.table[3, 8] == 1                 # color 0, bin 3: Buy moves to color 1
+    @test_throws ArgumentError policy(2, 0)       # an end has no signal
+    @test_throws ArgumentError build(MyTraderPolicyModel, (colors = 4, rules = Dict(0 => 1)))
+    @test policytraits(policy).conformity ≈ 11 / 60
+end
+
+@testset "entry mix" begin
+    uniform = build(MyEntryMixModel, (colors = 5, lean = 0.0, conformity = 0.0, hold = 0.0, pricesensitive = 0.0))
+    @test all(uniform.chances .≈ 1 / 3)
+    buy = build(MyEntryMixModel, (colors = 5, lean = 0.5, conformity = 0.0, hold = 0.0, pricesensitive = 0.0))
+    @test buy.chances[2, 5, 3] ≈ exp(0.5) / (exp(-0.5) + 1 + exp(0.5))   # color 0, bin 0, Buy
+    @test size(buy.chances) == (3, 9, 3) && all(sum(buy.chances, dims = 3) .≈ 1)
+    rng = Xoshiro(1)
+    @test drawrule(rng, build(MyEntryMixModel, (colors = 5, lean = 1000.0, conformity = 0.0, hold = 0.0, pricesensitive = 0.0)), 0) == 19682
+    @test drawrule(rng, build(MyEntryMixModel, (colors = 5, lean = -1000.0, conformity = 0.0, hold = 0.0, pricesensitive = 0.0)), 0) == 0
+    @test drawrule(rng, build(MyEntryMixModel, (colors = 5, lean = 0.0, conformity = 0.0, hold = 1000.0, pricesensitive = 0.0)), 0) == 9841
+    conformist = rulesignals(drawrule(rng, build(MyEntryMixModel, (colors = 5, lean = 0.0, conformity = 1000.0, hold = 0.0, pricesensitive = 0.0)), 0))
+    @test conformist[1:4] == fill(-1, 4) && conformist[6:9] == fill(1, 4)
+    @test !any(isnan, build(MyEntryMixModel, (colors = 5, lean = 1000.0, conformity = -1000.0, hold = 1000.0, pricesensitive = 0.0)).chances)
+    rules = [drawrule(Xoshiro(k), uniform, 0) for k in 1:20_000]
+    @test abs(sum(ruletraits(r).lean for r in rules) / 20_000) < 0.01
+    @test_throws ArgumentError build(MyEntryMixModel, (colors = 5, lean = 0.0, conformity = 0.0, hold = 0.0, pricesensitive = 1.5))
+end
+
+@testset "entry mix with settings per middle color" begin
+    rng = Xoshiro(2)
+    mix = build(MyEntryMixModel, (colors = 5, lean = Dict(-1 => -1000.0, 0 => 0.0, 1 => 1000.0), conformity = 0.0, hold = 0.0, pricesensitive = 0.0))
+    @test mix.lean[1] == 1000.0 && mix.conformity == Dict(-1 => 0.0, 0 => 0.0, 1 => 0.0)   # one number serves every middle color
+    @test all(mix.chances[2, :, :] .≈ 1 / 3)                         # color 0 draws uniformly
+    @test drawrule(rng, mix, -1) == 0 && drawrule(rng, mix, 1) == 19682
+    policy = drawpolicy(rng, mix)
+    @test policy.colors == 5 && policy.rules[-1] == 0 && policy.rules[1] == 19682
+    @test_throws ArgumentError drawrule(rng, mix, 2)                   # color 2 is an end, not a middle color
+    @test_throws ArgumentError build(MyEntryMixModel, (colors = 5, lean = Dict(0 => 0.0), conformity = 0.0, hold = 0.0, pricesensitive = 0.0))
+    three = build(MyEntryMixModel, (colors = 3, lean = 0.3, conformity = 0.0, hold = 0.0, pricesensitive = 0.0))
+    @test size(three.chances) == (1, 9, 3)                             # three colors: one middle color
+end
