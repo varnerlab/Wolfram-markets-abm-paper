@@ -278,7 +278,9 @@ Problems in the L16a example that the new design removes:
 ### 7.1 Measurements
 
 - **Buy share, Sell share:** the share of social traders at the Buy end, or at the Sell end, in a
-  step.
+  step. The two shares count the players who held the seats during the step, before any player
+  leaves. In an open market, a player who sells its last share leaves at the end of that same
+  step, and that player still counts in the Sell share of the step.
 - **Net intention:** the Buy share minus the Sell share.
 - **Growth rate:** the change in the logarithm of the price over one step.
 - **Volatility:** the standard deviation of the growth rate.
@@ -292,7 +294,10 @@ Problems in the L16a example that the new design removes:
 
 ### 7.2 Records of a run
 
-- One row per step: price, Buy share, Sell share, number of traders at each color, new orders,
+- One row per step. The Buy share, the Sell share, and the number of traders at each color are
+  counted before any player leaves. The shares of traders who can buy and who can sell and the
+  mean lean, conformity, and Hold share are taken at the end of the step, after new players are
+  seated. The row holds: price, Buy share, Sell share, number of traders at each color, new orders,
   orders traded between traders, orders filled by the dealer, canceled and rejected orders, queue
   lengths, traders who left, share of traders who can buy and who can sell, and the mean lean,
   conformity, and Hold share of the policies in the market.
