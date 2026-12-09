@@ -1,0 +1,374 @@
+# ------------------------------------------------------------------------------------------------ #
+# Graphs.jl
+#
+# The four social graphs. A social graph is directed: `followed[i]` lists the traders that trader `i`
+# follows, and a trader with many followers appears in the lists of many other traders. Each method
+# of `_followlists(kind, data, rng)` runs in time proportional to the number of links.
+#
+# Public functions:
+#
+#   followercounts(graph)             the number of followers of each trader
+#   mostfollowed(graph, number)       the traders ranked by followers, from most to fewest
+#
+# Private helpers:
+#
+#   _poisson(rng, mean)               a Poisson random number
+#   _numberfollowed(rng, mean, most)  the number of traders that one trader follows
+#   _followlists(kind, data, rng)     the follow lists of one kind of graph (four methods)
+# ------------------------------------------------------------------------------------------------ #
+
+"""
+    _poisson(rng::AbstractRNG, mean::Float64) -> Int64
+
+Draw a Poisson random number with the given mean. Uniform random numbers are multiplied together until
+the product falls below `exp(-mean)`; the number of uniform draws before that point is the result. This
+helper is private to the `_followlists(...)` methods.
+
+### Arguments
+- `rng::AbstractRNG`: the random number generator.
+- `mean::Float64`: the mean of the distribution, greater than `0`.
+
+### Returns
+- `Int64`: a draw from the Poisson distribution, `0` or more.
+
+### Example
+```julia
+SocialGraphMarkets._poisson(Xoshiro(1), 4.0)
+```
+"""
+function _poisson(rng::AbstractRNG, mean::Float64)::Int64
+
+    # multiply uniform draws until the product falls below exp(-mean) -
+    limit = exp(-mean) # the product must fall below this number
+    product = rand(rng) # the product of the uniform draws so far
+    count = 0 # the number of draws that kept the product at or above the limit
+    while (product >= limit)
+        count += 1
+        product *= rand(rng)
+    end
+
+    return count
+end
+
+"""
+    _numberfollowed(rng::AbstractRNG, mean::Float64, most::Int64) -> Int64
+
+Draw the number of traders that one trader follows: a Poisson draw with the given mean, at least `1`,
+and at most `most`, the number of traders available to follow. This helper is private to the
+`_followlists(...)` methods.
+
+### Arguments
+- `rng::AbstractRNG`: the random number generator.
+- `mean::Float64`: the mean number of traders followed.
+- `most::Int64`: the number of traders available to follow, at least `1`.
+
+### Returns
+- `Int64`: the number followed, from `1` to `most`.
+
+### Example
+```julia
+SocialGraphMarkets._numberfollowed(Xoshiro(1), 4.0, 100)
+```
+"""
+function _numberfollowed(rng::AbstractRNG, mean::Float64, most::Int64)::Int64
+
+    # draw the number, then keep it between 1 and the number available -
+    number = _poisson(rng, mean)
+    if (number < 1)
+        number = 1
+    end
+    if (number > most)
+        number = most
+    end
+
+    return number
+end
+
+"""
+    _followlists(kind::GridSocialGraph, data::NamedTuple, rng::AbstractRNG) -> Vector{Vector{Int64}}
+
+Build the follow lists of the grid. The `number_of_traders` traders sit on a square grid, `side` traders
+wide, that wraps around at its edges. Trader `k` sits in row `r` and column `c`, with
+`k = (r - 1) ⋅ side + c`, and follows the traders up, down, left, and right of it. The random number
+generator is not used.
+
+### Arguments
+- `kind::GridSocialGraph`: the kind of graph.
+- `data::NamedTuple`: the settings, with `number_of_traders`, a square number at least `9`.
+- `rng::AbstractRNG`: the random number generator.
+
+### Returns
+- `Vector{Vector{Int64}}`: entry `i` lists the 4 traders that trader `i` follows.
+
+### Throws
+- `ArgumentError`: `number_of_traders` is not a square number at least `9`.
+
+### Example
+```julia
+SocialGraphMarkets._followlists(GridSocialGraph(), (number_of_traders = 16,), Xoshiro(1))
+```
+"""
+function _followlists(kind::GridSocialGraph, data::NamedTuple, rng::AbstractRNG)::Vector{Vector{Int64}}
+
+    # initialize -
+    N = data.number_of_traders # the number of traders
+    side = isqrt(N) # the side of the square: isqrt is the whole-number square root
+
+    # check the settings: a square with 4 different neighbors for each trader -
+    if (side * side != N || side < 3)
+        throw(ArgumentError("a grid needs a square number of traders, at least 9"))
+    end
+
+    # each trader follows the 4 traders around it; mod1 wraps 0 around to side and side + 1 around to 1 -
+    followed = Vector{Vector{Int64}}(undef, N) # trader i => the traders it follows
+    for r in 1:side
+        for c in 1:side
+            k = (r - 1) * side + c # the trader in row r, column c
+            up = (mod1(r - 1, side) - 1) * side + c
+            down = (mod1(r + 1, side) - 1) * side + c
+            left = (r - 1) * side + mod1(c - 1, side)
+            right = (r - 1) * side + mod1(c + 1, side)
+            followed[k] = [right, left, down, up]
+        end
+    end
+
+    return followed
+end
+
+"""
+    _followlists(kind::RandomSocialGraph, data::NamedTuple, rng::AbstractRNG) -> Vector{Vector{Int64}}
+
+Build the follow lists of the random graph. Each trader follows a Poisson number of traders, with mean
+`mean_followed`, at least `1` and at most `number_of_traders - 1`. Each target is drawn at random from all
+traders, and drawn again when the target is the trader itself or is already followed, so the time grows in
+proportion to the number of links.
+
+### Arguments
+- `kind::RandomSocialGraph`: the kind of graph.
+- `data::NamedTuple`: the settings, with `number_of_traders` (at least `2`) and `mean_followed`.
+- `rng::AbstractRNG`: the random number generator.
+
+### Returns
+- `Vector{Vector{Int64}}`: entry `i` lists the traders that trader `i` follows.
+
+### Example
+```julia
+SocialGraphMarkets._followlists(RandomSocialGraph(), (number_of_traders = 100, mean_followed = 4), Xoshiro(1))
+```
+"""
+function _followlists(kind::RandomSocialGraph, data::NamedTuple, rng::AbstractRNG)::Vector{Vector{Int64}}
+
+    # initialize -
+    N = data.number_of_traders # the number of traders
+    followed = Vector{Vector{Int64}}(undef, N) # trader i => the traders it follows
+
+    # each trader in turn -
+    for i in 1:N
+        number = _numberfollowed(rng, Float64(data.mean_followed), N - 1) # how many traders i follows
+        followed[i] = Int64[]
+
+        # draw targets until i follows the number it needs; a short list is quick to scan for repeats -
+        while (length(followed[i]) < number)
+            target = rand(rng, 1:N)
+            if (target != i && !(target in followed[i]))
+                push!(followed[i], target)
+            end
+        end
+    end
+
+    return followed
+end
+
+"""
+    _followlists(kind::PreferentialSocialGraph, data::NamedTuple, rng::AbstractRNG) -> Vector{Vector{Int64}}
+
+Build the follow lists of the preferential-attachment graph. The traders join in a random order. The first
+trader to join follows no one. Each later trader follows a Poisson number of the traders who joined before
+it, with mean `mean_followed`, at least `1`. One vector, the pool, holds each joined trader once, plus once
+for each of its followers. Each target is drawn uniformly from the pool, so a trader is picked with a
+chance proportional to `1 +` its followers, and drawn again when it is already followed. The time grows in
+proportion to the number of links.
+
+### Arguments
+- `kind::PreferentialSocialGraph`: the kind of graph.
+- `data::NamedTuple`: the settings, with `number_of_traders` (at least `2`) and `mean_followed`.
+- `rng::AbstractRNG`: the random number generator.
+
+### Returns
+- `Vector{Vector{Int64}}`: entry `i` lists the traders that trader `i` follows.
+
+### Example
+```julia
+SocialGraphMarkets._followlists(PreferentialSocialGraph(), (number_of_traders = 100, mean_followed = 4), Xoshiro(1))
+```
+"""
+function _followlists(kind::PreferentialSocialGraph, data::NamedTuple, rng::AbstractRNG)::Vector{Vector{Int64}}
+
+    # initialize -
+    N = data.number_of_traders # the number of traders
+    followed = Vector{Vector{Int64}}(undef, N) # trader i => the traders it follows
+    order = shuffle(rng, collect(1:N)) # the order in which the traders join
+    pool = Int64[] # each joined trader once, plus once for each of its followers
+    sizehint!(pool, N * (1 + data.mean_followed)) # room for the traders and their links
+
+    joined = 0 # the number of traders who have joined so far
+
+    # each trader joins in turn and follows some of the traders who joined before it -
+    for i in order
+        followed[i] = Int64[]
+        if (joined > 0) # the first trader to join follows no one
+            number = _numberfollowed(rng, Float64(data.mean_followed), joined) # how many traders i follows
+
+            # draw targets from the pool until i follows the number it needs -
+            while (length(followed[i]) < number)
+                target = pool[rand(rng, 1:length(pool))] # a trader, with a chance proportional to 1 + its followers
+                if (!(target in followed[i]))
+                    push!(followed[i], target)
+                    push!(pool, target) # the target has one more follower
+                end
+            end
+        end
+        push!(pool, i) # trader i has joined, so later traders can follow it
+        joined += 1
+    end
+
+    return followed
+end
+
+"""
+    _followlists(kind::SmallWorldSocialGraph, data::NamedTuple, rng::AbstractRNG) -> Vector{Vector{Int64}}
+
+Build the follow lists of the small-world graph. The traders sit on a ring, and each follows its
+`mean_followed` nearest traders: `cld(mean_followed, 2)` on the left and the rest on the right. Each link
+then moves, with the chance `rewire`, to a trader drawn at random from all traders, drawn again when the
+target is the trader itself or is already followed. The time grows in proportion to the number of links.
+
+### Arguments
+- `kind::SmallWorldSocialGraph`: the kind of graph.
+- `data::NamedTuple`: the settings, with `number_of_traders`, `mean_followed`, and `rewire`.
+- `rng::AbstractRNG`: the random number generator.
+
+### Returns
+- `Vector{Vector{Int64}}`: entry `i` lists the traders that trader `i` follows.
+
+### Throws
+- `ArgumentError`: `mean_followed` is not between `1` and `number_of_traders - 1`, or `rewire` is not
+  between `0` and `1`.
+
+### Example
+```julia
+SocialGraphMarkets._followlists(SmallWorldSocialGraph(), (number_of_traders = 100, mean_followed = 4, rewire = 0.1), Xoshiro(1))
+```
+"""
+function _followlists(kind::SmallWorldSocialGraph, data::NamedTuple, rng::AbstractRNG)::Vector{Vector{Int64}}
+
+    # initialize -
+    N = data.number_of_traders # the number of traders
+    m = data.mean_followed # each trader follows its m nearest traders on the ring
+    if (m < 1 || m > N - 1)
+        throw(ArgumentError("mean_followed must be between 1 and number_of_traders - 1"))
+    end
+    if (data.rewire < 0.0 || data.rewire > 1.0)
+        throw(ArgumentError("rewire must be between 0 and 1"))
+    end
+    left = cld(m, 2) # the nearest traders on the left; the extra one is on the left when m is odd
+    right = m - left # the nearest traders on the right
+    followed = Vector{Vector{Int64}}(undef, N) # trader i => the traders it follows
+
+    # each trader in turn -
+    for i in 1:N
+        followed[i] = Int64[]
+
+        # the nearest traders on the ring; mod1 wraps the positions around the ring -
+        for k in 1:left
+            push!(followed[i], mod1(i - k, N))
+        end
+        for k in 1:right
+            push!(followed[i], mod1(i + k, N))
+        end
+
+        # move each link, with the chance rewire, to a trader that i is not yet following -
+        for k in eachindex(followed[i])
+            if (rand(rng) < data.rewire)
+                target = i # redrawn at least once, because a trader never follows itself
+                while (target == i || target in followed[i])
+                    target = rand(rng, 1:N)
+                end
+                followed[i][k] = target
+            end
+        end
+    end
+
+    return followed
+end
+
+"""
+    followercounts(graph::MySocialGraphModel) -> Vector{Int64}
+
+Count the followers of each trader.
+
+### Arguments
+- `graph::MySocialGraphModel`: the social graph.
+
+### Returns
+- `Vector{Int64}`: entry `j` is the number of traders who follow trader `j`.
+
+### Example
+```julia
+counts = followercounts(graph);
+hub = argmax(counts); # the trader with the most followers
+```
+"""
+function followercounts(graph::MySocialGraphModel)::Vector{Int64}
+
+    # initialize -
+    counts = zeros(Int64, length(graph.followed)) # counts[j] is the number of followers of j
+
+    # each link from i to a trader j that i follows adds one follower to j -
+    for i in eachindex(graph.followed)
+        for j in graph.followed[i]
+            counts[j] += 1
+        end
+    end
+
+    return counts
+end
+
+"""
+    mostfollowed(graph::MySocialGraphModel, number::Int64; skip::Int64 = 0) -> Vector{Int64}
+
+Rank the traders by their number of followers, from most to fewest, breaking ties by the smaller trader
+number, and return the traders ranked `skip + 1` to `skip + number`. With `skip = 0`, the result is the
+`number` traders with the most followers.
+
+### Arguments
+- `graph::MySocialGraphModel`: the social graph.
+- `number::Int64`: the number of traders to return.
+- `skip::Int64`: the number of top-ranked traders to leave out, `0` by default.
+
+### Returns
+- `Vector{Int64}`: the traders ranked `skip + 1` to `skip + number`, in rank order.
+
+### Throws
+- `ArgumentError`: `number` or `skip` is negative, or `skip + number` exceeds the number of traders.
+
+### Example
+```julia
+hubs = mostfollowed(graph, 40);              # the 40 traders with the most followers
+next = mostfollowed(graph, 40; skip = 40);   # the next 40
+```
+"""
+function mostfollowed(graph::MySocialGraphModel, number::Int64; skip::Int64 = 0)::Vector{Int64}
+
+    # check the arguments -
+    N = length(graph.followed) # the number of traders
+    if (number < 0 || skip < 0 || skip + number > N)
+        throw(ArgumentError("number and skip must not be negative, and skip + number must not exceed the number of traders"))
+    end
+
+    # rank the traders by followers, most first; a stable sort keeps the smaller trader number first in a tie -
+    counts = followercounts(graph)
+    ranking = sortperm(counts; rev = true, alg = MergeSort)
+
+    return ranking[(skip + 1):(skip + number)]
+end

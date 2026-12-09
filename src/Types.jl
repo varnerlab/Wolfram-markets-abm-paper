@@ -8,6 +8,9 @@
 #
 #   MyTraderPolicyModel     the policy of a trader: one base rule for each middle color
 #   MyEntryMixModel         the distribution from which a new trader draws its base rules
+#   AbstractSocialGraphKind the family of graph kinds, with the tags GridSocialGraph, RandomSocialGraph,
+#                           PreferentialSocialGraph, and SmallWorldSocialGraph
+#   MySocialGraphModel      the social graph: whom each trader follows, and how much attention it pays
 # ------------------------------------------------------------------------------------------------ #
 
 """
@@ -78,4 +81,77 @@ mutable struct MyEntryMixModel
 
     # empty constructor: new() makes a mix with no fields set; build(...) in Factory.jl fills them in -
     MyEntryMixModel() = new()
+end
+
+"""
+    abstract type AbstractSocialGraphKind end
+
+The family of social-graph kinds. A kind says how the traders choose whom to follow. The members are
+[`GridSocialGraph`](@ref), [`RandomSocialGraph`](@ref), [`PreferentialSocialGraph`](@ref), and
+[`SmallWorldSocialGraph`](@ref). We pass a member as the `kind` setting of
+`build(MySocialGraphModel, ...)` to choose the graph it builds.
+"""
+abstract type AbstractSocialGraphKind end
+
+# Graph-kind tag types. A tag type has no fields. We create one with empty parentheses, e.g.,
+# GridSocialGraph(), and pass it to build(...) to choose how the traders choose whom to follow -
+
+"""
+    struct GridSocialGraph <: AbstractSocialGraphKind
+
+A tag for a square grid that wraps around at its edges. Each trader follows its 4 nearest neighbors
+(up, down, left, and right).
+"""
+struct GridSocialGraph <: AbstractSocialGraphKind end
+
+"""
+    struct RandomSocialGraph <: AbstractSocialGraphKind
+
+A tag for a random graph. Each trader follows a random number of traders, chosen at random from all the
+others.
+"""
+struct RandomSocialGraph <: AbstractSocialGraphKind end
+
+"""
+    struct PreferentialSocialGraph <: AbstractSocialGraphKind
+
+A tag for a preferential-attachment graph. Traders join one at a time, and each new trader is more likely
+to follow a trader who already has many followers, so a few traders become hubs.
+"""
+struct PreferentialSocialGraph <: AbstractSocialGraphKind end
+
+"""
+    struct SmallWorldSocialGraph <: AbstractSocialGraphKind
+
+A tag for a small-world graph. The traders sit on a ring and follow their nearest traders; a few of those
+links are moved to random traders, which gives shortcuts across the ring.
+"""
+struct SmallWorldSocialGraph <: AbstractSocialGraphKind end
+
+"""
+    mutable struct MySocialGraphModel
+
+The social graph of the market: whom each trader follows, and how much attention it pays to each trader
+it follows. The graph is directed: a trader with many followers appears in the lists of many other
+traders.
+
+### Fields
+- `kind::AbstractSocialGraphKind`: the kind of graph, e.g., `PreferentialSocialGraph()`.
+- `followed::Vector{Vector{Int64}}`: entry `i` lists the traders that trader `i` follows.
+- `attention::Vector{Vector{Float64}}`: entry `i` holds the attention weights of trader `i`, one for each
+  trader in `followed[i]`, in the same order.
+
+### How to create one
+Call `build(MySocialGraphModel, (kind = PreferentialSocialGraph(), number_of_traders = 65536, mean_followed = 4, attention = (0.5, 1.0), rewire = 0.1, seed = 1))`,
+defined in Factory.jl.
+"""
+mutable struct MySocialGraphModel
+
+    # data -
+    kind::AbstractSocialGraphKind # how the traders chose whom to follow
+    followed::Vector{Vector{Int64}} # trader i => the traders it follows
+    attention::Vector{Vector{Float64}} # trader i => the attention weight of each trader it follows
+
+    # empty constructor: new() makes a graph with no fields set; build(...) in Factory.jl fills them in -
+    MySocialGraphModel() = new()
 end

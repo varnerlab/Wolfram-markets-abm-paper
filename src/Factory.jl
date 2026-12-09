@@ -6,6 +6,7 @@
 #
 #   build(MyTraderPolicyModel, data)   the policy of a trader, with its table of next colors
 #   build(MyEntryMixModel, data)       the entry mix, with its table of chances
+#   build(MySocialGraphModel, data)    the social graph: follow lists and attention weights
 #
 # Private helper:
 #
@@ -244,6 +245,84 @@ function build(modeltype::Type{MyEntryMixModel}, data::NamedTuple)::MyEntryMixMo
     model.hold = hold # the Hold preference of each middle color
     model.pricesensitive = pricesensitive # the chance of a price-sensitive trader
     model.chances = chances # the chance of each signal
+
+    # return the populated model -
+    return model
+end
+
+"""
+    build(modeltype::Type{MySocialGraphModel}, data::NamedTuple) -> MySocialGraphModel
+
+Build the social graph of the market. The `kind` setting chooses whom each trader follows:
+- `GridSocialGraph()`: a square grid that wraps around at its edges; each trader follows its 4 nearest
+  neighbors.
+- `RandomSocialGraph()`: each trader follows a Poisson number of traders (at least one), with mean
+  `mean_followed`, chosen at random.
+- `PreferentialSocialGraph()`: traders join in a random order, and each follows a Poisson number of the
+  traders who joined before it (at least one). It picks a trader with a chance proportional to
+  `1 +` that trader's followers so far. The first trader to join follows no one.
+- `SmallWorldSocialGraph()`: the traders sit on a ring, and each follows its `mean_followed` nearest
+  traders. Each link then moves to a random trader with the chance `rewire`.
+
+After the links, each attention weight is drawn uniformly between the two numbers of the `attention`
+setting, in the order of the `followed` lists. The follow lists and the attention weights all come from
+the seeded generator `Xoshiro(seed)`, so the same settings give the same graph. The time to build the
+graph grows in proportion to its number of links.
+
+### Arguments
+- `modeltype::Type{MySocialGraphModel}`: the type of model to build.
+- `data::NamedTuple`: the settings, with the fields
+    - `kind::AbstractSocialGraphKind`: the kind of graph.
+    - `number_of_traders::Int64`: the number of traders. A grid needs a square number, at least `9`.
+    - `mean_followed::Int64`: the average number of traders a trader follows (not used by the grid).
+    - `attention::Tuple{Float64, Float64}`: the lowest and highest attention weight, from `0` to `1`.
+    - `rewire::Float64`: the chance that a small-world link moves (used only by the small-world graph).
+    - `seed::Int64`: the seed of the random number generator.
+
+### Returns
+- `MySocialGraphModel`: a graph with its `kind`, `followed`, and `attention` set.
+
+### Throws
+- `ArgumentError`: the attention range does not satisfy `0 ≤ lowest ≤ highest ≤ 1`, or a kind rejects
+  its settings (for example, a grid whose number of traders is not a square).
+
+### Example
+```julia
+graph = build(MySocialGraphModel, (kind = PreferentialSocialGraph(), number_of_traders = 65536,
+    mean_followed = 4, attention = (0.5, 1.0), rewire = 0.1, seed = 1));
+```
+"""
+function build(modeltype::Type{MySocialGraphModel}, data::NamedTuple)::MySocialGraphModel
+
+    # initialize -
+    kind = data.kind # the kind of graph
+    N = data.number_of_traders # the number of traders
+    (lowest, highest) = data.attention # the range of the attention weights
+    rng = Xoshiro(data.seed) # a seeded random number generator, so the same seed gives the same graph
+
+    # check the attention range: a weight is a chance -
+    if (lowest < 0.0 || highest > 1.0 || lowest > highest)
+        throw(ArgumentError("the attention range must satisfy 0 ≤ lowest ≤ highest ≤ 1"))
+    end
+
+    # whom each trader follows; Julia picks the _followlists method from the type of kind (Graphs.jl) -
+    followed = _followlists(kind, data, rng)
+
+    # one attention weight for each link, drawn uniformly between lowest and highest -
+    attention = Vector{Vector{Float64}}(undef, N) # trader i => its attention weights
+    for i in 1:N
+        weights = zeros(Float64, length(followed[i])) # one weight for each trader that i follows
+        for k in eachindex(weights)
+            weights[k] = lowest + (highest - lowest) * rand(rng) # rand(rng) is uniform between 0 and 1
+        end
+        attention[i] = weights
+    end
+
+    # build and fill the model -
+    model = MySocialGraphModel() # an empty graph
+    model.kind = kind # the kind of graph
+    model.followed = followed # whom each trader follows
+    model.attention = attention # the attention weight of each followed trader
 
     # return the populated model -
     return model

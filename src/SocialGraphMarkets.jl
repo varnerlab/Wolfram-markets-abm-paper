@@ -23,9 +23,10 @@ using JLD2 # reads and writes .jld2 files, a Julia data format for snapshots
 
 # load my codes - order matters: a file that defines a type comes before the files that use it -
 include("Queues.jl"); # MyQueue, the first-in-first-out queue of orders
-include("Types.jl"); # MyTraderPolicyModel and MyEntryMixModel
+include("Types.jl"); # MyTraderPolicyModel, MyEntryMixModel, and the social-graph types
 include("Factory.jl"); # the build(...) methods; they call rulesignal only when they run
 include("Rules.jl"); # rule numbers, the callable policy, policytraits, drawrule, and drawpolicy
+include("Graphs.jl"); # the four social-graph kinds, followercounts, and mostfollowed
 
 # export the public names -
 export MyQueue; # a first-in-first-out queue that holds items of type T
@@ -39,5 +40,13 @@ export build; # builds a model from a type and a NamedTuple of settings
 export policytraits; # the mean rule traits over the base rules of a policy
 export drawrule; # draws one base rule from an entry mix
 export drawpolicy; # draws a policy from an entry mix
+export AbstractSocialGraphKind; # the family of social-graph kinds
+export GridSocialGraph; # tag: a wrapped square grid, each trader follows its 4 nearest neighbors
+export RandomSocialGraph; # tag: each trader follows random traders
+export PreferentialSocialGraph; # tag: new traders follow traders who already have many followers
+export SmallWorldSocialGraph; # tag: a ring of nearest traders with some links moved at random
+export MySocialGraphModel; # whom each trader follows, and its attention weights
+export followercounts; # the number of followers of each trader
+export mostfollowed; # the traders ranked by followers, from most to fewest
 
 end # module
