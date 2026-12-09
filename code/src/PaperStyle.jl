@@ -39,7 +39,14 @@ const _panel_kw = (
     margin = 5Plots.mm,
 )
 
-_grid_cgrad() = cgrad([_BUY_COLOR, _HOLD_COLOR, _SELL_COLOR], [0.0, 0.5, 1.0])
+"""
+    _grid_cgrad()
+
+Return the color gradient of the grids: Buy, Hold, and Sell.
+"""
+function _grid_cgrad()
+    return cgrad([_BUY_COLOR, _HOLD_COLOR, _SELL_COLOR], [0.0, 0.5, 1.0]);
+end
 
 """
     _panel_letter!(plt, letter)
@@ -75,8 +82,12 @@ per-plot, so the branch lives in this one shared function instead of being
 special-cased at every flipped call site.
 """
 function _panel_letter!(plt, letter::String)
-    flipped = plt.subplots[1][:yaxis][:flip]
-    ry = flipped ? -0.06 : 1.06
-    annotate!(plt, (0.02, ry), text(letter, :black, :left, 14, "helvetica bold"))
-    return plt
+    # On a flipped y axis the top of the panel is the low end of the axis -
+    flipped = plt.subplots[1][:yaxis][:flip];
+    ry = 1.06;
+    if flipped == true
+        ry = -0.06;
+    end
+    annotate!(plt, (0.02, ry), text(letter, :black, :left, 14, "helvetica bold"));
+    return plt;
 end
