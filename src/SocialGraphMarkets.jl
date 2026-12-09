@@ -1,0 +1,35 @@
+# =============================================================================
+# SocialGraphMarkets.jl: the module file
+# =============================================================================
+# This is the top file of the package. Julia runs it when a script writes
+# `using SocialGraphMarkets`. The file does three things, in order:
+#
+#   1. It loads the external Julia packages that the code uses (`using`).
+#   2. It reads in the package code, one file per topic (`include`).
+#   3. It lists the names that a script can use directly (`export`).
+#
+# A name that is not exported can still be reached with the package name in
+# front of it, e.g., SocialGraphMarkets._buildruletable(...).
+# =============================================================================
+module SocialGraphMarkets # everything up to the matching `end` belongs to this package
+
+# load external packages -
+# `using PackageName` loads a package and makes its exported names available in this file -
+using Random # seeded random numbers (Xoshiro), rand, and shuffle for the runs
+using Statistics # mean and other summaries of the recorded series
+using DataFrames # the DataFrame table type for run records
+using CSV # reads and writes comma-separated (.csv) files of run records
+using JLD2 # reads and writes .jld2 files, a Julia data format for snapshots
+
+# load my codes - order matters: a file that defines a type comes before the files that use it -
+include("Queues.jl"); # MyQueue, the first-in-first-out queue of orders
+include("Rules.jl"); # rule numbers: rulesignals, rulenumber, rulesignal, and ruletraits
+
+# export the public names -
+export MyQueue; # a first-in-first-out queue that holds items of type T
+export rulesignals; # the nine signals of a base rule, from its rule number
+export rulenumber; # the rule number of nine signals
+export rulesignal; # one signal of a base rule, read from a table
+export ruletraits; # the lean, conformity, hold share, and rest signal of a base rule
+
+end # module
