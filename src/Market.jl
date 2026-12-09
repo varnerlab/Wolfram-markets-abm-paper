@@ -2,9 +2,10 @@
 # Market.jl
 #
 # The market of traders on a social graph: the price of the dealer, the entry of a new player into
-# a seat, and the intentions that the players form in a step. The market has one seat for each
-# trader of the social graph, and the player in a seat is the trader who trades from it. An
-# intention uses the one code of the package: Buy = 1, Hold = 0, Sell = -1.
+# a seat, the intentions that the players form in a step, and the orders that the intentions
+# become. The market has one seat for each trader of the social graph, and the player in a seat is
+# the trader who trades from it. An intention uses the one code of the package: Buy = 1,
+# Hold = 0, Sell = -1.
 #
 # Public functions:
 #
@@ -16,6 +17,11 @@
 #   _enter!(market, i, t)                           puts a new player in seat i at step t
 #   _updatesocial!(market, orders, panic)           the new color and intention of each social player
 #   _updatepricesensitive!(market, orders, panic)   the new intention of each price-sensitive player
+#   _placeorders!(market, orders, t)                turns the backed intentions of step t into orders
+#   _cancelorders!(market, t)                       cancels the orders that have waited too long
+#   _matchorders!(market)                           trades the Buy and Sell orders with each other
+#   _dealerfill!(market)                            the dealer fills the orders that are left
+#   _dropseatorders!(queue, leaving)                removes the orders of the players who leave
 # ------------------------------------------------------------------------------------------------ #
 
 """
@@ -421,4 +427,360 @@ function _updatepricesensitive!(market::MySocialMarketModel, orders::Vector{Int6
 
     # return nothing: the function changes the market and orders in place -
     return nothing
+end
+
+"""
+    _placeorders!(market::MySocialMarketModel, orders::Vector{Int64}, t::Int64) -> NamedTuple
+
+Turn the intentions of step `t` into orders at the backs of the two queues. An order asks to buy or to sell
+one share. The function visits the seats in a random order, and for the player in seat `i`:
+
+1. A Buy intention (`1`) becomes the Buy order `MyOrderModel(i, 1, t)` at the back of `market.buyqueue`
+   when the player has the cash for one share at the dealer's price, `market.cash[i] >= P` with
+   `P = dealerprice(market.dealer)`.
+2. A Sell intention (`-1`) becomes the Sell order `MyOrderModel(i, -1, t)` at the back of
+   `market.sellqueue` when the player owns at least one share, `market.holdings[i] >= 1`.
+3. A Buy or Sell intention that the player cannot back with cash or a share is rejected, and places no
+   order. A Hold intention (`0`) places no order.
+
+The random order of the visits is a Fisher-Yates shuffle of the `N` seats of the market, drawn from the
+random stream `market.orderrng`: for each position `k` from `N` down to `2`, one uniform draw picks a
+position from `1` to `k`, and the seats at the two positions swap places. The shuffle takes `N - 1` draws
+in every step, whatever the intentions are, so that a run and a second run that differs in one setting use
+the same random numbers in the shuffle. The
+function never changes `orders` or `market.lastorders`: the followers of a seat read the intention of its
+player in the next step, whether or not the player could back that intention. This helper is private to
+the market code.
+
+### Arguments
+- `market::MySocialMarketModel`: the market; the function changes the two queues and the random stream
+  `market.orderrng`.
+- `orders::Vector{Int64}`: the intentions of step `t`, one entry per seat: Buy (`1`), Hold (`0`), or
+  Sell (`-1`).
+- `t::Int64`: the step, which each new order records.
+
+### Returns
+- `NamedTuple`: the fields `buys`, the number of new Buy orders, `sells`, the number of new Sell orders,
+  and `rejected`, the number of Buy and Sell intentions that the players could not back.
+
+### Example
+```julia
+# market comes from build(MySocialMarketModel, ...), and orders holds the intentions of step 12
+placed = SocialGraphMarkets._placeorders!(market, orders, 12);
+placed.buys   # the number of new Buy orders
+```
+"""
+function _placeorders!(market::MySocialMarketModel, orders::Vector{Int64}, t::Int64)::NamedTuple
+
+    # initialize -
+    N = length(market.cash) # the number of seats
+    price = dealerprice(market.dealer) # the dealer's price, which a Buy order must cover
+    buys = 0 # the new Buy orders
+    sells = 0 # the new Sell orders
+    rejected = 0 # the intentions that the players cannot back
+
+    # shuffle the seats: for each position k from N down to 2, one uniform draw picks a position j from 1 to k,
+    # and the seats at positions j and k swap places. The shuffle takes N - 1 draws, whatever the intentions are -
+    visits = collect(1:N) # the seats in the order of the visits
+    for k in N:-1:2
+        j = 1 + floor(Int64, rand(market.orderrng) * k) # a position from 1 to k, each with the chance 1 / k
+        seat = visits[k]
+        visits[k] = visits[j]
+        visits[j] = seat
+    end
+
+    # visit the seats in the shuffled order: a Buy or a Sell intention becomes an order when the player can back it -
+    for k in 1:N
+        i = visits[k] # the seat of the k-th visit
+        if (orders[i] == 1) # a Buy intention needs the cash for one share at the dealer's price
+            if (market.cash[i] >= price)
+                push!(market.buyqueue, MyOrderModel(i, 1, t))
+                buys += 1
+            else
+                rejected += 1
+            end
+        elseif (orders[i] == -1) # a Sell intention needs one share to sell
+            if (market.holdings[i] >= 1)
+                push!(market.sellqueue, MyOrderModel(i, -1, t))
+                sells += 1
+            else
+                rejected += 1
+            end
+        end
+    end
+
+    # return the counts of this step -
+    return (buys = buys, sells = sells, rejected = rejected)
+end
+
+"""
+    _cancelorders!(market::MySocialMarketModel, t::Int64) -> Int64
+
+Cancel the orders that have waited `market.patience` steps or more at step `t`. An order placed at step `s`
+is canceled at step `t` when `t - s >= market.patience`. The orders join each queue in the order of their
+steps, so the oldest orders are at the front of each queue. The function removes orders from the front of
+the buy queue until the front order has waited fewer than `market.patience` steps or the buy queue is
+empty, and then does the same for the sell queue. The cost grows in proportion to the number of orders
+canceled. This helper is private to the market code.
+
+### Arguments
+- `market::MySocialMarketModel`: the market; the function changes the two queues.
+- `t::Int64`: the step.
+
+### Returns
+- `Int64`: the number of orders canceled, over both queues.
+
+### Example
+```julia
+# market comes from build(MySocialMarketModel, ...), with orders in its queues
+canceled = SocialGraphMarkets._cancelorders!(market, 12);   # the orders of step 7 and earlier, when patience is 5
+```
+"""
+function _cancelorders!(market::MySocialMarketModel, t::Int64)::Int64
+
+    # initialize -
+    canceled = 0 # the orders canceled
+
+    # cancel from the front of the buy queue while the front order has waited patience steps or more -
+    while (isempty(market.buyqueue) == false)
+        if (t - peek(market.buyqueue).step < market.patience) # the front order is young enough, and so is every order behind it
+            break
+        end
+        popfirst!(market.buyqueue)
+        canceled += 1
+    end
+
+    # cancel from the front of the sell queue in the same way -
+    while (isempty(market.sellqueue) == false)
+        if (t - peek(market.sellqueue).step < market.patience) # the front order is young enough, and so is every order behind it
+            break
+        end
+        popfirst!(market.sellqueue)
+        canceled += 1
+    end
+
+    # return the number of orders canceled -
+    return canceled
+end
+
+"""
+    _matchorders!(market::MySocialMarketModel) -> NamedTuple
+
+Trade the Buy orders and the Sell orders at the fronts of the two queues with each other, one pair at a time,
+until one of the two queues is empty. Each trade is one share at the dealer's price
+`P = dealerprice(market.dealer)`, which the buyer pays to the seller. A trade between two players does not
+change the dealer, so the price `P` stays fixed while the orders match. For the Buy order at the front of
+the buy queue and the Sell order at the front of the sell queue:
+
+1. A trader does not trade with itself. When the two orders belong to the same trader, the older order is
+   canceled; the Buy order is canceled when the two orders have the same step.
+2. When the buyer no longer has the cash `P`, the Buy order is removed and counted as rejected.
+3. When the seller no longer owns a share, the Sell order is removed and counted as rejected.
+4. Otherwise both orders are removed, and the buyer pays `P` to the seller for one share.
+
+A player can lose cash or shares after it places an order, so checks 2 and 3 run again at the time of the
+trade. Each pass removes at least one order, so the cost grows in proportion to the number of orders
+handled. This helper is private to the market code.
+
+### Arguments
+- `market::MySocialMarketModel`: the market; the function changes the two queues, `market.cash`, and
+  `market.holdings`.
+
+### Returns
+- `NamedTuple`: the fields `matched`, the number of pairs of orders that traded, `canceled`, the number of
+  orders canceled because a trader's own orders met, and `rejected`, the number of orders removed because
+  the trader could no longer back them.
+
+### Example
+```julia
+# market comes from build(MySocialMarketModel, ...), with orders in its queues
+result = SocialGraphMarkets._matchorders!(market);
+result.matched   # the number of pairs that traded
+```
+"""
+function _matchorders!(market::MySocialMarketModel)::NamedTuple
+
+    # initialize -
+    price = dealerprice(market.dealer) # the price of every trade; a trade between players leaves the dealer alone
+    matched = 0 # the pairs of orders that traded
+    canceled = 0 # the orders canceled because a trader's own orders met
+    rejected = 0 # the orders whose traders can no longer back them
+
+    # trade the orders at the fronts of the two queues until one queue is empty -
+    while (isempty(market.buyqueue) == false && isempty(market.sellqueue) == false)
+        buy = peek(market.buyqueue) # the Buy order at the front of the buy queue
+        sell = peek(market.sellqueue) # the Sell order at the front of the sell queue
+
+        if (buy.trader == sell.trader) # 1. a trader does not trade with itself: cancel the older order
+            if (buy.step <= sell.step) # the Buy order is the older one, or the two orders have the same step
+                popfirst!(market.buyqueue)
+            else # the Sell order is the older one
+                popfirst!(market.sellqueue)
+            end
+            canceled += 1
+        elseif (market.cash[buy.trader] < price) # 2. the buyer cannot pay: remove the Buy order
+            popfirst!(market.buyqueue)
+            rejected += 1
+        elseif (market.holdings[sell.trader] < 1) # 3. the seller has no share: remove the Sell order
+            popfirst!(market.sellqueue)
+            rejected += 1
+        else # 4. the buyer pays the seller for one share
+            popfirst!(market.buyqueue)
+            popfirst!(market.sellqueue)
+            market.cash[buy.trader] = market.cash[buy.trader] - price
+            market.holdings[buy.trader] = market.holdings[buy.trader] + 1
+            market.cash[sell.trader] = market.cash[sell.trader] + price
+            market.holdings[sell.trader] = market.holdings[sell.trader] - 1
+            matched += 1
+        end
+    end
+
+    # return the counts of this step -
+    return (matched = matched, canceled = canceled, rejected = rejected)
+end
+
+"""
+    _dealerfill!(market::MySocialMarketModel) -> NamedTuple
+
+Let the dealer fill the orders that are left in the two queues, one share at a time, up to
+`market.dealer.limit` filled orders in a step, counted over Buy and Sell orders together. The dealer takes
+the order at the front of the buy queue while the buy queue holds orders, and then the order at the front
+of the sell queue. Each fill keeps the product `W ⋅ Q` of the dealer's cash `W` and the dealer's shares `Q`
+fixed:
+
+1. A Buy order: the dealer sells one share for `W / (Q - 1)`, and then holds `Q - 1` shares and the cash
+   `W + W / (Q - 1)`. The dealer never sells its last share: when the dealer holds fewer than `2` shares,
+   it stops filling orders for the step, and the Buy order stays at the front of the buy queue. When the
+   buyer does not have the cash `W / (Q - 1)`, the Buy order is removed and counted as rejected.
+2. A Sell order: the dealer buys one share for `W / (Q + 1)`, and then holds `Q + 1` shares and the cash
+   `W - W / (Q + 1)`. When the seller no longer owns a share, the Sell order is removed and counted as
+   rejected.
+
+A rejected order does not count toward the limit. The product `W ⋅ Q` stays fixed, so the dealer's price
+`W / Q = (W ⋅ Q) / Q²` depends only on the dealer's shares: after a net sale of `x` shares, the price is
+`P ⋅ (Q / (Q - x))²`, where `P` and `Q` are the price and the shares before the fills. Each pass removes
+an order or ends the fills, so the cost grows in proportion to the number of orders handled. This helper
+is private to the market code.
+
+### Arguments
+- `market::MySocialMarketModel`: the market; the function changes the two queues, `market.cash`,
+  `market.holdings`, and the cash and the shares of `market.dealer`.
+
+### Returns
+- `NamedTuple`: the fields `net`, the number of shares the dealer sold to traders minus the number it bought
+  from traders, `filled`, the number of orders the dealer filled, and `rejected`, the number of orders
+  removed because the trader could no longer back them.
+
+### Example
+```julia
+# market comes from build(MySocialMarketModel, ...), after the orders of the step have matched
+filled = SocialGraphMarkets._dealerfill!(market);
+filled.net   # the shares the dealer sold minus the shares it bought
+```
+"""
+function _dealerfill!(market::MySocialMarketModel)::NamedTuple
+
+    # initialize -
+    dealer = market.dealer # the dealer
+    net = 0 # the shares the dealer sells: one for each Buy order it fills, minus one for each Sell order
+    filled = 0 # the orders the dealer has filled in this step
+    rejected = 0 # the orders whose traders can no longer back them
+
+    # fill one order at a time, up to limit filled orders -
+    while (filled < dealer.limit)
+        if (isempty(market.buyqueue) == false) # a Buy order: the dealer sells one share
+
+            # the dealer never sells its last share: with fewer than 2 shares, it stops filling for this step -
+            if (dealer.shares - 1.0 < 1.0)
+                break
+            end
+
+            # the price of one share keeps W ⋅ Q fixed: W / (Q - 1) -
+            order = popfirst!(market.buyqueue) # the Buy order at the front
+            fillprice = dealer.cash / (dealer.shares - 1.0)
+            if (market.cash[order.trader] < fillprice) # the buyer cannot pay: the order is rejected
+                rejected += 1
+            else # the buyer pays the dealer for one share
+                market.cash[order.trader] = market.cash[order.trader] - fillprice
+                market.holdings[order.trader] = market.holdings[order.trader] + 1
+                dealer.cash = dealer.cash + fillprice
+                dealer.shares = dealer.shares - 1.0
+                net += 1
+                filled += 1
+            end
+        elseif (isempty(market.sellqueue) == false) # a Sell order: the dealer buys one share
+
+            # the seller needs a share; the price of one share keeps W ⋅ Q fixed: W / (Q + 1) -
+            order = popfirst!(market.sellqueue) # the Sell order at the front
+            if (market.holdings[order.trader] < 1) # the seller has no share: the order is rejected
+                rejected += 1
+            else # the dealer pays the seller for one share
+                fillprice = dealer.cash / (dealer.shares + 1.0)
+                market.cash[order.trader] = market.cash[order.trader] + fillprice
+                market.holdings[order.trader] = market.holdings[order.trader] - 1
+                dealer.cash = dealer.cash - fillprice
+                dealer.shares = dealer.shares + 1.0
+                net -= 1
+                filled += 1
+            end
+        else # both queues are empty
+            break
+        end
+    end
+
+    # return the counts of this step -
+    return (net = net, filled = filled, rejected = rejected)
+end
+
+"""
+    _dropseatorders!(queue::MyQueue{MyOrderModel}, leaving::BitVector) -> Int64
+
+Remove from `queue` every order whose trader is marked in `leaving`, the orders with
+`leaving[order.trader] == true`, and keep the other orders in their order of arrival. The function makes
+one pass over `queue.items`, the vector in which the queue stores its orders with the front first. Each
+kept order moves forward to the first free place, behind the orders already kept, and the vector is then
+cut after the last kept order. The cost grows in proportion to the number of orders in the queue, whatever
+the number of marked traders. In an open market, the orders of the players who leave are removed with this
+helper, so that a new player never pays for the orders of the player who held its seat before. This helper
+is private to the market code.
+
+### Arguments
+- `queue::MyQueue{MyOrderModel}`: the buy queue or the sell queue; the function changes it in place.
+- `leaving::BitVector`: one entry per seat, `true` for a trader whose orders the function removes.
+
+### Returns
+- `Int64`: the number of orders removed.
+
+### Example
+```julia
+# market comes from build(MySocialMarketModel, ...)
+leaving = falses(length(market.cash));
+leaving[7] = true;   # the player in seat 7 leaves
+SocialGraphMarkets._dropseatorders!(market.buyqueue, leaving);   # the number of Buy orders removed
+```
+"""
+function _dropseatorders!(queue::MyQueue{MyOrderModel}, leaving::BitVector)::Int64
+
+    # initialize -
+    items = queue.items # the stored orders, the front of the queue first
+    kept = 0 # the orders kept so far; the next kept order moves to place kept + 1
+    removed = 0 # the orders removed
+
+    # one pass from the front to the back: an order of a marked trader is removed, and every other order moves
+    # forward to the first free place, so the kept orders stay in their order of arrival -
+    for k in eachindex(items)
+        order = items[k]
+        if (leaving[order.trader] == true) # an order of a player who leaves
+            removed += 1
+        else
+            kept += 1
+            items[kept] = order
+        end
+    end
+
+    # cut the vector after the last kept order -
+    resize!(items, kept)
+
+    # return the number of orders removed -
+    return removed
 end

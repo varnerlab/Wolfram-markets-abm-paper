@@ -27,7 +27,7 @@ include("Types.jl"); # the policy, entry-mix, social-graph, dealer, and market t
 include("Factory.jl"); # the build(...) methods; they call rulesignal and _enter! only when they run
 include("Rules.jl"); # rule numbers, the callable policy, policytraits, drawrule, and drawpolicy
 include("Graphs.jl"); # the four social-graph kinds, followercounts, and mostfollowed
-include("Market.jl"); # dealerprice, the entry of a new player into a seat, the bin, and the intentions
+include("Market.jl"); # dealerprice, the entry of a new player into a seat, the bin, the intentions, and the orders
 
 # export the public names -
 export MyQueue; # a first-in-first-out queue that holds items of type T
