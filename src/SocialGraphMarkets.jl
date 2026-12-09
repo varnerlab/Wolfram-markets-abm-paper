@@ -28,6 +28,7 @@ include("Factory.jl"); # the build(...) methods; they call rulesignal and _enter
 include("Rules.jl"); # rule numbers, the callable policy, policytraits, drawrule, and drawpolicy
 include("Graphs.jl"); # the four social-graph kinds, followercounts, and mostfollowed
 include("Market.jl"); # dealerprice, the entry of a new player into a seat, the bin, the intentions, the orders, leaving, and step!
+include("Simulate.jl"); # simulate and its records, setentrymix!, and traderpolicy; it calls step! from Market.jl
 
 # export the public names -
 export MyQueue; # a first-in-first-out queue that holds items of type T
@@ -62,5 +63,8 @@ export RoundHalfDown; # tag: the bin rounds a half down, toward Sell
 export MySocialMarketModel; # the market: the graph, the dealer, the queues, and the player in each seat
 export neighborhoodbin; # the bin, from -4 to 4, of a social player, from the intentions it sees
 export step!; # runs one step of the market: intentions, orders, fills, then leaving and entering
+export simulate; # runs many steps, and records each step, the colors, snapshots, and the players who leave
+export setentrymix!; # replaces the entry mix, from which the new players draw
+export traderpolicy; # the policy of the player in a seat, built from the rules of the market
 
 end # module

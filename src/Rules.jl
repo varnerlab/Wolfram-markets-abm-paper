@@ -26,6 +26,8 @@
 #   _NRULES                 the number of base rules, 3^9 = 19683
 #   _buildruletable()       builds the table of all signals of all base rules
 #   _RULETABLE              that table: one row per rule number, one column per bin
+#   _buildtraittable()      builds the table of the four traits of all base rules
+#   _TRAITTABLE             that table: one row per rule number, one column per trait
 # ------------------------------------------------------------------------------------------------ #
 
 const _NRULES = 19683 # the number of base rules: three signals at each of nine bins, 3^9
@@ -224,6 +226,48 @@ function ruletraits(rule::Int64)::NamedTuple
 
     return (lean = total / 9, conformity = weighted / 60, hold = holds / 9, rest = signals[5])
 end
+
+"""
+    _buildtraittable() -> Matrix{Float64}
+
+Build the table of the four traits of every base rule. Row `R + 1` holds the traits of the rule
+with rule number `R`, in the order of the fields of `ruletraits(R)`: column `1` holds the lean,
+column `2` the conformity, column `3` the Hold share, and column `4` the resting signal. The traits
+of a rule never change, so the module builds the table once when it loads. The market code reads
+the traits of a rule from this table, which does not allocate, where a call to `ruletraits(...)`
+would allocate a vector of nine signals. This helper is private to the rule code.
+
+### Arguments
+- None.
+
+### Returns
+- `Matrix{Float64}`: a 19,683 by 4 matrix.
+
+### Example
+```julia
+table = SocialGraphMarkets._buildtraittable();
+table[19306, 2]   # 0.3, the conformity of rule 19305
+```
+"""
+function _buildtraittable()::Matrix{Float64}
+
+    # initialize: one row per rule number, one column per trait -
+    table = zeros(Float64, _NRULES, 4)
+
+    # go through the rule numbers, and store the four traits of each rule -
+    for rule in 0:(_NRULES - 1)
+        traits = ruletraits(rule)
+        table[rule + 1, 1] = traits.lean
+        table[rule + 1, 2] = traits.conformity
+        table[rule + 1, 3] = traits.hold
+        table[rule + 1, 4] = traits.rest
+    end
+
+    # return the table -
+    return table
+end
+
+const _TRAITTABLE = _buildtraittable() # the table of the traits of all rules, built once when the module loads
 
 """
     (policy::MyTraderPolicyModel)(s::Int64, b::Int64) -> Int64
