@@ -218,8 +218,10 @@ then set in three ways, and the paper uses all three:
 5. **Symmetric rounding of the bin.** L16a rounds halves toward Sell, which matters only for a
    trader that does not follow 4 traders, and so differs between graphs. The paper rounds halves
    toward bin $0$. The L16a rounding stays available for a check in the Supplemental Information.
-6. **Separate random streams.** The graph, the policies, attention, news, the price-sensitive
-   traders, the order of new orders, and entry each draw from their own stream. A run and its
+6. **Separate random streams.** The graph, attention, news, the price-sensitive traders, the
+   order of new orders, and entry each draw from their own stream. The policies of the starting
+   players come from the entry stream, because the starting players are seated the same way as
+   every later player, and each entry uses the same number of random numbers. A run and its
    control then use the same random numbers wherever the two runs agree.
 7. **Records.** A run records one row of market totals per step, snapshots of every trader at
    chosen steps, and one row for each trader who leaves (section 7.2).
