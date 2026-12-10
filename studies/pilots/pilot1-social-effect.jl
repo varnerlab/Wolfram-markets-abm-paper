@@ -47,14 +47,13 @@
 #   julia -t 4 --project=studies --startup-file=no studies/pilots/pilot1-social-effect.jl smoke
 #
 # Functions (the shared helpers `lastpart`, `windowmean`, `windowmedian`, `binsmean`, `checkthreads`,
-# `issmoke`, `checksavedcase`, and `numberlabel` are in `studies/src/Pilots.jl`):
+# `issmoke`, `checksavedcase`, `numberlabel`, `factorindex`, and `factorvalue` are in
+# `studies/src/Pilots.jl`):
 #
 #   pilot1cases(; side, shrink)                       the 144 cases of the pilot
 #   pilot1case(factors, change, side, steps)          one case, built from its factors
 #   pilot1row(case, loaded)                           the summary row of one saved case
 #   pilot1summary(folder, cases)                      the summary table, one row per case
-#   pilot1index(summary)                              the summary row of each combination of factors
-#   pilot1value(summary, index, key, column)          one value of the summary, or missing
 #   pilot1verdict(summary)                            the verdict table, one row per combination with J > 0
 #   pilot1words(value)                                the words that a plot uses for a graph, an exit rule, or a lever
 #   pilot1timeplots(folder, summary, kind, h, figs)   the price plot and the nonzero plot of a graph and a lean h
@@ -377,81 +376,6 @@ function pilot1summary(folder::String, cases::Vector)::DataFrame
 end
 
 """
-    pilot1index(summary::DataFrame) -> Dict{Tuple{String, String, String, Float64, String, Float64, Int64}, Int64}
-
-Return the row of the summary table for each combination of factors. The key of a row is the tuple
-`(block, lever, exit, h, kind, J, r)`.
-
-### Arguments
-- `summary::DataFrame`: a table with the columns `block`, `lever`, `exit`, `h`, `kind`, `J`, and `r`, for example the
-  summary table of `pilot1summary(...)`, or the same table read back from `pilot1-summary.csv`.
-
-### Returns
-- `Dict{Tuple{String, String, String, Float64, String, Float64, Int64}, Int64}`: the row number of each key.
-
-### Example
-```julia
-index = pilot1index(table);
-index[("A", "base", "empty", -0.5, "preferential", 0.0, 1)]   # 1
-```
-
-### Throws
-- `ArgumentError`: when two rows of the summary table have the same factors, or when the summary table lacks one of
-  the seven columns of the key.
-"""
-function pilot1index(summary::DataFrame)::Dict{Tuple{String, String, String, Float64, String, Float64, Int64}, Int64}
-
-    # the key of each row, with the types of the key, so that a table read from a file gives the same keys -
-    index = Dict{Tuple{String, String, String, Float64, String, Float64, Int64}, Int64}()
-    for k in 1:nrow(summary)
-        key = (String(summary.block[k]), String(summary.lever[k]), String(summary.exit[k]), Float64(summary.h[k]),
-            String(summary.kind[k]), Float64(summary.J[k]), Int64(summary.r[k]))
-
-        # two rows with the same factors would make each verdict ambiguous -
-        if (haskey(index, key) == true)
-            throw(ArgumentError("two rows of the summary have the factors $(key)"))
-        end
-        index[key] = k
-    end
-
-    return index
-end
-
-"""
-    pilot1value(summary::DataFrame, index::Dict, key::Tuple, column::Symbol) -> Union{Missing, Float64}
-
-Return the value of one column of the summary table in the row of one combination of factors, or `missing` when the
-summary table has no row with these factors.
-
-### Arguments
-- `summary::DataFrame`: the summary table.
-- `index::Dict`: the row of each combination of factors, from `pilot1index(summary)`.
-- `key::Tuple`: the factors `(block, lever, exit, h, kind, J, r)` of the row.
-- `column::Symbol`: the name of the column, for example `:logchange`.
-
-### Returns
-- `Union{Missing, Float64}`: the value in the row with the factors `key`, or `missing` when no row has them.
-
-### Example
-```julia
-index = pilot1index(table);
-pilot1value(table, index, ("A", "base", "empty", -0.5, "preferential", 0.0, 1), :logchange)
-```
-
-### Throws
-- `ArgumentError`: when the summary table has a row with the factors `key` but no column `column`.
-"""
-function pilot1value(summary::DataFrame, index::Dict, key::Tuple, column::Symbol)::Union{Missing, Float64}
-
-    # an absent combination of factors has no value -
-    if (haskey(index, key) == false)
-        return missing
-    end
-
-    return summary[index[key], column]
-end
-
-"""
     pilot1verdict(summary::DataFrame) -> DataFrame
 
 Return the verdict table of pilot 1: one row for each combination of block, lever, exit rule, lean h, and graph, and
@@ -491,8 +415,9 @@ verdict = pilot1verdict(pilot1summary(folder, cases));
 """
 function pilot1verdict(summary::DataFrame)::DataFrame
 
-    # the row of each combination of factors, and the replicates of the pilot -
-    index = pilot1index(summary)
+    # the row of each combination of factors, with the key (block, lever, exit, h, kind, J, r), and the replicates of
+    # the pilot -
+    index = factorindex(summary, [:block, :lever, :exit, :h, :kind, :J, :r])
     replicates = sort(unique(summary.r))
 
     # the combinations of block, lever, exit rule, lean h, graph, and conformity J > 0, in the order of the summary -
@@ -528,11 +453,11 @@ function pilot1verdict(summary::DataFrame)::DataFrame
             key0 = (block, lever, rule, h, kind, 0.0, r)
             keyJ = (block, lever, rule, h, kind, J, r)
             push!(effects,
-                pilot1value(summary, index, keyJ, :logchange) - pilot1value(summary, index, key0, :logchange))
-            push!(nonzero0, pilot1value(summary, index, key0, :nonzerobefore))
-            push!(nonzeroJ, pilot1value(summary, index, keyJ, :nonzerobefore))
-            push!(activity0, pilot1value(summary, index, key0, :activitybefore))
-            push!(activityJ, pilot1value(summary, index, keyJ, :activitybefore))
+                factorvalue(summary, index, keyJ, :logchange) - factorvalue(summary, index, key0, :logchange))
+            push!(nonzero0, factorvalue(summary, index, key0, :nonzerobefore))
+            push!(nonzeroJ, factorvalue(summary, index, keyJ, :nonzerobefore))
+            push!(activity0, factorvalue(summary, index, key0, :activitybefore))
+            push!(activityJ, factorvalue(summary, index, keyJ, :activitybefore))
         end
 
         # check whether every replicate has its effect -
@@ -653,13 +578,13 @@ paths = pilot1timeplots(folder, table, "preferential", -0.5, mktempdir());
 ```
 
 ### Throws
-- `ArgumentError`: when two rows of the summary table have the same factors, as `pilot1index(...)` throws, or when the
+- `ArgumentError`: when two rows of the summary table have the same factors, as `factorindex(...)` throws, or when the
   folder of a plotted case holds no file `done`, as `loadcase(...)` throws.
 """
 function pilot1timeplots(folder::String, summary::DataFrame, kind::String, h::Float64, figs::String)::Vector{String}
 
-    # the row of each combination of factors -
-    index = pilot1index(summary)
+    # the row of each combination of factors, with the key (block, lever, exit, h, kind, J, r) -
+    index = factorindex(summary, [:block, :lever, :exit, :h, :kind, :J, :r])
 
     # one price panel and one nonzero panel for each exit rule -
     pricepanels = []

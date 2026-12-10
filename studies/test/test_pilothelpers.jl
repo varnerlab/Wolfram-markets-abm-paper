@@ -60,4 +60,36 @@
 
     # a record without one row per step does not match
     @test_throws ArgumentError checksavedcase(merge(loaded, (record = loaded.record[1:59, :],)), case)
+
+    # the key of a row: a string becomes a String, a whole number an Int64, and any other real number a Float64
+    @test factorkey((SubString("base-x", 1, 4), Int32(2), 0.5, 2.0f0)) === ("base", 2, 0.5, 2.0)
+    @test typeof(factorkey((SubString("base-x", 1, 4), Int32(2), 0.5, 2.0f0))) == Tuple{String, Int64, Float64, Float64}
+
+    # the row of each combination of factors, and one value of the table, or missing for an absent combination
+    table = DataFrame(budget = ["base", "base", "c500", "c500"], h = [-0.5, 0.0, -0.5, -0.5], J = [0.0, 2.0, 0.0, 0.0],
+        r = [1, 1, 1, 2], level = [100.0, 90.0, 50.0, 55.0], step = [7, 8, 9, 10])
+    columns = [:budget, :h, :J, :r]
+    index = factorindex(table, columns)
+    @test length(index) == 4
+    @test index[("base", -0.5, 0.0, 1)] == 1
+    @test index[("c500", -0.5, 0.0, 2)] == 4
+    @test factorvalue(table, index, ("base", 0.0, 2.0, 1), :level) == 90.0
+    @test factorvalue(table, index, ("c500", -0.5, 0.0, 2), :level) == 55.0
+    @test ismissing(factorvalue(table, index, ("c500", 0.5, 0.0, 2), :level))
+    @test factorvalue(table, index, ("c500", -0.5, 0.0, 1), :step) === 9.0
+    @test factorvalue(table, index, (SubString("c500", 1, 4), -0.5, 0.0, Int32(1)), :level) == 50.0
+
+    # a table read back from a CSV file gives the same keys, with the same types
+    path = joinpath(mktempdir(), "table.csv")
+    CSV.write(path, table)
+    back = CSV.read(path, DataFrame)
+    backindex = factorindex(back, columns)
+    @test backindex == index
+    @test all([typeof(key) == Tuple{String, Float64, Float64, Int64} for key in keys(backindex)])
+    @test factorvalue(back, backindex, ("base", 0.0, 2.0, 1), :level) == 90.0
+
+    # two rows with the same factors, or a column that the table lacks, stop with an error
+    @test_throws ArgumentError factorindex(vcat(table, table[1:1, :]), columns)
+    @test_throws ArgumentError factorindex(table, [:budget, :q])
+    @test_throws ArgumentError factorvalue(table, index, ("base", -0.5, 0.0, 1), :ratio)
 end

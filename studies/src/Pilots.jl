@@ -2,8 +2,9 @@
 # Pilots.jl
 #
 # The helpers that every pilot script shares: the windows of a phase and the means and medians over
-# a window, the checks that every pilot runs before it starts and before it reads a saved case, and
-# the text of a number in a case name or a file name. A phase is a stretch of steps of one market with
+# a window, the checks that every pilot runs before it starts and before it reads a saved case, the
+# text of a number in a case name or a file name, and the lookup of a row of a summary table by the
+# factors of its case, the settings that the pilot varies. A phase is a stretch of steps of one market with
 # its own entry-mix settings, and a case is one named market run through a list of phases (see
 # `studies/src/Runs.jl`). This file is included by `studies/Include.jl` after `Runs.jl`, because the
 # function `checksavedcase(...)` converts the settings with the function `tabledict(...)` of `Runs.jl`.
@@ -18,6 +19,9 @@
 #   issmoke(args)                       whether the command line asks for a smoke run
 #   checksavedcase(loaded, case)        throws when a saved case does not match the case
 #   numberlabel(x)                      the text of a number in a case name or a file name
+#   factorkey(values)                   the key of one combination of factors, with fixed types
+#   factorindex(summary, columns)       the row of a summary table for each combination of factors
+#   factorvalue(summary, index, key, column)   one value of a summary table, or missing
 # ------------------------------------------------------------------------------------------------ #
 
 """
@@ -309,4 +313,136 @@ function numberlabel(x::Float64)::String
     end
 
     return string(x)
+end
+
+"""
+    factorkey(values::Tuple) -> Tuple
+
+Return the key of one combination of factors, with fixed types: a string becomes a `String`, a whole number of an
+integer type becomes an `Int64`, and any other real number becomes a `Float64`. A factor is a setting that a pilot
+varies between its cases, such as the lean h, the graph, or the replicate. A summary table read back from a CSV file
+can hold other types than the table that the pilot wrote, for example a short string type in place of `String`, so the
+conversion makes the two tables give the same keys.
+
+### Arguments
+- `values::Tuple`: the values of the factors, in the order of the key columns.
+
+### Returns
+- `Tuple`: the values with the types `String`, `Int64`, and `Float64`; any other value comes back unchanged.
+
+### Example
+```julia
+factorkey((SubString("base-x", 1, 4), Int32(2), 0.5))   # ("base", 2, 0.5)
+```
+"""
+function factorkey(values::Tuple)::Tuple
+
+    # convert each value to the type that the key uses -
+    converted = Any[]
+    for value in values
+        if (value isa AbstractString)
+            push!(converted, String(value))
+        elseif (value isa Integer)
+            push!(converted, Int64(value))
+        elseif (value isa Real)
+            push!(converted, Float64(value))
+        else
+            push!(converted, value)
+        end
+    end
+
+    return Tuple(converted)
+end
+
+"""
+    factorindex(summary::DataFrame, columns::Vector{Symbol}) -> Dict{Tuple, Int64}
+
+Return the row of a summary table for each combination of factors. A factor is a setting that a pilot varies between
+its cases, such as the lean h, the graph, or the replicate, and the summary table of a pilot holds one row per case.
+The key of a row is the tuple of its values in the columns `columns`, in that order, converted by `factorkey(...)`, so
+that a summary table read back from a CSV file gives the same keys.
+
+### Arguments
+- `summary::DataFrame`: the summary table, for example the table that a pilot writes or the same table read back from
+  its CSV file.
+- `columns::Vector{Symbol}`: the columns of the key, for example `[:budget, :h, :q, :kind, :r]`.
+
+### Returns
+- `Dict{Tuple, Int64}`: the row number of each key.
+
+### Example
+```julia
+table = DataFrame(kind = ["grid", "grid"], r = [1, 2], level = [100.0, 90.0]);
+index = factorindex(table, [:kind, :r]);
+index[("grid", 2)]   # 2
+```
+
+### Throws
+- `ArgumentError`: when the summary table lacks one of the columns `columns`, or when two rows of the summary table have
+  the same key; the message names the column or the key.
+"""
+function factorindex(summary::DataFrame, columns::Vector{Symbol})::Dict{Tuple, Int64}
+
+    # every column of the key must be in the table, even when the table has no row -
+    for column in columns
+        if ((String(column) in names(summary)) == false)
+            throw(ArgumentError("the summary table has no column $(column)"))
+        end
+    end
+
+    # the key of each row -
+    index = Dict{Tuple, Int64}()
+    for k in 1:nrow(summary)
+        values = Any[]
+        for column in columns
+            push!(values, summary[k, column])
+        end
+        key = factorkey(Tuple(values))
+
+        # two rows with the same factors would make each verdict ambiguous -
+        if (haskey(index, key) == true)
+            throw(ArgumentError("two rows of the summary table have the factors $(key)"))
+        end
+        index[key] = k
+    end
+
+    return index
+end
+
+"""
+    factorvalue(summary::DataFrame, index::Dict, key::Tuple, column::Symbol) -> Union{Missing, Float64}
+
+Return the value of one column of a summary table in the row of one combination of factors, or `missing` when the
+summary table has no row with these factors. The function converts the key with `factorkey(...)` before the lookup, as
+`factorindex(...)` converts the keys of the rows.
+
+### Arguments
+- `summary::DataFrame`: the summary table.
+- `index::Dict`: the row of each combination of factors, from `factorindex(summary, columns)`.
+- `key::Tuple`: the values of the factors, in the order of the columns of the index.
+- `column::Symbol`: the name of the column, for example `:levelend`.
+
+### Returns
+- `Union{Missing, Float64}`: the value in the row with the factors `key`, as a `Float64`, or `missing` when no row has
+  them or when the value is `missing`.
+
+### Example
+```julia
+index = factorindex(table, [:kind, :r]);
+factorvalue(table, index, ("grid", 2), :level)   # 90.0
+factorvalue(table, index, ("grid", 3), :level)   # missing
+```
+
+### Throws
+- `ArgumentError`: when the summary table has a row with the factors `key` but no column `column`.
+"""
+function factorvalue(summary::DataFrame, index::Dict, key::Tuple, column::Symbol)::Union{Missing, Float64}
+
+    # an absent combination of factors has no value -
+    converted = factorkey(key)
+    if (haskey(index, converted) == false)
+        return missing
+    end
+
+    return summary[index[converted], column]
 end

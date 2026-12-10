@@ -54,10 +54,10 @@
 #   julia -t 4 --project=studies --startup-file=no studies/pilots/pilot2-return-level.jl smoke
 #
 # Functions (the shared helpers `lastpart`, `windowmedian`, `checkthreads`, `issmoke`,
-# `checksavedcase`, and `numberlabel` are in `studies/src/Pilots.jl`):
+# `checksavedcase`, `numberlabel`, `factorindex`, and `factorvalue` are in `studies/src/Pilots.jl`):
 #
 #   pilot2budgets()                               the six budgets of the pilot
-#   pilot2qcount(q)                             the price-sensitive players per 225 new players
+#   pilot2qcount(q)                               the price-sensitive players per 225 new players
 #   pilot2qwords(q)                               the words that a plot uses for the chance q
 #   pilot2leanwords(h)                            the words that a plot uses for the lean h
 #   pilot2cases(; side, shrink)                   the 144 cases of the pilot
@@ -65,8 +65,6 @@
 #   pilot2extreme(price, reference, window)       the price farthest from a reference, and its step
 #   pilot2row(case, loaded)                       the summary row of one saved case
 #   pilot2summary(folder, cases)                  the summary table, one row per case
-#   pilot2index(summary)                          the summary row of each combination of factors
-#   pilot2value(summary, index, key, column)      one value of the summary, or missing
 #   pilot2verdict(summary)                        the verdict table, one row per budget, chance q, and graph
 #   pilot2priceplot(folder, summary, q, figs)     the price plot of each budget, for one chance q
 #   pilot2levelplot(summary, path)                the plot of the level at the end against the target
@@ -542,81 +540,6 @@ function pilot2summary(folder::String, cases::Vector)::DataFrame
 end
 
 """
-    pilot2index(summary::DataFrame) -> Dict{Tuple{String, Float64, Float64, String, Int64}, Int64}
-
-Return the row of the summary table for each combination of factors. The key of a row is the tuple
-`(budget, h, q, kind, r)`.
-
-### Arguments
-- `summary::DataFrame`: a table with the columns `budget`, `h`, `q`, `kind`, and `r`, for example the summary table of
-  `pilot2summary(...)`, or the same table read back from `pilot2-summary.csv`.
-
-### Returns
-- `Dict{Tuple{String, Float64, Float64, String, Int64}, Int64}`: the row number of each key.
-
-### Example
-```julia
-index = pilot2index(table);
-index[("base", -0.5, 20 / 225, "preferential", 1)]   # 1
-```
-
-### Throws
-- `ArgumentError`: when two rows of the summary table have the same factors, or when the summary table lacks one of
-  the five columns of the key.
-"""
-function pilot2index(summary::DataFrame)::Dict{Tuple{String, Float64, Float64, String, Int64}, Int64}
-
-    # the key of each row, with the types of the key, so that a table read from a file gives the same keys -
-    index = Dict{Tuple{String, Float64, Float64, String, Int64}, Int64}()
-    for k in 1:nrow(summary)
-        key = (String(summary.budget[k]), Float64(summary.h[k]), Float64(summary.q[k]), String(summary.kind[k]),
-            Int64(summary.r[k]))
-
-        # two rows with the same factors would make each verdict ambiguous -
-        if (haskey(index, key) == true)
-            throw(ArgumentError("two rows of the summary have the factors $(key)"))
-        end
-        index[key] = k
-    end
-
-    return index
-end
-
-"""
-    pilot2value(summary::DataFrame, index::Dict, key::Tuple, column::Symbol) -> Union{Missing, Float64}
-
-Return the value of one column of the summary table in the row of one combination of factors, or `missing` when the
-summary table has no row with these factors.
-
-### Arguments
-- `summary::DataFrame`: the summary table.
-- `index::Dict`: the row of each combination of factors, from `pilot2index(summary)`.
-- `key::Tuple`: the factors `(budget, h, q, kind, r)` of the row.
-- `column::Symbol`: the name of the column, for example `:levelend`.
-
-### Returns
-- `Union{Missing, Float64}`: the value in the row with the factors `key`, or `missing` when no row has them.
-
-### Example
-```julia
-index = pilot2index(table);
-pilot2value(table, index, ("base", -0.5, 20 / 225, "preferential", 1), :levelend)
-```
-
-### Throws
-- `ArgumentError`: when the summary table has a row with the factors `key` but no column `column`.
-"""
-function pilot2value(summary::DataFrame, index::Dict, key::Tuple, column::Symbol)::Union{Missing, Float64}
-
-    # an absent combination of factors has no value -
-    if (haskey(index, key) == false)
-        return missing
-    end
-
-    return summary[index[key], column]
-end
-
-"""
     pilot2verdict(summary::DataFrame) -> DataFrame
 
 Return the verdict table of pilot 2: one row for each combination of budget, chance q, and graph that the summary table
@@ -655,8 +578,8 @@ verdict = pilot2verdict(pilot2summary(folder, cases));
 """
 function pilot2verdict(summary::DataFrame)::DataFrame
 
-    # the row of each combination of factors, and the replicates of the pilot -
-    index = pilot2index(summary)
+    # the row of each combination of factors, with the key (budget, h, q, kind, r), and the replicates of the pilot -
+    index = factorindex(summary, [:budget, :h, :q, :kind, :r])
     replicates = sort(unique(summary.r))
 
     # the combinations of budget, chance q, and graph, in the order of the summary, with the target of each -
@@ -689,7 +612,7 @@ function pilot2verdict(summary::DataFrame)::DataFrame
         for h in [-0.5, 0.0, 0.5]
             values = Union{Missing, Float64}[]
             for r in replicates
-                push!(values, pilot2value(summary, index, (budget, h, q, kind, r), :levelend))
+                push!(values, factorvalue(summary, index, (budget, h, q, kind, r), :levelend))
             end
 
             # mean(...) gives missing when a replicate is absent, and so does the ratio -
@@ -753,14 +676,15 @@ paths = pilot2priceplot(folder, table, 20 / 225, mktempdir());
 ```
 
 ### Throws
-- `ArgumentError`: when two rows of the summary table have the same factors, as `pilot2index(...)` throws, or when the
+- `ArgumentError`: when two rows of the summary table have the same factors, as `factorindex(...)` throws, or when the
   folder of a plotted case holds no file `done`, as `loadcase(...)` throws.
 - `InexactError`: when 225 q is not finite or lies outside the range of `Int64`, as `pilot2qcount(...)` throws.
 """
 function pilot2priceplot(folder::String, summary::DataFrame, q::Float64, figs::String)::Vector{String}
 
-    # the row of each combination of factors, and the lean h and the color of each line -
-    index = pilot2index(summary)
+    # the row of each combination of factors, with the key (budget, h, q, kind, r), and the lean h and the color of
+    # each line -
+    index = factorindex(summary, [:budget, :h, :q, :kind, :r])
     leans = [-0.5, 0.0, 0.5]
     colors = [:firebrick, :steelblue, :forestgreen]
 
