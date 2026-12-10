@@ -84,6 +84,8 @@ step!
 ```@docs
 simulate
 setentrymix!
+setstartingbudget!
+binshares
 traderpolicy
 ```
 

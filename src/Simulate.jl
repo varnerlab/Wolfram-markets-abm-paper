@@ -12,6 +12,8 @@
 #
 #   simulate(market, number_of_steps; panicgroup, panicsteps, snapshots, leavers)   runs the market and records each step
 #   setentrymix!(market, mix)                       replaces the entry mix, from which the new players draw
+#   setstartingbudget!(market, cash, holdings)      replaces the cash and the shares with which a new player starts
+#   binshares(market)                               the share of the social players at each of the nine bins
 #   traderpolicy(market, i)                         the policy of the player in seat i
 #
 # Private helpers:
@@ -469,6 +471,117 @@ function setentrymix!(market::MySocialMarketModel, mix::MyEntryMixModel)::MySoci
 
     # return the market -
     return market
+end
+
+"""
+    setstartingbudget!(market::MySocialMarketModel, cash::Float64, holdings::Int64) -> MySocialMarketModel
+
+Replace the starting cash, `market.startcash`, and the starting shares, `market.startholdings`, of the
+market with `cash` and `holdings`. A new player starts with the starting cash and the starting shares. The
+players already in the seats keep their cash and their shares, and every player who enters from the next step
+on starts with the new values. A study uses this function between two runs of `simulate(...)`, to change the
+budget of the players who enter an open market.
+
+### Arguments
+- `market::MySocialMarketModel`: the market; the function changes `market.startcash` and `market.startholdings`.
+- `cash::Float64`: the starting cash of a new player, `0.0` or more and finite.
+- `holdings::Int64`: the starting shares of a new player, `0` or more.
+
+### Returns
+- `MySocialMarketModel`: the same market, with the new starting budget.
+
+### Throws
+- `ArgumentError`: the cash `cash` is negative, infinite, or `NaN`, or the shares `holdings` are negative.
+
+### Example
+```julia
+# market comes from build(MySocialMarketModel, ...) with an open exit rule
+setstartingbudget!(market, 2000.0, 20);   # the players who enter from now on start with 2000.0 in cash and 20 shares
+```
+"""
+function setstartingbudget!(market::MySocialMarketModel, cash::Float64, holdings::Int64)::MySocialMarketModel
+
+    # check the cash; the form of the check makes NaN fail -
+    if ((0.0 <= cash && cash < Inf) == false)
+        throw(ArgumentError("the starting cash must be at least 0.0 and finite, but it is $(cash)"))
+    end
+
+    # check the shares -
+    if (holdings < 0)
+        throw(ArgumentError("the starting shares must be 0 or more, but they are $(holdings)"))
+    end
+
+    # replace the starting cash and the starting shares -
+    market.startcash = cash
+    market.startholdings = holdings
+
+    # return the market -
+    return market
+end
+
+"""
+    binshares(market::MySocialMarketModel) -> Vector{Float64}
+
+Return the share of the social players at each bin when every social player looks at every trader it follows.
+A social player is a player whose seat has `market.pricesensitive[i] == false`. For the social player in seat
+`i`, the sum `total` is the sum of the intentions `market.lastorders[j]`, the intentions that the traders
+showed in the last step, over the traders `j` in `market.graph.followed[i]`, and the bin is
+`neighborhoodbin(total, followed, market.rounding)`, where `followed` is the number of traders that seat `i`
+follows. The function ignores the attention weights, so a player looks at all the traders it follows, and the
+function draws no random number. Entry `b + 5` of the result is the number of social players with bin `b`,
+divided by the number of social players, for the bins `b = -4, ..., 4`. When no player is social, all nine
+entries are `0.0`. The function does not change the market.
+
+### Arguments
+- `market::MySocialMarketModel`: the market; the function does not change it.
+
+### Returns
+- `Vector{Float64}`: the nine shares, in the order of the bins `-4` to `4`, which sum to `1.0` when at least one player is social.
+
+### Example
+```julia
+# market comes from build(MySocialMarketModel, ...) and has run for some steps
+shares = binshares(market);
+shares[5]   # the share of the social players at bin 0, when every social player looks at every trader it follows
+```
+"""
+function binshares(market::MySocialMarketModel)::Vector{Float64}
+
+    # count the social players at each bin; entry b + 5 holds bin b -
+    counts = zeros(Int64, 9)
+    number_of_social = 0
+    for i in 1:length(market.pricesensitive)
+
+        # skip a price-sensitive player, which does not read the traders it follows -
+        if (market.pricesensitive[i] == true)
+            continue
+        end
+
+        # add up the last intentions of every trader that seat i follows -
+        total = 0
+        for j in market.graph.followed[i]
+            total += market.lastorders[j]
+        end
+
+        # read the bin of the player from the sum, and count the player at that bin -
+        bin = neighborhoodbin(total, length(market.graph.followed[i]), market.rounding)
+        counts[bin + 5] += 1
+        number_of_social += 1
+    end
+
+    # with no social player, return nine zeros -
+    shares = zeros(Float64, 9)
+    if (number_of_social == 0)
+        return shares
+    end
+
+    # divide each count by the number of social players -
+    for k in 1:9
+        shares[k] = counts[k] / number_of_social
+    end
+
+    # return the shares -
+    return shares
 end
 
 """

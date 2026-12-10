@@ -123,6 +123,9 @@ kinds of graph, only the first trader to join a preferential-attachment graph fo
 becomes bin ``-1``. The rounding `RoundHalfDown()` sends a half down, toward Sell, so ``1.5`` becomes
 bin ``1`` and ``-1.5`` becomes bin ``-2``. Every trader on the grid follows 4 traders, so the two
 roundings give the same bins on the grid.
+The function `binshares(market)` returns the share of the social players at each of the nine bins when every
+social player looks at every trader it follows, with the sums ``z_i(t)`` read from the last intentions
+``\hat{x}_j(t - 1)`` of the traders.
 
 ## The base rule, the rule number, and the policy
 
@@ -316,6 +319,9 @@ the followers, and the attention weights of the seat. The new player is price-se
 setting `cash`), the starting shares (the setting `holdings`), and the color ``0``. The shown intention
 of the seat is Hold, ``\hat{x}_i(t) = 0``, so in step ``t + 1`` the followers of the seat read Hold, not
 the last intention ``x_i(t)`` of the player who left.
+The function `setstartingbudget!(market, cash, holdings)` changes the starting cash and the starting shares
+between two runs: the players already in the seats keep their cash and their shares, and every player who
+enters later starts with the new values.
 
 Under the exit rule `ExitWhenEmpty()`, the starting cash also limits how far the dealer's price ``P``
 rises. A new player who takes a seat at the end of step ``t`` with starting cash below the price ``P``

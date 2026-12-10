@@ -12,6 +12,8 @@ include("helpers.jl") # smallmarket(...), the small market that the market tests
     include("test_orders.jl")
     include("test_step.jl")
     include("test_simulate.jl")
+    include("test_binshares.jl")
+    include("test_budget.jl")
     include("test_files.jl")
     include("test_streams.jl")
 end

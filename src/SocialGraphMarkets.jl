@@ -27,7 +27,7 @@ include("Factory.jl"); # the build(...) methods; they call rulesignal and _enter
 include("Rules.jl"); # rule numbers, the callable policy, policytraits, drawrule, and drawpolicy
 include("Graphs.jl"); # the four social-graph kinds, followercounts, mostfollowed, and groupfollowers
 include("Market.jl"); # dealerprice, the entry of a new player into a seat, the bin, the intentions, the orders, leaving, and step!
-include("Simulate.jl"); # simulate and its records, setentrymix!, and traderpolicy; it calls step! from Market.jl
+include("Simulate.jl"); # simulate and its records, setentrymix!, setstartingbudget!, binshares, and traderpolicy; it calls step! from Market.jl
 include("Files.jl"); # saverun, loadrun, savegraph, and loadgraph
 
 # export the public names -
@@ -66,6 +66,8 @@ export neighborhoodbin; # the bin, from -4 to 4, of a social player, from the in
 export step!; # runs one step of the market: intentions, orders, fills, then leaving and entering
 export simulate; # runs many steps, and records each step, the colors, snapshots, and the players who leave
 export setentrymix!; # replaces the entry mix, from which the new players draw
+export setstartingbudget!; # replaces the cash and the shares with which a new player starts
+export binshares; # the share of the social players at each of the nine bins, when each looks at every trader it follows
 export traderpolicy; # the policy of the player in a seat, built from the rules of the market
 export saverun; # writes a run into a folder: record.csv, leavers.csv, and snapshots.jld2
 export loadrun; # reads a run back from its folder
