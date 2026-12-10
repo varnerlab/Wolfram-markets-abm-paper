@@ -552,3 +552,337 @@ include(joinpath(@__DIR__, "..", "pilots", "pilot2-return-level.jl"))
     # two rows with the same factors are rejected
     @test_throws ArgumentError pilot2verdict(vcat(made, made[1:1, :]))
 end
+
+include(joinpath(@__DIR__, "..", "pilots", "pilot3-size.jl"))
+
+@testset "pilot3" begin
+
+    # the 192 cases, each with its own name: 96 closed, 48 empty, 48 turnover, and 48 at each side
+    cases = pilot3cases()
+    @test length(cases) == 192
+    casenames = [case.name for case in cases]
+    @test length(unique(casenames)) == 192
+    exits = [case.factors.exit for case in cases]
+    @test unique(exits) == ["closed", "empty", "turnover"]
+    @test count(==("closed"), exits) == 96
+    @test count(==("empty"), exits) == 48
+    @test count(==("turnover"), exits) == 48
+    sides = [case.settings.side for case in cases]
+    @test unique(sides) == [64, 128, 256, 512]
+    for side in [64, 128, 256, 512]
+        @test count(==(side), sides) == 48
+    end
+
+    # the first case: exit closed, J = 0, 64 x 64 traders, preferential graph, replicate 1, no lean
+    c1 = cases[1]
+    @test c1.name == "closed-J0-s64-preferential-r1"
+    @test c1.settings.side == 64 && c1.settings.exit == "closed" && c1.settings.conformity == 0.0
+    @test c1.settings.kind == "preferential" && c1.settings.seed == 1 && c1.settings.graphseed == 1
+    @test c1.settings.lean == 0.0
+    @test c1.phases == [(steps = 10000,)]
+    @test c1.snapshots == [10000]
+    @test c1.factors == (exit = "closed", J = 0.0, side = 64, traders = 4096, kind = "preferential", r = 1)
+
+    # the order of the cases: exit rule, then J, then the side, then the graph, then the replicate
+    @test cases[2].name == "closed-J0-s64-preferential-r2"
+    @test cases[3].name == "closed-J0-s64-grid-r1"
+    @test cases[5].name == "closed-J0-s128-preferential-r1"
+    @test cases[13].name == "closed-J0-s512-preferential-r1"
+    @test cases[17].name == "closed-J1-s64-preferential-r1"
+    @test cases[81].name == "closed-J6-s64-preferential-r1"
+    @test cases[97].name == "empty-J0-s64-preferential-r1"
+    @test cases[145].name == "turnover-J0-s64-preferential-r1"
+    @test cases[192].name == "turnover-J4-s512-grid-r2"
+    @test sort(unique([case.factors.J for case in cases if case.factors.exit == "closed"])) ==
+        [0.0, 1.0, 2.0, 3.0, 4.0, 6.0]
+    @test sort(unique([case.factors.J for case in cases if case.factors.exit != "closed"])) == [0.0, 2.0, 4.0]
+
+    # a turnover case uses the turnover chance of the baseline settings
+    @test cases[145].settings.exit == "turnover" && cases[145].settings.turnover == 0.001
+
+    # every case: the baseline settings with the side, the graph, the exit rule, J, and the seeds of its factors
+    for case in cases
+        f = case.factors
+        expected = withreplicate(merge(baselinesettings(), (side = f.side, kind = f.kind, exit = f.exit,
+            conformity = f.J)), f.r)
+        @test case.settings == expected
+        @test f.traders == f.side^2
+        @test case.phases == [(steps = 10000,)] && case.snapshots == [10000]
+    end
+
+    # the small cases: sides 16, 32, 64, and 128, and one phase of 100 steps
+    small = pilot3cases(; side = 16, shrink = 100)
+    @test length(small) == 192
+    @test unique([case.settings.side for case in small]) == [16, 32, 64, 128]
+    @test all([case.phases == [(steps = 100,)] && case.snapshots == [100] for case in small])
+    @test small[1].name == "closed-J0-s16-preferential-r1"
+    @test small[1].factors.traders == 256
+    @test_throws ArgumentError pilot3cases(; shrink = 0)
+    @test_throws ArgumentError pilot3cases(; shrink = 10001)
+
+    # the smoke run: the first 8 cases, at 16 x 16 and 32 x 32 traders and 100 steps, as main() runs them
+    folder = mktempdir()
+    @test runcases(small[1:8], folder; binevery = 100) == 8
+    table = pilot3summary(folder, small[1:8])
+    @test nrow(table) == 8
+    for column in ["name", "exit", "J", "side", "traders", "kind", "r", "volatility", "volatilityearly", "zeros",
+        "netmean", "netvariance", "netabsmean", "scaledvariance", "netlag1", "activity", "nonzero", "pricefinal",
+        "pricemin", "pricemax", "canbuyfinal", "cansellfinal", "left"]
+        @test column in names(table)
+    end
+    @test table.name == [case.name for case in small[1:8]]
+    @test table.traders == [256, 256, 256, 256, 1024, 1024, 1024, 1024]
+    @test all(table.volatility .> 0.0) && all(table.pricemin .> 0.0)
+    @test all(table.left .== 0)                       # in the closed market no player leaves
+
+    # the summary reads the record and the bins of the first case at the windows of the run
+    loaded = loadcase(joinpath(folder, small[1].name))
+    price = loaded.record.price
+    @test table.volatility[1] == volatility([windowrates(price, 51:100)])
+    @test table.volatilityearly[1] == volatility([windowrates(price, 26:50)])
+    @test table.zeros[1] == zeroshare([windowrates(price, 51:100)])
+    net = loaded.record.buyshare[51:100] .- loaded.record.sellshare[51:100]
+    @test table.netmean[1] ≈ mean(net)
+    @test table.netvariance[1] ≈ var(net; corrected = false)
+    @test table.netabsmean[1] ≈ mean(abs.(net))
+    @test table.scaledvariance[1] ≈ table.netvariance[1] * (256 - loaded.record.pricesensitive[100])
+    @test isequal(table.netlag1[1], autocorrelation(net, 1))
+    @test table.activity[1] ≈ mean(loaded.record.buyshare[51:100] .+ loaded.record.sellshare[51:100])
+    @test table.nonzero[1] == loaded.bins.nonzero[loaded.bins.step .== 100][1]
+    @test table.pricefinal[1] == price[100]
+    @test table.pricemin[1] == minimum(price) && table.pricemax[1] == maximum(price)
+    @test table.canbuyfinal[1] == loaded.record.canbuy[100]
+    @test table.cansellfinal[1] == loaded.record.cansell[100]
+
+    # a saved case built by hand, with one phase of 100 steps; the second half is steps 51 to 100 and the second
+    # quarter is steps 26 to 50, and the prices and the shares differ between the first quarter, the second quarter,
+    # and the second half, so that a window shifted by one step gives other values
+    hand = small[1]
+    price = fill(150.0, 100)
+    price[10] = 300.0                                 # the highest price of the run, in the first quarter
+    price[20] = 20.0                                  # the lowest price of the run, in the first quarter
+    for k in 25:50
+        if (isodd(k) == true)
+            price[k] = 110.0                          # steps 26 to 50: 12 rates log(1.1) and 13 rates log(1/1.1)
+        else
+            price[k] = 100.0
+        end
+    end
+    price[51:60] .= 100.0                             # steps 51 to 60: 10 rates of 0.0, the price does not change
+    for k in 61:100
+        if (isodd(k) == true)
+            price[k] = 102.0                          # steps 61 to 100: 20 rates log(1.02) and 20 rates log(1/1.02)
+        else
+            price[k] = 100.0
+        end
+    end
+    buyshare = fill(0.5, 100)
+    sellshare = fill(0.1, 100)                        # steps 1 to 50: net intention 0.4, activity 0.6
+    for k in 51:100
+        if (isodd(k) == true)
+            buyshare[k] = 0.4                         # net intention 0.3, activity 0.5
+            sellshare[k] = 0.1
+        else
+            buyshare[k] = 0.1                         # net intention -0.1, activity 0.3
+            sellshare[k] = 0.2
+        end
+    end
+    canbuy = fill(0.5, 100)
+    canbuy[99] = 0.75
+    canbuy[100] = 0.25
+    cansell = fill(0.5, 100)
+    cansell[99] = 0.75
+    cansell[100] = 0.125
+    record = DataFrame(step = collect(1:100), price = price, buyshare = buyshare, sellshare = sellshare,
+        buys = zeros(Int64, 100), sells = zeros(Int64, 100), matched = zeros(Int64, 100), dealer = zeros(Int64, 100),
+        filled = zeros(Int64, 100), canceled = zeros(Int64, 100), rejected = zeros(Int64, 100),
+        buyqueue = zeros(Int64, 100), sellqueue = zeros(Int64, 100), left = vcat(fill(1, 50), fill(2, 50)),
+        canbuy = canbuy, cansell = cansell, pricesensitive = collect(1:100), panicsocial = zeros(Int64, 100),
+        meansignal = zeros(100), meanslope = zeros(100), meanholdshare = fill(1 / 3, 100))
+    nonzero = [0.9, 0.8, 0.2, 0.4]                    # rows at steps 25, 50, 75, and 100
+    bins = DataFrame(step = [25, 50, 75, 100], sell4 = zeros(4), sell3 = zeros(4), sell2 = zeros(4), sell1 = zeros(4),
+        zero = 1.0 .- nonzero, buy1 = nonzero, buy2 = zeros(4), buy3 = zeros(4), buy4 = zeros(4), nonzero = nonzero)
+    leavers = DataFrame(step = Int64[], seat = Int64[], age = Int64[], pricesensitive = Bool[], meansignal = Float64[],
+        slope = Float64[], holdshare = Float64[], rest = Float64[], cash = Float64[], holdings = Int64[])
+    result = (record = record, colorcounts = zeros(Int64, 100, 5), snapshots = NamedTuple[], leavers = leavers,
+        bins = bins)
+    handfolder = mktempdir()
+    savecase(joinpath(handfolder, hand.name), hand, result, "handmade")
+    row = pilot3summary(handfolder, [hand])[1, :]
+    @test row.name == "closed-J0-s16-preferential-r1"
+    @test row.exit == "closed" && row.J == 0.0 && row.side == 16 && row.traders == 256
+    @test row.kind == "preferential" && row.r == 1
+    @test row.volatility ≈ sqrt(0.8) * log(1.02)      # 40 rates of size log(1.02) and 10 of 0.0, mean 0
+    @test row.volatilityearly ≈ log(1.1) * sqrt(624 / 625)    # mean -log(1.1) / 25
+    @test row.zeros == 0.2                            # 10 of the 50 steps of the second half
+    @test row.netmean ≈ 0.1
+    @test row.netvariance ≈ 0.04
+    @test row.netabsmean ≈ 0.2
+    @test row.scaledvariance ≈ 0.04 * 156             # 256 traders, 100 of them price-sensitive at step 100
+    @test row.netlag1 ≈ -1.0
+    @test row.activity ≈ 0.4
+    @test row.nonzero ≈ 0.3                           # the rows at steps 75 and 100
+    @test row.pricefinal == 100.0
+    @test row.pricemin == 20.0
+    @test row.pricemax == 300.0
+    @test row.canbuyfinal == 0.25
+    @test row.cansellfinal == 0.125
+    @test row.left == 150
+
+    # a summary of a case whose saved run has other settings stops with an error
+    changed = merge(hand, (settings = merge(hand.settings, (conformity = 2.0,)),))
+    @test_throws ArgumentError pilot3summary(handfolder, [changed])
+
+    # the verdict of the smoke run: the closed market at J = 0 on each graph, with two sizes each
+    verdict = pilot3verdict(table)
+    @test verdict isa DataFrame
+    @test nrow(verdict) == 2
+    for column in ["exit", "J", "kind", "sizes", "slope", "volatility256", "varianceratio", "stops", "grows",
+        "unsettled", "zerosmax"]
+        @test column in names(verdict)
+    end
+    @test verdict.exit == ["closed", "closed"] && verdict.J == [0.0, 0.0] && verdict.kind == ["preferential", "grid"]
+    @test verdict.sizes == [2, 2]
+    @test all(ismissing.(verdict.volatility256))
+    small1 = (table.volatility[1] + table.volatility[2]) / 2
+    large1 = (table.volatility[5] + table.volatility[6]) / 2
+    @test verdict.slope[1] ≈ loglogslope([256.0, 1024.0], [small1, large1])
+    @test verdict.stops[1] === (verdict.slope[1] > -0.25)
+    smallvariance = (table.scaledvariance[1] + table.scaledvariance[2]) / 2
+    largevariance = (table.scaledvariance[5] + table.scaledvariance[6]) / 2
+    @test verdict.varianceratio[1] ≈ largevariance / smallvariance
+    @test verdict.grows[1] === (verdict.varianceratio[1] > 4.0)
+    @test verdict.zerosmax[1] == maximum(table.zeros[[1, 2, 5, 6]])
+    @test verdict.zerosmax[2] == maximum(table.zeros[[3, 4, 7, 8]])
+
+    # the plots of the smoke run: the volatility plot and the scaled-variance plot of each graph
+    paths = pilot3plots(folder, table)
+    @test length(paths) == 4
+    @test sort(basename.(paths)) == ["pilot3-scaledvariance-grid.png", "pilot3-scaledvariance-preferential.png",
+        "pilot3-volatility-grid.png", "pilot3-volatility-preferential.png"]
+    @test all(isfile.(paths))
+
+    # a value is usable on a logarithmic axis when it is a finite number above 0
+    @test pilot3positive(0.5) == true
+    @test pilot3positive(0.0) == false && pilot3positive(-1.0) == false
+    @test pilot3positive(NaN) == false && pilot3positive(Inf) == false && pilot3positive(missing) == false
+
+    # the tick marks of a logarithmic axis: 1, 2, and 5 times a power of 10, from below the smallest value to above the
+    # largest value
+    axis = pilot3logticks(0.0012, 0.0031)
+    @test axis.ticks == [0.001, 0.002, 0.005] && axis.labels == ["0.001", "0.002", "0.005"]
+    @test axis.limits == (0.001, 0.005)
+    axis = pilot3logticks(0.01, 0.01)
+    @test axis.ticks == [0.005, 0.01, 0.02] && axis.limits == (0.005, 0.02)
+    axis = pilot3logticks(0.3, 4.5)
+    @test axis.ticks == [0.2, 0.5, 1.0, 2.0, 5.0] && axis.labels == ["0.2", "0.5", "1", "2", "5"]
+    @test_throws InexactError pilot3logticks(0.0, 1.0)
+    @test_throws DomainError pilot3logticks(-1.0, 1.0)
+
+    # the verdict arithmetic on a made-up summary
+    made = DataFrame(exit = String[], J = Float64[], kind = String[], traders = Int64[], r = Int64[],
+        volatility = Float64[], volatilityearly = Float64[], scaledvariance = Float64[], zeros = Float64[])
+
+    # closed, J = 0, preferential: the mean volatility over the replicates is traders^(-1/2), with the replicates at
+    # 0.5 and 1.5 times the mean at the smallest size and at 0.9 and 1.1 times the mean at the other sizes; the mean
+    # scaled variance grows from 1 to exactly 4; at the smallest size, the volatility of the second quarter is exactly
+    # twice the volatility of the second half, which is not unsettled
+    push!(made, ("closed", 0.0, "preferential", 4096, 1, 0.5 / 64, 2 * (0.5 / 64), 0.5, 0.1))
+    push!(made, ("closed", 0.0, "preferential", 4096, 2, 1.5 / 64, 1.5 / 64, 1.5, 0.1))
+    push!(made, ("closed", 0.0, "preferential", 16384, 1, 0.9 / 128, 0.9 / 128, 2.0, 0.1))
+    push!(made, ("closed", 0.0, "preferential", 16384, 2, 1.1 / 128, 1.1 / 128, 2.0, 0.3))
+    push!(made, ("closed", 0.0, "preferential", 65536, 1, 0.9 / 256, 0.9 / 256, 3.0, 0.1))
+    push!(made, ("closed", 0.0, "preferential", 65536, 2, 1.1 / 256, 1.1 / 256, 3.0, 0.1))
+    push!(made, ("closed", 0.0, "preferential", 262144, 1, 0.9 / 512, 0.9 / 512, 4.0, 0.1))
+    push!(made, ("closed", 0.0, "preferential", 262144, 2, 1.1 / 512, 1.1 / 512, 4.0, 0.2))
+
+    # closed, J = 2, preferential: the same volatility at every size; the scaled variance grows from 1 to 4.5; one
+    # case has a volatility of the second quarter just above twice the volatility of the second half
+    push!(made, ("closed", 2.0, "preferential", 4096, 1, 0.01, 0.01, 1.0, 0.05))
+    push!(made, ("closed", 2.0, "preferential", 4096, 2, 0.01, 0.01, 1.0, 0.05))
+    push!(made, ("closed", 2.0, "preferential", 16384, 1, 0.01, 0.01, 2.0, 0.05))
+    push!(made, ("closed", 2.0, "preferential", 16384, 2, 0.01, 0.01, 2.0, 0.05))
+    push!(made, ("closed", 2.0, "preferential", 65536, 1, 0.01, 0.01, 3.0, 0.05))
+    push!(made, ("closed", 2.0, "preferential", 65536, 2, 0.01, 0.021, 3.0, 0.05))
+    push!(made, ("closed", 2.0, "preferential", 262144, 1, 0.01, 0.01, 4.0, 0.05))
+    push!(made, ("closed", 2.0, "preferential", 262144, 2, 0.01, 0.01, 5.0, 0.05))
+
+    # empty, J = 0, grid: one size only
+    push!(made, ("empty", 0.0, "grid", 4096, 1, 0.02, 0.02, 1.0, 0.0))
+    push!(made, ("empty", 0.0, "grid", 4096, 2, 0.03, 0.03, 2.0, 0.4))
+
+    # turnover, J = 2, grid: the price does not move at 16,384 traders, the scaled variance is 0 at the smallest
+    # size, and replicate 2 is absent at 65,536 traders
+    push!(made, ("turnover", 2.0, "grid", 4096, 1, 0.02, 0.02, 0.0, 0.1))
+    push!(made, ("turnover", 2.0, "grid", 4096, 2, 0.02, 0.02, 0.0, 0.1))
+    push!(made, ("turnover", 2.0, "grid", 16384, 1, 0.0, 0.0, 1.0, 1.0))
+    push!(made, ("turnover", 2.0, "grid", 16384, 2, 0.0, 0.0, 1.0, 1.0))
+    push!(made, ("turnover", 2.0, "grid", 65536, 1, 0.005, 0.005, 3.0, 0.2))
+
+    v = pilot3verdict(made)
+    @test nrow(v) == 4
+    @test v.exit == ["closed", "closed", "empty", "turnover"]
+    @test v.J == [0.0, 2.0, 0.0, 2.0]
+    @test v.kind == ["preferential", "preferential", "grid", "grid"]
+    @test v.sizes == [4, 4, 1, 3]
+
+    # volatility proportional to traders^(-1/2): the slope is -1/2, and the volatility still falls
+    @test v.slope[1] ≈ -0.5
+    @test v.stops[1] === false
+    @test v.volatility256[1] ≈ 1 / 256
+    @test v.varianceratio[1] == 4.0
+    @test v.grows[1] === false                        # a ratio of exactly 4 does not grow
+    @test v.unsettled[1] === false                    # exactly twice is not more than twice
+    @test v.zerosmax[1] == 0.3
+
+    # the same volatility at every size: the slope is 0, and the volatility stops falling
+    @test isapprox(v.slope[2], 0.0; atol = 1e-12)
+    @test v.stops[2] === true
+    @test v.volatility256[2] == 0.01
+    @test v.varianceratio[2] == 4.5
+    @test v.grows[2] === true
+    @test v.unsettled[2] === true
+    @test v.zerosmax[2] == 0.05
+
+    # one size: no slope, no ratio, and no case at 65,536 traders
+    @test ismissing(v.slope[3]) && ismissing(v.stops[3])
+    @test ismissing(v.varianceratio[3]) && ismissing(v.grows[3])
+    @test ismissing(v.volatility256[3])
+    @test v.unsettled[3] === false
+    @test v.zerosmax[3] == 0.4
+
+    # a mean volatility of 0 at one size gives no slope; a scaled variance of 0 at the smallest size gives no ratio;
+    # the mean at 65,536 traders is the one replicate present
+    @test ismissing(v.slope[4]) && ismissing(v.stops[4])
+    @test ismissing(v.varianceratio[4]) && ismissing(v.grows[4])
+    @test v.volatility256[4] == 0.005
+    @test v.unsettled[4] === false
+    @test v.zerosmax[4] == 1.0
+
+    # the means over the replicates: one row for each exit rule, J, graph, and number of traders
+    means = pilot3means(made)
+    @test nrow(means) == 12
+    @test means.traders[1:4] == [4096, 16384, 65536, 262144]
+    @test means.volatility[1] ≈ 1 / 64 && means.scaledvariance[1] == 1.0
+    @test means.volatility[12] == 0.005 && means.scaledvariance[12] == 3.0
+
+    # the same verdict from the made-up summary read back from a CSV file
+    csvpath = joinpath(mktempdir(), "made.csv")
+    CSV.write(csvpath, made)
+    @test isequal(pilot3verdict(CSV.read(csvpath, DataFrame)), v)
+
+    # the plots of the made-up summary: values of 0 are left out of the logarithmic axes without an error, and a
+    # graph with no case of the closed market has no scaled-variance plot
+    plotfolder = mktempdir()
+    @test pilot3volatilityplot(made, "grid", joinpath(plotfolder, "volatility-grid.png")) == true
+    @test pilot3volatilityplot(made, "preferential", joinpath(plotfolder, "volatility-preferential.png")) == true
+    @test pilot3varianceplot(made, "preferential", joinpath(plotfolder, "variance-preferential.png")) == true
+    @test pilot3varianceplot(made, "grid", joinpath(plotfolder, "variance-grid.png")) == false
+    @test isfile(joinpath(plotfolder, "volatility-grid.png"))
+    @test isfile(joinpath(plotfolder, "variance-preferential.png"))
+    @test isfile(joinpath(plotfolder, "variance-grid.png")) == false
+    @test pilot3volatilityplot(made[1:0, :], "grid", joinpath(plotfolder, "none.png")) == false
+
+    # two rows with the same factors are rejected
+    @test_throws ArgumentError pilot3verdict(vcat(made, made[1:1, :]))
+end
