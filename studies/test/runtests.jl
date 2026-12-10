@@ -10,3 +10,4 @@ using Test
 include(joinpath(@__DIR__, "..", "Include.jl"))
 
 include(joinpath(@__DIR__, "test_settings.jl"))
+include(joinpath(@__DIR__, "test_measures.jl"))
