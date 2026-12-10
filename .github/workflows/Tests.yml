@@ -1,7 +1,7 @@
 name: Tests
 
-# Runs the test suite of the package, Pkg.test(), on Julia 1.12 for every push to main and for every
-# pull request into main.
+# Runs the test suite of the package, Pkg.test(), and the tests of the study code on Julia 1.12 for
+# every push to main and for every pull request into main.
 
 on:
   push:
@@ -28,3 +28,8 @@ jobs:
       - uses: julia-actions/julia-buildpkg@v1
 
       - uses: julia-actions/julia-runtest@v1
+
+      - name: Study tests
+        run: |
+          julia --project=studies -e 'using Pkg; Pkg.instantiate()'
+          julia -t 4 --project=studies --startup-file=no studies/test/runtests.jl

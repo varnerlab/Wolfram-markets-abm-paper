@@ -32,3 +32,6 @@ __pycache__/
 
 # macOS folder settings.
 .DS_Store
+
+# The raw runs of the pilot studies.
+studies/pilots/output/

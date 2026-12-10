@@ -46,6 +46,19 @@ The table `result.record` holds one row per step, with the dealer's price, the B
 of the social players, the order counts, and the number of players who left. The section "Settings and
 their names in the code" of the model page of the documentation explains each setting.
 
+## The studies
+
+The folder `studies/` holds the study code of the paper, in its own Julia project. It now holds the
+baseline settings of the market, which are the settings of the quick start at 256 × 256 traders, and
+the functions that build a market from a table of settings. The runner, the measures, and the pilot scripts
+of the studies will be added to the folder as the paper needs them. To install the packages of the
+studies and run the tests of the study code, run these two commands in the repository folder:
+
+```sh
+julia --project=studies --startup-file=no -e 'using Pkg; Pkg.instantiate()'
+julia -t 4 --project=studies --startup-file=no studies/test/runtests.jl
+```
+
 ## Documentation
 
 The documentation is at <https://varnerlab.github.io/Wolfram-markets-abm-paper/>. The site states the
