@@ -1,0 +1,354 @@
+# ------------------------------------------------------------------------------------------------ #
+# Runs.jl
+#
+# The runner of the studies. A phase is a stretch of steps of one market with its own entry-mix
+# settings. A case is one named market run through a list of phases. The runner builds the market of
+# a case, runs the phases in order, saves the run with its settings, its seeds, and the commit of the
+# code, and runs many cases on several threads. A run made by this runner equals the same run made
+# directly with `simulate(...)`. This file is included by `studies/Include.jl`.
+#
+# A phase is a NamedTuple with the field `steps`, the number of steps of the phase, and any of the
+# fields `lean`, `conformity`, `hold`, `pricesensitive`, `cash`, and `holdings`. A phase keeps every
+# setting that it does not name from the phase before it. The first phase takes them from the settings.
+# A case is a NamedTuple `(name, settings, phases, snapshots)`. A case is done when the folder of the
+# case holds the empty file `done`, which `savecase(...)` writes after every other file.
+#
+# Functions:
+#
+#   codecommit()                              the commit of the code, with `-dirty` for a tracked change
+#   phaseends(phases)                         the last step of each phase
+#   runcase(settings, phases)                 runs one market through a list of phases
+#   savecase(folder, case, result, commit)    saves a case and its result into a folder
+#   loadcase(folder)                          reads a saved case back
+#   runcases(cases, folder)                   runs many cases on several threads and saves each one
+#   tabledict(table)                          a NamedTuple as a Dict with string keys, for TOML
+# ------------------------------------------------------------------------------------------------ #
+
+"""
+    codecommit() -> String
+
+Return the commit of the code: the output of `git rev-parse HEAD` in the repository root, with `-dirty` added
+when `git status --porcelain --untracked-files=no` lists a change to a tracked file.
+
+### Arguments
+- None.
+
+### Returns
+- `String`: the 40-character commit hash, followed by `-dirty` when a tracked file has a change.
+
+### Example
+```julia
+commit = codecommit();
+```
+"""
+function codecommit()::String
+
+    # the repository root is two folders above this file -
+    root = normpath(joinpath(@__DIR__, "..", ".."))
+
+    # the commit of the code -
+    commit = readchomp(Cmd(`git rev-parse HEAD`; dir = root))
+
+    # the changes to tracked files -
+    changes = readchomp(Cmd(`git status --porcelain --untracked-files=no`; dir = root))
+
+    # mark the commit when a tracked file has a change -
+    if (isempty(changes) == false)
+        commit = commit * "-dirty"
+    end
+    return commit
+end
+
+"""
+    phaseends(phases::Vector) -> Vector{Int64}
+
+Return the last step of each phase: the running sums of the field `steps` of the phases.
+
+### Arguments
+- `phases::Vector`: the phases, each a NamedTuple or a Dict (as `loadcase(...)` returns) with the field `steps`.
+
+### Returns
+- `Vector{Int64}`: the last step of each phase, for example `[10000, 20000]` for two phases of 10000 steps.
+
+### Example
+```julia
+phaseends([(steps = 60,), (steps = 60,)])   # [60, 120]
+```
+"""
+function phaseends(phases::Vector)::Vector{Int64}
+
+    # add the steps of each phase to the steps of the phases before it -
+    ends = Int64[]
+    total = 0
+    for phase in phases
+        total += phase["steps"]
+        push!(ends, total)
+    end
+    return ends
+end
+
+"""
+    tabledict(table::NamedTuple) -> Dict{String, Any}
+
+Return a NamedTuple as a Dict with string keys, with each tuple turned into a Vector, because a TOML file has
+string keys and no tuples.
+
+### Arguments
+- `table::NamedTuple`: the settings or one phase.
+
+### Returns
+- `Dict{String, Any}`: the Dict, with the same values as `table`.
+
+### Example
+```julia
+tabledict((side = 16, windows = (10.0, 40.0)))   # Dict("side" => 16, "windows" => [10.0, 40.0])
+```
+"""
+function tabledict(table::NamedTuple)::Dict{String, Any}
+
+    # copy each field, and turn each tuple into a Vector -
+    result = Dict{String, Any}()
+    for name in keys(table)
+        value = table[name]
+        if (value isa Tuple)
+            value = collect(value)
+        end
+        result[String(name)] = value
+    end
+    return result
+end
+
+"""
+    runcase(settings::NamedTuple, phases::Vector; snapshots::Vector{Int64} = Int64[], binevery::Int64 = 500) -> NamedTuple
+
+Run one market through a list of phases. The function builds the market from the settings merged with the first
+phase. Before each later phase, it sets the entry mix and the starting budget of new players from the settings
+merged with that phase. Inside a phase, it runs the market in pieces that end at every step that is a multiple of
+`binevery` and at the last step of the phase, and it reads the bin shares, the share of players in each of the nine
+bins of the order size, after each piece. The record equals the record of one call of `simulate(...)` when the
+phases change no setting.
+
+### Arguments
+- `settings::NamedTuple`: the settings, with every field of `baselinesettings()`.
+- `phases::Vector`: the phases, each a NamedTuple with the field `steps`, and any of the fields `lean`, `conformity`, `hold`, `pricesensitive`, `cash`, and `holdings`.
+- `snapshots::Vector{Int64}`: the absolute steps at which to take a snapshot of every player.
+- `binevery::Int64`: the number of steps between two rows of the table `bins`.
+
+### Returns
+- `NamedTuple`: the fields `record`, the joined record of every step; `colorcounts`, the joined color counts;
+  `snapshots`, every snapshot; `leavers`, the empty table of leavers of the last piece; and `bins`, the table with one row
+  per piece and the columns `step`, `sell4`, `sell3`, `sell2`, `sell1`, `zero`, `buy1`, `buy2`, `buy3`, `buy4`, and `nonzero`
+  (1 minus `zero`).
+
+### Example
+```julia
+result = runcase(merge(baselinesettings(), (side = 16,)), [(steps = 120,)]; binevery = 50);
+result.bins.step   # [50, 100, 120]
+```
+
+### Throws
+- `ArgumentError`: when `phases` is empty or `binevery` is less than 1.
+"""
+function runcase(settings::NamedTuple, phases::Vector; snapshots::Vector{Int64} = Int64[], binevery::Int64 = 500)::NamedTuple
+
+    # check the arguments -
+    if (isempty(phases))
+        throw(ArgumentError("a case needs at least one phase"))
+    end
+    if (binevery < 1)
+        throw(ArgumentError("binevery must be at least 1, but it is $(binevery)"))
+    end
+
+    # build the market from the settings merged with the first phase -
+    current = merge(settings, phases[1])
+    market = buildmarket(current)
+
+    # the pieces of the run, and the table of bin shares -
+    records = DataFrame[]
+    counts = Matrix{Int64}[]
+    taken = NamedTuple[]
+    leavers = DataFrame()
+    bins = DataFrame(step = Int64[], sell4 = Float64[], sell3 = Float64[], sell2 = Float64[], sell1 = Float64[],
+        zero = Float64[], buy1 = Float64[], buy2 = Float64[], buy3 = Float64[], buy4 = Float64[], nonzero = Float64[])
+
+    # run the phases in order -
+    phaseend = 0
+    for k in eachindex(phases)
+
+        # a later phase sets the entry mix and the starting budget of new players -
+        if (k > 1)
+            current = merge(current, phases[k])
+            setentrymix!(market, buildentrymix(current))
+            setstartingbudget!(market, current.cash, current.holdings)
+        end
+        phaseend += phases[k].steps
+
+        # run the phase in pieces that end at a multiple of binevery or at the end of the phase -
+        while (market.steps < phaseend)
+            nextbin = (div(market.steps, binevery) + 1) * binevery
+            stop = min(phaseend, nextbin)
+            piece = simulate(market, stop - market.steps; snapshots = snapshots, leavers = false)
+            push!(records, piece.record)
+            push!(counts, piece.colorcounts)
+            append!(taken, piece.snapshots)
+            leavers = piece.leavers
+
+            # read the bin shares after the piece -
+            shares = binshares(market)
+            push!(bins, (step = Int64(market.steps), sell4 = shares[1], sell3 = shares[2], sell2 = shares[3], sell1 = shares[4],
+                zero = shares[5], buy1 = shares[6], buy2 = shares[7], buy3 = shares[8], buy4 = shares[9], nonzero = 1.0 - shares[5]))
+        end
+    end
+
+    # join the pieces -
+    return (record = reduce(vcat, records), colorcounts = reduce(vcat, counts), snapshots = taken, leavers = leavers, bins = bins)
+end
+
+"""
+    savecase(folder::String, case::NamedTuple, result::NamedTuple, commit::String) -> String
+
+Save a case and its result into the folder `folder`: the files of `saverun(...)`, the file `bins.csv`, the file
+`settings.toml`, and last the empty file `done`, which marks the case as finished. The file `settings.toml` holds
+the table `settings` (the settings of the case, with each tuple as an array), the array of tables `phases`, and the
+table `provenance` with the fields `name`, `commit`, and `julia`, the version of Julia.
+
+### Arguments
+- `folder::String`: the folder of the case.
+- `case::NamedTuple`: the case, with the fields `name`, `settings`, `phases`, and `snapshots`.
+- `result::NamedTuple`: the result of `runcase(...)` for the case.
+- `commit::String`: the commit of the code, from `codecommit()`.
+
+### Returns
+- `String`: the folder `folder`.
+
+### Example
+```julia
+savecase("runs/two", case, result, codecommit())
+```
+"""
+function savecase(folder::String, case::NamedTuple, result::NamedTuple, commit::String)::String
+
+    # the files of the run -
+    saverun(folder, result)
+
+    # the table of bin shares -
+    CSV.write(joinpath(folder, "bins.csv"), result.bins)
+
+    # the settings, the phases, and the provenance of the case -
+    phasetables = Dict{String, Any}[]
+    for phase in case.phases
+        push!(phasetables, tabledict(phase))
+    end
+    provenance = Dict{String, Any}("name" => case.name, "commit" => commit, "julia" => string(VERSION))
+    document = Dict{String, Any}("settings" => tabledict(case.settings), "phases" => phasetables, "provenance" => provenance)
+    f = open(joinpath(folder, "settings.toml"), "w")
+    TOML.print(f, document)
+    close(f)
+
+    # the empty file that marks the case as finished, written last -
+    close(open(joinpath(folder, "done"), "w"))
+    return folder
+end
+
+"""
+    loadcase(folder::String) -> NamedTuple
+
+Read a case that `savecase(...)` saved into the folder `folder`.
+
+### Arguments
+- `folder::String`: the folder of the case.
+
+### Returns
+- `NamedTuple`: the fields `settings`, the Dict of the table `settings`; `phases`, the Vector of Dicts of the
+  array of tables `phases`; `record`, the record of the run; and `bins`, the table of bin shares.
+
+### Example
+```julia
+loaded = loadcase("runs/two");
+phaseends(loaded.phases)   # [60, 120]
+```
+"""
+function loadcase(folder::String)::NamedTuple
+
+    # the settings and the phases -
+    document = TOML.parsefile(joinpath(folder, "settings.toml"))
+
+    # the table of bin shares, with the types that the runner wrote -
+    types = Dict{Symbol, DataType}(:step => Int64)
+    for name in [:sell4, :sell3, :sell2, :sell1, :zero, :buy1, :buy2, :buy3, :buy4, :nonzero]
+        types[name] = Float64
+    end
+    bins = CSV.read(joinpath(folder, "bins.csv"), DataFrame; types = types)
+
+    # the record of the run -
+    record = loadrun(folder).record
+    return (settings = document["settings"], phases = document["phases"], record = record, bins = bins)
+end
+
+"""
+    runcases(cases::Vector, folder::String; binevery::Int64 = 500) -> Int64
+
+Run each case that is not done, on several threads, and save each one with `savecase(...)` into the folder
+`joinpath(folder, case.name)`. A case is done when its folder holds the file `done`. A case whose folder exists
+without a file `done` runs again and replaces the files of its folder. The function prints one line for each
+finished case, with its name and its place in the count. Each case builds its own market and writes only its own
+folder, so the same settings give the same run on one thread or on many.
+
+### Arguments
+- `cases::Vector`: the cases, each a NamedTuple with the fields `name`, `settings`, `phases`, and `snapshots`.
+- `folder::String`: the folder that holds one folder for each case.
+- `binevery::Int64`: the number of steps between two rows of the table `bins` of each case.
+
+### Returns
+- `Int64`: the number of cases that the function ran.
+
+### Example
+```julia
+runcases(cases, "output/pilot"; binevery = 500)
+```
+
+### Throws
+- `ArgumentError`: when two cases have the same name.
+"""
+function runcases(cases::Vector, folder::String; binevery::Int64 = 500)::Int64
+
+    # check that the names of the cases differ, because each name is a folder -
+    names = Set{String}()
+    for case in cases
+        if (case.name in names)
+            throw(ArgumentError("two cases have the name \"$(case.name)\""))
+        end
+        push!(names, case.name)
+    end
+
+    # collect the cases that are not done -
+    todo = []
+    for case in cases
+        if (isfile(joinpath(folder, case.name, "done")) == false)
+            push!(todo, case)
+        end
+    end
+
+    # the commit of the code, read once before the threads start -
+    commit = codecommit()
+
+    # run the cases, each thread with its own market, and print under a lock -
+    printlock = ReentrantLock()
+    finished = 0
+    total = length(todo)
+    Threads.@threads for k in eachindex(todo)
+        case = todo[k]
+        result = runcase(case.settings, case.phases; snapshots = case.snapshots, binevery = binevery)
+        savecase(joinpath(folder, case.name), case, result, commit)
+
+        # print one line and count, while holding the lock -
+        lock(printlock)
+        try
+            finished += 1
+            println("finished ", case.name, " (", finished, " of ", total, ")")
+        finally
+            unlock(printlock)
+        end
+    end
+    return total
+end
