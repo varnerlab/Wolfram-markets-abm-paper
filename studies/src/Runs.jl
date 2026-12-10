@@ -146,8 +146,8 @@ phases change no setting.
 ### Arguments
 - `settings::NamedTuple`: the settings, with every field of `baselinesettings()`.
 - `phases::Vector`: the phases, each a NamedTuple with the field `steps`, and any of the fields `lean`, `conformity`, `hold`, `pricesensitive`, `cash`, and `holdings`.
-  The value of the field `cash` is a `Float64`, for example `2000.0`, and the value of the field `holdings` is an `Int64`, for example `20`,
-  because the function passes both values of a later phase to `setstartingbudget!(...)`.
+  The value of the field `cash` is a `Float64`, for example `2000.0`, and the value of the field `holdings` is an
+  `Int64`, for example `20`, because the function passes both values of a later phase to `setstartingbudget!(...)`.
 - `snapshots::Vector{Int64}`: the absolute steps at which to take a snapshot of every player.
 - `binevery::Int64`: the number of steps between two rows of the table `bins`.
 
@@ -166,8 +166,8 @@ result.bins.step   # [50, 100, 120]
 ### Throws
 - `ArgumentError`: when `phases` is empty, when `binevery` is less than 1, when a phase has no field `steps`, or when a phase
   has a field other than `steps`, `lean`, `conformity`, `hold`, `pricesensitive`, `cash`, and `holdings`.
-- `MethodError`: when a later phase gives the field `cash` a value that is not a `Float64`, or the field `holdings` a value
-  that is not an `Int64`, as `setstartingbudget!(...)` throws.
+- `MethodError`: when a later phase gives the field `cash` a value that is not a `Float64`, or the field `holdings` a
+  value that is not an `Int64`, as `setstartingbudget!(...)` throws.
 """
 function runcase(settings::NamedTuple, phases::Vector; snapshots::Vector{Int64} = Int64[], binevery::Int64 = 500)::NamedTuple
 

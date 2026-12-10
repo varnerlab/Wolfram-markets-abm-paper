@@ -26,7 +26,7 @@
 #   checksavedcase(loaded, case)        throws when a saved case does not match the case
 #   numberlabel(x)                      the text of a number in a case name or a file name
 #   graphwords(kind)                    the words that a plot uses for a kind of social graph
-#   factorkey(values)                 the key of one combination of factors, with fixed types
+#   factorkey(values)                   the key of one combination of factors, with fixed types
 #   factorindex(summary, columns)       the row of a summary table for each combination of factors
 #   factorvalue(summary, index, key, column)   one value of a summary table, or missing
 # ------------------------------------------------------------------------------------------------ #
