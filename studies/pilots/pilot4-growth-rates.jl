@@ -47,16 +47,20 @@
 # steps, in which the market moves away from its start, stay out of the statistics. The summary also
 # holds the volatility over the middle third of the run, steps 10,001 to 20,000, and over the last
 # third, steps 20,001 to 30,000: a difference of more than a quarter between the two shows a market
-# that is still changing. The 20 cases come in two groups. The group "baseline" runs the baseline
+# that is still changing. The 22 cases come in two groups. The group "baseline" runs the baseline
 # market on each of the four graphs, the grid, the random graph, the preferential-attachment graph,
 # and the small-world graph, with replicates 1 and 2: 8 cases. The group "scan" runs the
 # preferential-attachment graph with replicate 1 and one setting away from the baseline: the Hold
 # preference μ = -1, 1, or 2; the conformity J = 1, 2, or 4; the dealer depth 1 or 20; the news
-# chance ν = 0.001 or 0.05; or the exit rule "turnover" or "closed": 12 cases. Every other setting
-# comes from `baselinesettings()`, with μ = 0, J = 0, the dealer depth 5, ν = 0.01, and the exit
-# rule "empty". The runner `runcases(...)` reads the bins of the social players every 100 steps.
+# chance ν = 0.001 or 0.05; the exit rule "turnover" or "closed"; or the chance q = 0 or 5/225 that a
+# player is price-sensitive: 14 cases. Every other setting comes from `baselinesettings()`, with
+# μ = 0, J = 0, the dealer depth 5, ν = 0.01, q = 20/225, and the exit rule "empty". Every
+# price-sensitive player reads the same price, the dealer's price, and the cases with q = 0 and
+# q = 5/225 show the growth rates of a market with no price-sensitive players and of a market in
+# which the chance q is a quarter of its baseline value. The runner `runcases(...)` reads the bins of
+# the social players every 100 steps.
 #
-# The script runs the 20 cases into `studies/pilots/output/pilot4/`, writes the summary table
+# The script runs the 22 cases into `studies/pilots/output/pilot4/`, writes the summary table
 # `pilot4-summary.csv` and the verdict table `pilot4-verdict.csv` into `studies/pilots/results/`,
 # draws the plots into `studies/pilots/output/pilot4/figs/`, and prints the verdict table. The SPY
 # rows of the two tables come from the committed SPY statistics in
@@ -78,7 +82,7 @@
 # measures `stylizedfacts`, `factsrow`, `isrealistic`, `acftable`, `poolmean`, `volatility`, and
 # `spydays` are in `studies/src/Measures.jl`):
 #
-#   pilot4cases(; side, shrink)                   the 20 cases of the pilot
+#   pilot4cases(; side, shrink)                   the 22 cases of the pilot
 #   pilot4case(factors, side, steps)              one case, built from its factors
 #   pilot4windows(T)                              the windows of a run of T steps
 #   pilot4rows(case, loaded)                      the two summary rows of one saved case
@@ -111,7 +115,7 @@ using Plots
 """
     pilot4cases(; side::Int64 = 256, shrink::Int64 = 1) -> Vector
 
-Return the 20 cases of pilot 4. Each case runs one phase of `div(30000, shrink)` steps on a market of `side^2` traders
+Return the 22 cases of pilot 4. Each case runs one phase of `div(30000, shrink)` steps on a market of `side^2` traders
 and takes a snapshot of every player at the last step. The cases come in two groups, in this order:
 
 - The group `"baseline"`: the baseline market of `baselinesettings()` on the grid, the random graph, the
@@ -119,7 +123,8 @@ and takes a snapshot of every player at the last step. The cases come in two gro
   replicate innermost: 8 cases.
 - The group `"scan"`: the baseline market on the preferential-attachment graph with the replicate r = 1 and one
   setting changed, in this order: the Hold preference μ = -1, 1, and 2; the conformity J = 1, 2, and 4; the dealer
-  depth 1 and 20; the news chance ν = 0.001 and 0.05; and the exit rule `"turnover"` and `"closed"`: 12 cases.
+  depth 1 and 20; the news chance ν = 0.001 and 0.05; the exit rule `"turnover"` and `"closed"`; and the chance
+  q = 0 and 5/225 that a player is price-sensitive: 14 cases.
 
 The entry mix is the distribution from which every player draws its policy, the rule that gives a social player a
 signal, Buy, Hold, or Sell, for each bin it reads. The bin of a social player is the sum of the intentions (Buy 1,
@@ -127,18 +132,21 @@ Hold 0, Sell -1) that the traders its seat follows showed in the step before, re
 rounded. The Hold preference μ of the entry mix favors Hold signals, and the conformity J of the entry mix favors the
 signal that has the sign of the bin. The dealer depth is the number of shares per trader that the dealer holds at the
 start, and the news chance ν is the chance that news moves the hidden color of a social player, the place on a ladder
-from the Sell end to the Buy end that sets its intention, one place up or down in a step. The exit rule says when a
-player leaves. The baseline settings have μ = 0, J = 0, the dealer depth 5, ν = 0.01, and the exit rule `"empty"`,
-under which a player leaves when it owns no share or when its cash is below the dealer's price. Under the exit rule
-`"turnover"`, the player in each seat leaves with the chance 0.001 in each step, and under the exit rule `"closed"`,
-no player leaves.
+from the Sell end to the Buy end that sets its intention, one place up or down in a step. A price-sensitive player
+reads only the dealer's price, and each player is price-sensitive with the chance q and social otherwise. Every
+price-sensitive player reads the same price, and the cases with q = 0 and q = 5/225 show the growth rates of a market
+with no price-sensitive players and of a market in which the chance q is a quarter of its baseline value. The exit
+rule says when a player leaves. The baseline settings have μ = 0, J = 0, the dealer depth 5, ν = 0.01, q = 20/225,
+and the exit rule `"empty"`, under which a player leaves when it owns no share or when its cash is below the dealer's
+price. Under the exit rule `"turnover"`, the player in each seat leaves with the chance 0.001 in each step, and under
+the exit rule `"closed"`, no player leaves.
 
 ### Arguments
 - `side::Int64`: the number of traders along one side of the square of traders; the default is `256`.
 - `shrink::Int64`: the number that divides the number of steps of the phase; the default is `1`.
 
 ### Returns
-- `Vector`: the 20 cases, each a NamedTuple that `pilot4case(...)` builds.
+- `Vector`: the 22 cases, each a NamedTuple that `pilot4case(...)` builds.
 
 ### Example
 ```julia
@@ -160,7 +168,7 @@ function pilot4cases(; side::Int64 = 256, shrink::Int64 = 1)::Vector
     steps = div(30000, shrink)
 
     # the factors of the baseline market: the exit rule, the Hold preference μ, the conformity J, the dealer depth,
-    # and the news chance ν of the baseline settings -
+    # the news chance ν, and the chance q of the baseline settings -
     base = baselinesettings()
     cases = NamedTuple[]
 
@@ -168,16 +176,17 @@ function pilot4cases(; side::Int64 = 256, shrink::Int64 = 1)::Vector
     for kind in ["grid", "random", "preferential", "smallworld"]
         for r in [1, 2]
             factors = (group = "baseline", exit = base.exit, mu = base.hold, J = base.conformity, depth = base.depth,
-                nu = base.news, kind = kind, r = r)
+                nu = base.news, q = base.pricesensitive, kind = kind, r = r)
             push!(cases, pilot4case(factors, side, steps))
         end
     end
 
     # the group scan: the preferential-attachment graph with replicate 1, and one setting away from the baseline -
     scanbase = (group = "scan", exit = base.exit, mu = base.hold, J = base.conformity, depth = base.depth,
-        nu = base.news, kind = "preferential", r = 1)
+        nu = base.news, q = base.pricesensitive, kind = "preferential", r = 1)
     changes = [(mu = -1.0,), (mu = 1.0,), (mu = 2.0,), (J = 1.0,), (J = 2.0,), (J = 4.0,), (depth = 1.0,),
-        (depth = 20.0,), (nu = 0.001,), (nu = 0.05,), (exit = "turnover",), (exit = "closed",)]
+        (depth = 20.0,), (nu = 0.001,), (nu = 0.05,), (exit = "turnover",), (exit = "closed",), (q = 0.0,),
+        (q = 5 / 225,)]
     for change in changes
         push!(cases, pilot4case(merge(scanbase, change), side, steps))
     end
@@ -192,16 +201,18 @@ Return one case of pilot 4, built from its factors, the settings that vary betwe
 settings of the case are the baseline settings with the side `side`, the graph `factors.kind`, the exit rule
 `factors.exit`, the Hold preference μ (the setting `hold`) set to `factors.mu`, the conformity J (the setting
 `conformity`) set to `factors.J`, the dealer depth (the setting `depth`) set to `factors.depth`, the news chance ν (the
-setting `news`) set to `factors.nu`, and the graph seed and the market seed set to the replicate `factors.r`. Every
-other setting comes from `baselinesettings()`. The case runs one phase of `steps` steps and takes a snapshot of every
-player at its last step. The name of the case joins with `-` the group, then each factor that differs from the
-baseline settings, and then the graph and the replicate after `r`. A changed exit rule appears as its name, and a
-changed Hold preference μ, conformity J, dealer depth, or news chance ν appears as `mu`, `J`, `depth`, or `nu`
-followed by its value as `numberlabel(...)` writes it.
+setting `news`) set to `factors.nu`, the chance q that a player is price-sensitive (the setting `pricesensitive`) set
+to `factors.q`, and the graph seed and the market seed set to the replicate `factors.r`. Every other setting comes
+from `baselinesettings()`. The case runs one phase of `steps` steps and takes a snapshot of every player at its last
+step. The name of the case joins with `-` the group, then each factor that differs from the baseline settings, and
+then the graph and the replicate after `r`. A changed exit rule appears as its name, and a changed Hold preference μ,
+conformity J, dealer depth, or news chance ν appears as `mu`, `J`, `depth`, or `nu` followed by its value as
+`numberlabel(...)` writes it. A changed chance q appears as `q` followed by the number of price-sensitive players per
+225 players, `round(Int64, 225 q)`, as in pilot 2, so that the chance q = 5/225 appears as `q5`.
 
 ### Arguments
-- `factors::NamedTuple`: the factors of the case, with the fields `group`, `exit`, `mu`, `J`, `depth`, `nu`, `kind`,
-  and `r`.
+- `factors::NamedTuple`: the factors of the case, with the fields `group`, `exit`, `mu`, `J`, `depth`, `nu`, `q`,
+  `kind`, and `r`.
 - `side::Int64`: the number of traders along one side of the square of traders.
 - `steps::Int64`: the number of steps of the phase.
 
@@ -211,21 +222,23 @@ followed by its value as `numberlabel(...)` writes it.
 
 ### Example
 ```julia
-factors = (group = "scan", exit = "empty", mu = 0.0, J = 2.0, depth = 5.0, nu = 0.01, kind = "preferential", r = 1);
+factors = (group = "scan", exit = "empty", mu = 0.0, J = 0.0, depth = 5.0, nu = 0.01, q = 5 / 225,
+    kind = "preferential", r = 1);
 case = pilot4case(factors, 16, 300);
-case.name     # "scan-J2-preferential-r1"
+case.name     # "scan-q5-preferential-r1"
 case.phases   # [(steps = 300,)]
 ```
 
 ### Throws
 - `InexactError`: when a factor that differs from the baseline settings is a whole number outside the range of
-  `Int64`, as `numberlabel(...)` throws.
+  `Int64`, as `numberlabel(...)` throws, or when the chance q differs from the baseline settings and 225 q is not
+  finite or lies outside the range of `Int64`, as `round(...)` throws.
 """
 function pilot4case(factors::NamedTuple, side::Int64, steps::Int64)::NamedTuple
 
-    # the settings: the baseline, the side, the graph, the exit rule, μ, J, the dealer depth, ν, and the seeds -
+    # the settings: the baseline, the side, the graph, the exit rule, μ, J, the dealer depth, ν, q, and the seeds -
     settings = merge(baselinesettings(), (side = side, kind = factors.kind, exit = factors.exit, hold = factors.mu,
-        conformity = factors.J, depth = factors.depth, news = factors.nu))
+        conformity = factors.J, depth = factors.depth, news = factors.nu, pricesensitive = factors.q))
     settings = withreplicate(settings, factors.r)
 
     # one phase, which keeps every setting of the case, and a snapshot at its last step -
@@ -249,6 +262,11 @@ function pilot4case(factors::NamedTuple, side::Int64, steps::Int64)::NamedTuple
     end
     if (factors.nu != base.news)
         push!(parts, "nu" * numberlabel(factors.nu))
+    end
+
+    # a changed chance q appears as the number of price-sensitive players per 225 players, as in pilot 2 -
+    if (factors.q != base.pricesensitive)
+        push!(parts, "q" * string(round(Int64, 225 * factors.q)))
     end
     append!(parts, [factors.kind, "r" * string(factors.r)])
     name = join(parts, "-")
@@ -341,7 +359,7 @@ function pilot4rows(case::NamedTuple, loaded::NamedTuple)::Vector{NamedTuple}
     # the name and the factors of the case, and the measures of the run, which both rows repeat -
     f = case.factors
     factors = (name = case.name, group = f.group, exit = f.exit, mu = f.mu, J = f.J, depth = f.depth, nu = f.nu,
-        kind = f.kind, r = f.r)
+        q = f.q, kind = f.kind, r = f.r)
     measures = (activity = activity, volatilityfirst = volatilityfirst, volatilitylast = volatilitylast)
 
     # one row for the block length 1 and one row for the block length 10 -
@@ -395,7 +413,7 @@ function pilot4spyrows(path::String)::Vector{NamedTuple}
     # one SPY row per row of the file, with no factor and no measure of a run -
     for k in 1:nrow(facts)
         push!(rows, (name = "SPY", group = missing, exit = missing, mu = missing, J = missing, depth = missing,
-            nu = missing, kind = missing, r = missing, label = "SPY", block = Int64(facts.block[k]),
+            nu = missing, q = missing, kind = missing, r = missing, label = "SPY", block = Int64(facts.block[k]),
             n = Int64(facts.n[k]), volatility = Float64(facts.volatility[k]), kurtosis = Float64(facts.kurtosis[k]),
             tail3 = Float64(facts.tail3[k]), tail5 = Float64(facts.tail5[k]), hill = Float64(facts.hill[k]),
             zeros = Float64(facts.zeros[k]), acf1 = Float64(facts.acf1[k]), acfmax = Float64(facts.acfmax[k]),
@@ -425,9 +443,10 @@ intend to buy and who intend to sell; a social player reads the traders its seat
 reads only the dealer's price. The columns of the summary table are:
 
 - `name`: the name of the case, which is also the name of its folder; `"SPY"` in a SPY row.
-- `group`, `exit`, `mu`, `J`, `depth`, `nu`, `kind`, `r`: the factors of the case, from the field `factors` of the
-  case: the group, `"baseline"` or `"scan"`; the exit rule; the Hold preference μ; the conformity J; the dealer depth;
-  the news chance ν; the graph; and the replicate. Each factor is `missing` in a SPY row.
+- `group`, `exit`, `mu`, `J`, `depth`, `nu`, `q`, `kind`, `r`: the factors of the case, from the field `factors` of
+  the case: the group, `"baseline"` or `"scan"`; the exit rule; the Hold preference μ; the conformity J; the dealer
+  depth; the news chance ν; the chance q that a player is price-sensitive; the graph; and the replicate. Each factor
+  is `missing` in a SPY row.
 - `label`, `block`, `n`, `volatility`, `kurtosis`, `tail3`, `tail5`, `hill`, `zeros`, `acf1`, `acfmax`, `absacf1`,
   `absacf10`, `absacf50`, `absacf100`, `realistic`: the columns of `factsrow(name, block, stylizedfacts([rates];
   block = block))`, with the block length `block` = 1 in the first row of a case and 10 in the second row. The column
@@ -473,12 +492,12 @@ function pilot4summary(folder::String, cases::Vector;
     # the SPY rows -
     table = DataFrame(name = String[], group = Union{Missing, String}[], exit = Union{Missing, String}[],
         mu = Union{Missing, Float64}[], J = Union{Missing, Float64}[], depth = Union{Missing, Float64}[],
-        nu = Union{Missing, Float64}[], kind = Union{Missing, String}[], r = Union{Missing, Int64}[], label = String[],
-        block = Int64[], n = Int64[], volatility = Float64[], kurtosis = Float64[], tail3 = Float64[],
-        tail5 = Float64[], hill = Float64[], zeros = Float64[], acf1 = Float64[], acfmax = Float64[],
-        absacf1 = Float64[], absacf10 = Float64[], absacf50 = Float64[], absacf100 = Float64[], realistic = Bool[],
-        activity = Union{Missing, Float64}[], volatilityfirst = Union{Missing, Float64}[],
-        volatilitylast = Union{Missing, Float64}[])
+        nu = Union{Missing, Float64}[], q = Union{Missing, Float64}[], kind = Union{Missing, String}[],
+        r = Union{Missing, Int64}[], label = String[], block = Int64[], n = Int64[], volatility = Float64[],
+        kurtosis = Float64[], tail3 = Float64[], tail5 = Float64[], hill = Float64[], zeros = Float64[],
+        acf1 = Float64[], acfmax = Float64[], absacf1 = Float64[], absacf10 = Float64[], absacf50 = Float64[],
+        absacf100 = Float64[], realistic = Bool[], activity = Union{Missing, Float64}[],
+        volatilityfirst = Union{Missing, Float64}[], volatilitylast = Union{Missing, Float64}[])
 
     # read each case, check that its saved run matches it, and add its two rows -
     for case in cases
@@ -504,7 +523,7 @@ Return the verdict row of row `k` of the summary table of pilot 4. The docstring
 column of the row.
 
 ### Arguments
-- `summary::DataFrame`: a table with the columns `name`, `group`, `exit`, `mu`, `J`, `depth`, `nu`, `kind`, `r`,
+- `summary::DataFrame`: a table with the columns `name`, `group`, `exit`, `mu`, `J`, `depth`, `nu`, `q`, `kind`, `r`,
   `kurtosis`, `acfmax`, `absacf10`, `absacf50`, `zeros`, `realistic`, `volatilityfirst`, and `volatilitylast`, for
   example the summary table of `pilot4summary(...)`.
 - `k::Int64`: the number of the row of the summary table.
@@ -518,7 +537,7 @@ row = pilot4verdictrow(pilot4summary(folder, cases), 1);
 ```
 
 ### Throws
-- `ArgumentError`: when the summary table lacks one of the 17 columns that the function reads.
+- `ArgumentError`: when the summary table lacks one of the 18 columns that the function reads.
 - `BoundsError`: when the summary table has fewer than `k` rows.
 """
 function pilot4verdictrow(summary::DataFrame, k::Int64)::NamedTuple
@@ -537,8 +556,8 @@ function pilot4verdictrow(summary::DataFrame, k::Int64)::NamedTuple
     # collect the row: the name, the factors, the five numbers that isrealistic(...) reads, realistic, and the
     # volatility over the two thirds -
     return (name = String(summary.name[k]), group = summary.group[k], exit = summary.exit[k], mu = summary.mu[k],
-        J = summary.J[k], depth = summary.depth[k], nu = summary.nu[k], kind = summary.kind[k], r = summary.r[k],
-        kurtosis = Float64(summary.kurtosis[k]), acfmax = Float64(summary.acfmax[k]),
+        J = summary.J[k], depth = summary.depth[k], nu = summary.nu[k], q = summary.q[k], kind = summary.kind[k],
+        r = summary.r[k], kurtosis = Float64(summary.kurtosis[k]), acfmax = Float64(summary.acfmax[k]),
         absacf10 = Float64(summary.absacf10[k]), absacf50 = Float64(summary.absacf50[k]),
         zeros = Float64(summary.zeros[k]), realistic = Bool(summary.realistic[k]), volatilityfirst = volatilityfirst,
         volatilitylast = volatilitylast, changing = changing)
@@ -556,9 +575,9 @@ table with no SPY row. The growth rate of a step is the change in the logarithm 
 volatility is the standard deviation of the growth rates. The columns of the verdict table are:
 
 - `name`: the name of the case, or `"SPY"`.
-- `group`, `exit`, `mu`, `J`, `depth`, `nu`, `kind`, `r`: the factors of the case, the group, the exit rule, the Hold
-  preference μ, the conformity J, the dealer depth, the news chance ν, the graph, and the replicate; `missing` in the
-  SPY row.
+- `group`, `exit`, `mu`, `J`, `depth`, `nu`, `q`, `kind`, `r`: the factors of the case, the group, the exit rule, the
+  Hold preference μ, the conformity J, the dealer depth, the news chance ν, the chance q that a player is
+  price-sensitive, the graph, and the replicate; `missing` in the SPY row.
 - `kurtosis`, `acfmax`, `absacf10`, `absacf50`, `zeros`: the five numbers that `isrealistic(...)` reads, from the
   summary table: the excess kurtosis of the growth rates, the largest absolute autocorrelation of the growth rates at
   lags 2 to 20, the autocorrelations of the absolute growth rates at lags 10 and 50, and the share of growth rates
@@ -572,13 +591,13 @@ volatility is the standard deviation of the growth rates. The columns of the ver
   a market that is still changing; `missing` in the SPY row.
 
 ### Arguments
-- `summary::DataFrame`: a table with the columns `name`, `group`, `exit`, `mu`, `J`, `depth`, `nu`, `kind`, `r`,
+- `summary::DataFrame`: a table with the columns `name`, `group`, `exit`, `mu`, `J`, `depth`, `nu`, `q`, `kind`, `r`,
   `label`, `block`, `kurtosis`, `acfmax`, `absacf10`, `absacf50`, `zeros`, `realistic`, `volatilityfirst`, and
   `volatilitylast`, for example the summary table of `pilot4summary(...)`.
 
 ### Returns
-- `DataFrame`: the verdict table, with the columns `name`, `group`, `exit`, `mu`, `J`, `depth`, `nu`, `kind`, `r`,
-  `kurtosis`, `acfmax`, `absacf10`, `absacf50`, `zeros`, `realistic`, `volatilityfirst`, `volatilitylast`, and
+- `DataFrame`: the verdict table, with the columns `name`, `group`, `exit`, `mu`, `J`, `depth`, `nu`, `q`, `kind`,
+  `r`, `kurtosis`, `acfmax`, `absacf10`, `absacf50`, `zeros`, `realistic`, `volatilityfirst`, `volatilitylast`, and
   `changing`.
 
 ### Example
@@ -589,7 +608,7 @@ verdict.name[1]   # "SPY"
 
 ### Throws
 - `ArgumentError`: when two rows of the summary table have the same name and block length, or when the summary table
-  lacks one of the 19 columns that the verdict reads.
+  lacks one of the 20 columns that the verdict reads.
 """
 function pilot4verdict(summary::DataFrame)::DataFrame
 
@@ -599,10 +618,10 @@ function pilot4verdict(summary::DataFrame)::DataFrame
     # the verdict table; the factors, the volatility over the two thirds, and changing are missing in the SPY row -
     verdict = DataFrame(name = String[], group = Union{Missing, String}[], exit = Union{Missing, String}[],
         mu = Union{Missing, Float64}[], J = Union{Missing, Float64}[], depth = Union{Missing, Float64}[],
-        nu = Union{Missing, Float64}[], kind = Union{Missing, String}[], r = Union{Missing, Int64}[],
-        kurtosis = Float64[], acfmax = Float64[], absacf10 = Float64[], absacf50 = Float64[], zeros = Float64[],
-        realistic = Bool[], volatilityfirst = Union{Missing, Float64}[], volatilitylast = Union{Missing, Float64}[],
-        changing = Union{Missing, Bool}[])
+        nu = Union{Missing, Float64}[], q = Union{Missing, Float64}[], kind = Union{Missing, String}[],
+        r = Union{Missing, Int64}[], kurtosis = Float64[], acfmax = Float64[], absacf10 = Float64[],
+        absacf50 = Float64[], zeros = Float64[], realistic = Bool[], volatilityfirst = Union{Missing, Float64}[],
+        volatilitylast = Union{Missing, Float64}[], changing = Union{Missing, Bool}[])
 
     # the SPY row at the block length 1 first -
     for k in 1:nrow(summary)

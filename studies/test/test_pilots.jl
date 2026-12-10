@@ -990,31 +990,32 @@ include(joinpath(@__DIR__, "..", "pilots", "pilot4-growth-rates.jl"))
 
 @testset "pilot4" begin
 
-    # the 20 cases, each with its own name, in the order of the brief: the baseline market on the four graphs with
-    # replicates 1 and 2, then 12 scan cases on the preferential-attachment graph, each one setting away from the
-    # baseline
+    # the 22 cases, each with its own name, in the order of the brief and the ruling: the baseline market on the four
+    # graphs with replicates 1 and 2, then 14 scan cases on the preferential-attachment graph, each one setting away
+    # from the baseline, the last two with fewer price-sensitive players
     cases = pilot4cases()
-    @test length(cases) == 20
+    @test length(cases) == 22
     casenames = [case.name for case in cases]
-    @test length(unique(casenames)) == 20
+    @test length(unique(casenames)) == 22
     @test casenames == ["baseline-grid-r1", "baseline-grid-r2", "baseline-random-r1", "baseline-random-r2",
         "baseline-preferential-r1", "baseline-preferential-r2", "baseline-smallworld-r1", "baseline-smallworld-r2",
         "scan-mu-1-preferential-r1", "scan-mu1-preferential-r1", "scan-mu2-preferential-r1", "scan-J1-preferential-r1",
         "scan-J2-preferential-r1", "scan-J4-preferential-r1", "scan-depth1-preferential-r1",
         "scan-depth20-preferential-r1", "scan-nu0.001-preferential-r1", "scan-nu0.05-preferential-r1",
-        "scan-turnover-preferential-r1", "scan-closed-preferential-r1"]
+        "scan-turnover-preferential-r1", "scan-closed-preferential-r1", "scan-q0-preferential-r1",
+        "scan-q5-preferential-r1"]
 
-    # 8 baseline cases and 12 scan cases; 2 cases on the grid, the random graph, and the small-world graph, and 14 on
+    # 8 baseline cases and 14 scan cases; 2 cases on the grid, the random graph, and the small-world graph, and 16 on
     # the preferential-attachment graph, every scan case with replicate 1
     groups = [case.factors.group for case in cases]
     @test count(==("baseline"), groups) == 8
-    @test count(==("scan"), groups) == 12
-    @test groups == vcat(fill("baseline", 8), fill("scan", 12))
+    @test count(==("scan"), groups) == 14
+    @test groups == vcat(fill("baseline", 8), fill("scan", 14))
     kinds = [case.settings.kind for case in cases]
     @test count(==("grid"), kinds) == 2 && count(==("random"), kinds) == 2 && count(==("smallworld"), kinds) == 2
-    @test count(==("preferential"), kinds) == 14
+    @test count(==("preferential"), kinds) == 16
     @test [case.factors.r for case in cases[1:8]] == [1, 2, 1, 2, 1, 2, 1, 2]
-    @test all([case.settings.kind == "preferential" && case.factors.r == 1 for case in cases[9:20]])
+    @test all([case.settings.kind == "preferential" && case.factors.r == 1 for case in cases[9:22]])
 
     # the first case: the baseline market on the grid, replicate 1, one phase of 30,000 steps
     c1 = cases[1]
@@ -1023,16 +1024,17 @@ include(joinpath(@__DIR__, "..", "pilots", "pilot4-growth-rates.jl"))
     @test c1.settings.side == 256 && c1.settings.exit == "empty" && c1.settings.hold == 0.0
     @test c1.settings.conformity == 0.0 && c1.settings.depth == 5.0 && c1.settings.news == 0.01
     @test c1.settings.seed == 1 && c1.settings.graphseed == 1 && c1.settings.lean == 0.0
+    @test c1.settings.pricesensitive == 20 / 225
     @test c1.phases == [(steps = 30000,)]
     @test c1.snapshots == [30000]
-    @test c1.factors == (group = "baseline", exit = "empty", mu = 0.0, J = 0.0, depth = 5.0, nu = 0.01, kind = "grid",
-        r = 1)
+    @test c1.factors == (group = "baseline", exit = "empty", mu = 0.0, J = 0.0, depth = 5.0, nu = 0.01, q = 20 / 225,
+        kind = "grid", r = 1)
 
     # every case: the baseline settings with the factors of the case, and one phase of 30,000 steps
     for case in cases
         f = case.factors
         expected = withreplicate(merge(baselinesettings(), (kind = f.kind, exit = f.exit, hold = f.mu,
-            conformity = f.J, depth = f.depth, news = f.nu)), f.r)
+            conformity = f.J, depth = f.depth, news = f.nu, pricesensitive = f.q)), f.r)
         @test case.settings == expected
         @test case.phases == [(steps = 30000,)] && case.snapshots == [30000]
     end
@@ -1046,13 +1048,13 @@ include(joinpath(@__DIR__, "..", "pilots", "pilot4-growth-rates.jl"))
     # replicate 1, the baseline settings themselves
     base = baselinesettings()
     changed = Symbol[]
-    for case in cases[9:20]
+    for case in cases[9:22]
         differ = [field for field in keys(base) if case.settings[field] != base[field]]
         @test length(differ) == 1
         push!(changed, differ[1])
     end
     @test changed == [:hold, :hold, :hold, :conformity, :conformity, :conformity, :depth, :depth, :news, :news, :exit,
-        :exit]
+        :exit, :pricesensitive, :pricesensitive]
     @test [case.settings.hold for case in cases[9:11]] == [-1.0, 1.0, 2.0]
     @test [case.settings.conformity for case in cases[12:14]] == [1.0, 2.0, 4.0]
     @test [case.settings.depth for case in cases[15:16]] == [1.0, 20.0]
@@ -1060,11 +1062,23 @@ include(joinpath(@__DIR__, "..", "pilots", "pilot4-growth-rates.jl"))
     @test [case.settings.exit for case in cases[19:20]] == ["turnover", "closed"]
     @test cases[19].settings.turnover == 0.001
     @test cases[9].factors == (group = "scan", exit = "empty", mu = -1.0, J = 0.0, depth = 5.0, nu = 0.01,
+        q = 20 / 225, kind = "preferential", r = 1)
+
+    # the two cases with fewer price-sensitive players: the chance q = 0 and q = 5/225, every other setting as in the
+    # baseline market on the preferential-attachment graph with replicate 1
+    @test [case.settings.pricesensitive for case in cases[21:22]] == [0.0, 5 / 225]
+    for case in cases[21:22]
+        @test case.settings == merge(baselinesettings(), (pricesensitive = case.factors.q,))
+    end
+    @test cases[21].factors == (group = "scan", exit = "empty", mu = 0.0, J = 0.0, depth = 5.0, nu = 0.01, q = 0.0,
         kind = "preferential", r = 1)
+    @test cases[22].factors == (group = "scan", exit = "empty", mu = 0.0, J = 0.0, depth = 5.0, nu = 0.01,
+        q = 5 / 225, kind = "preferential", r = 1)
+    @test all([case.factors.q == 20 / 225 for case in cases[1:20]])
 
     # the small cases: 16 x 16 traders and one phase of 300 steps, with the same names
     small = pilot4cases(; side = 16, shrink = 100)
-    @test length(small) == 20
+    @test length(small) == 22
     @test [case.name for case in small] == casenames
     @test all([case.phases == [(steps = 300,)] && case.snapshots == [300] && case.settings.side == 16
         for case in small])
@@ -1083,7 +1097,7 @@ include(joinpath(@__DIR__, "..", "pilots", "pilot4-growth-rates.jl"))
     @test runcases(small[1:4], folder; binevery = 100) == 4
     table = pilot4summary(folder, small[1:4])
     @test nrow(table) == 10                           # two rows per case, then the two SPY rows of spy-facts.csv
-    @test names(table) == ["name", "group", "exit", "mu", "J", "depth", "nu", "kind", "r", "label", "block", "n",
+    @test names(table) == ["name", "group", "exit", "mu", "J", "depth", "nu", "q", "kind", "r", "label", "block", "n",
         "volatility", "kurtosis", "tail3", "tail5", "hill", "zeros", "acf1", "acfmax", "absacf1", "absacf10",
         "absacf50", "absacf100", "realistic", "activity", "volatilityfirst", "volatilitylast"]
     @test table.name == ["baseline-grid-r1", "baseline-grid-r1", "baseline-grid-r2", "baseline-grid-r2",
@@ -1101,10 +1115,11 @@ include(joinpath(@__DIR__, "..", "pilots", "pilot4-growth-rates.jl"))
     for column in names(spyfacts)
         @test isequal(table[9:10, column], spyfacts[!, column])
     end
-    for column in ["group", "exit", "mu", "J", "depth", "nu", "kind", "r", "activity", "volatilityfirst",
+    for column in ["group", "exit", "mu", "J", "depth", "nu", "q", "kind", "r", "activity", "volatilityfirst",
         "volatilitylast"]
         @test all(ismissing.(table[9:10, column]))
     end
+    @test table.q[1:8] == fill(20 / 225, 8)
 
     # the summary reads the record of the first case at the windows of the run: steps 101 to 300 for the statistics,
     # 101 to 200 for the middle third, and 201 to 300 for the last third
@@ -1127,8 +1142,9 @@ include(joinpath(@__DIR__, "..", "pilots", "pilot4-growth-rates.jl"))
     verdict = pilot4verdict(table)
     @test verdict isa DataFrame
     @test nrow(verdict) == 5
-    @test names(verdict) == ["name", "group", "exit", "mu", "J", "depth", "nu", "kind", "r", "kurtosis", "acfmax",
-        "absacf10", "absacf50", "zeros", "realistic", "volatilityfirst", "volatilitylast", "changing"]
+    @test names(verdict) == ["name", "group", "exit", "mu", "J", "depth", "nu", "q", "kind", "r", "kurtosis",
+        "acfmax", "absacf10", "absacf50", "zeros", "realistic", "volatilityfirst", "volatilitylast", "changing"]
+    @test isequal(verdict.q, [missing, 20 / 225, 20 / 225, 20 / 225, 20 / 225])
     @test verdict.name == ["SPY", "baseline-grid-r1", "baseline-grid-r2", "baseline-random-r1", "baseline-random-r2"]
     for column in ["kurtosis", "acfmax", "absacf10", "absacf50", "zeros", "realistic", "volatilityfirst",
         "volatilitylast"]
@@ -1274,7 +1290,7 @@ include(joinpath(@__DIR__, "..", "pilots", "pilot4-growth-rates.jl"))
     @test handtable.block == [1, 10, 1, 10]
     @test handtable.group[1] == "baseline" && handtable.exit[1] == "empty" && handtable.mu[1] == 0.0
     @test handtable.J[1] == 0.0 && handtable.depth[1] == 5.0 && handtable.nu[1] == 0.01
-    @test handtable.kind[1] == "grid" && handtable.r[1] == 1
+    @test handtable.q[1] == 20 / 225 && handtable.kind[1] == "grid" && handtable.r[1] == 1
     for (k, block) in [(1, 1), (2, 10)]
         expected = stylizedfacts([handrates]; block = block)
         @test handtable.n[k] == expected.n
@@ -1296,7 +1312,7 @@ include(joinpath(@__DIR__, "..", "pilots", "pilot4-growth-rates.jl"))
     for column in names(madefacts)
         @test isequal(handtable[3:4, column], madefacts[!, column])
     end
-    for column in ["group", "exit", "mu", "J", "depth", "nu", "kind", "r", "activity", "volatilityfirst",
+    for column in ["group", "exit", "mu", "J", "depth", "nu", "q", "kind", "r", "activity", "volatilityfirst",
         "volatilitylast"]
         @test all(ismissing.(handtable[3:4, column]))
     end
@@ -1313,46 +1329,46 @@ include(joinpath(@__DIR__, "..", "pilots", "pilot4-growth-rates.jl"))
     # the verdict arithmetic on a made-up summary
     made = DataFrame(name = String[], group = Union{Missing, String}[], exit = Union{Missing, String}[],
         mu = Union{Missing, Float64}[], J = Union{Missing, Float64}[], depth = Union{Missing, Float64}[],
-        nu = Union{Missing, Float64}[], kind = Union{Missing, String}[], r = Union{Missing, Int64}[], label = String[],
-        block = Int64[], kurtosis = Float64[], acfmax = Float64[], absacf10 = Float64[], absacf50 = Float64[],
-        zeros = Float64[], realistic = Bool[], volatilityfirst = Union{Missing, Float64}[],
-        volatilitylast = Union{Missing, Float64}[])
+        nu = Union{Missing, Float64}[], q = Union{Missing, Float64}[], kind = Union{Missing, String}[],
+        r = Union{Missing, Int64}[], label = String[], block = Int64[], kurtosis = Float64[], acfmax = Float64[],
+        absacf10 = Float64[], absacf50 = Float64[], zeros = Float64[], realistic = Bool[],
+        volatilityfirst = Union{Missing, Float64}[], volatilitylast = Union{Missing, Float64}[])
 
     # the grid, replicate 1: realistic, and the volatility of the last third exactly a quarter above the middle third
-    push!(made, ("baseline-grid-r1", "baseline", "empty", 0.0, 0.0, 5.0, 0.01, "grid", 1, "baseline-grid-r1", 1, 5.0,
-        0.01, 0.2, 0.1, 0.02, true, 0.5, 0.625))
-    push!(made, ("baseline-grid-r1", "baseline", "empty", 0.0, 0.0, 5.0, 0.01, "grid", 1, "baseline-grid-r1", 10, 3.0,
-        0.03, 0.1, NaN, 0.0, false, 0.5, 0.625))
+    push!(made, ("baseline-grid-r1", "baseline", "empty", 0.0, 0.0, 5.0, 0.01, 20 / 225, "grid", 1, "baseline-grid-r1",
+        1, 5.0, 0.01, 0.2, 0.1, 0.02, true, 0.5, 0.625))
+    push!(made, ("baseline-grid-r1", "baseline", "empty", 0.0, 0.0, 5.0, 0.01, 20 / 225, "grid", 1, "baseline-grid-r1",
+        10, 3.0, 0.03, 0.1, NaN, 0.0, false, 0.5, 0.625))
 
     # the grid, replicate 2: too many steps without a price change, and the last third exactly a quarter below
-    push!(made, ("baseline-grid-r2", "baseline", "empty", 0.0, 0.0, 5.0, 0.01, "grid", 2, "baseline-grid-r2", 1, 4.0,
-        0.01, 0.2, 0.1, 0.3, false, 0.5, 0.375))
-    push!(made, ("baseline-grid-r2", "baseline", "empty", 0.0, 0.0, 5.0, 0.01, "grid", 2, "baseline-grid-r2", 10, 2.0,
-        0.02, 0.1, NaN, 0.1, false, 0.5, 0.375))
+    push!(made, ("baseline-grid-r2", "baseline", "empty", 0.0, 0.0, 5.0, 0.01, 20 / 225, "grid", 2, "baseline-grid-r2",
+        1, 4.0, 0.01, 0.2, 0.1, 0.3, false, 0.5, 0.375))
+    push!(made, ("baseline-grid-r2", "baseline", "empty", 0.0, 0.0, 5.0, 0.01, 20 / 225, "grid", 2, "baseline-grid-r2",
+        10, 2.0, 0.02, 0.1, NaN, 0.1, false, 0.5, 0.375))
 
-    # a scan case whose last third lies more than a quarter above the middle third
-    push!(made, ("scan-J2-preferential-r1", "scan", "empty", 0.0, 2.0, 5.0, 0.01, "preferential", 1,
-        "scan-J2-preferential-r1", 1, 0.5, 0.2, 0.01, -0.01, 0.05, false, 0.5, 0.6875))
+    # a scan case with no price-sensitive player, whose last third lies more than a quarter above the middle third
+    push!(made, ("scan-q0-preferential-r1", "scan", "empty", 0.0, 0.0, 5.0, 0.01, 0.0, "preferential", 1,
+        "scan-q0-preferential-r1", 1, 0.5, 0.2, 0.01, -0.01, 0.05, false, 0.5, 0.6875))
 
     # a scan case whose price does not change: NaN statistics, and a last third more than a quarter below
-    push!(made, ("scan-closed-preferential-r1", "scan", "closed", 0.0, 0.0, 5.0, 0.01, "preferential", 1,
+    push!(made, ("scan-closed-preferential-r1", "scan", "closed", 0.0, 0.0, 5.0, 0.01, 20 / 225, "preferential", 1,
         "scan-closed-preferential-r1", 1, NaN, NaN, NaN, NaN, 1.0, false, 0.5, 0.3125))
 
     # the two SPY rows, with no factor and no volatility of a third of a run
-    push!(made, ("SPY", missing, missing, missing, missing, missing, missing, missing, missing, "SPY", 1, 162.5, 0.0148,
-        0.344, 0.281, 0.0154, true, missing, missing))
-    push!(made, ("SPY", missing, missing, missing, missing, missing, missing, missing, missing, "SPY", 10, 59.4, 0.0465,
-        0.325, NaN, 0.0, false, missing, missing))
+    push!(made, ("SPY", missing, missing, missing, missing, missing, missing, missing, missing, missing, "SPY", 1,
+        162.5, 0.0148, 0.344, 0.281, 0.0154, true, missing, missing))
+    push!(made, ("SPY", missing, missing, missing, missing, missing, missing, missing, missing, missing, "SPY", 10,
+        59.4, 0.0465, 0.325, NaN, 0.0, false, missing, missing))
 
     v = pilot4verdict(made)
     @test nrow(v) == 5
-    @test v.name == ["SPY", "baseline-grid-r1", "baseline-grid-r2", "scan-J2-preferential-r1",
+    @test v.name == ["SPY", "baseline-grid-r1", "baseline-grid-r2", "scan-q0-preferential-r1",
         "scan-closed-preferential-r1"]
 
     # the SPY row first, with the five numbers at blocks of 1 minute
     @test v.kurtosis[1] == 162.5 && v.acfmax[1] == 0.0148 && v.absacf10[1] == 0.344 && v.absacf50[1] == 0.281
     @test v.zeros[1] == 0.0154 && v.realistic[1] === true
-    @test ismissing(v.group[1]) && ismissing(v.kind[1]) && ismissing(v.r[1])
+    @test ismissing(v.group[1]) && ismissing(v.q[1]) && ismissing(v.kind[1]) && ismissing(v.r[1])
     @test ismissing(v.volatilityfirst[1]) && ismissing(v.volatilitylast[1]) && ismissing(v.changing[1])
 
     # the rows of the cases at blocks of 1 step, with their factors
@@ -1361,7 +1377,8 @@ include(joinpath(@__DIR__, "..", "pilots", "pilot4-growth-rates.jl"))
     @test v.absacf50[2:4] == [0.1, 0.1, -0.01] && v.zeros[2:5] == [0.02, 0.3, 0.05, 1.0]
     @test v.realistic[2:5] == [true, false, false, false]
     @test v.group[2:5] == ["baseline", "baseline", "scan", "scan"] && v.r[2:5] == [1, 2, 1, 1]
-    @test v.J[4] == 2.0 && v.exit[5] == "closed" && v.kind[4] == "preferential"
+    @test v.q[2:5] == [20 / 225, 20 / 225, 0.0, 20 / 225]
+    @test v.exit[5] == "closed" && v.kind[4] == "preferential"
 
     # a change of exactly a quarter is not a change; a change of more than a quarter, up or down, is
     @test v.changing[2:5] == [false, false, true, true]
@@ -1369,7 +1386,7 @@ include(joinpath(@__DIR__, "..", "pilots", "pilot4-growth-rates.jl"))
 
     # a summary with no SPY row gives a verdict with no SPY row
     v0 = pilot4verdict(made[1:6, :])
-    @test v0.name == ["baseline-grid-r1", "baseline-grid-r2", "scan-J2-preferential-r1", "scan-closed-preferential-r1"]
+    @test v0.name == ["baseline-grid-r1", "baseline-grid-r2", "scan-q0-preferential-r1", "scan-closed-preferential-r1"]
     @test isequal(v0, v[2:5, :])
 
     # the same verdict from the made-up summary read back from a CSV file
