@@ -120,3 +120,17 @@ end
     end
     @test rand(price) == rand(market.pricerng)
 end
+
+@testset "news" begin
+    market = smallmarket(mix = (lean = 0.0, conformity = 0.0, hold = 1000.0, pricesensitive = 0.0))   # every rule is all Hold
+    market.news = 1.0
+    SocialGraphMarkets._updatesocial!(market, fill(0, 1024), nothing)
+    @test all(c -> c == -1 || c == 1, market.colors)                      # every player at color 0 moves one color
+    @test 0.45 < count(==(1), market.colors) / 1024 < 0.55               # about half up and half down
+    market.news = 0.0
+    colors = copy(market.colors)
+    for t in 1:20
+        SocialGraphMarkets._updatesocial!(market, fill(0, 1024), nothing)
+    end
+    @test market.colors == colors                                         # no news and all Hold: no color changes
+end

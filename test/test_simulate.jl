@@ -134,3 +134,67 @@ end
     @test length(unique(expected)) > 1                                        # players leave, so the count changes
     @test all(run.colorcounts[101:150, 1] .>= expected[101:150])            # every social player of the group is at the Sell end
 end
+
+@testset "the record against an independent count" begin
+    K = 2
+    near(a, b) = isapprox(a, b; atol = 1e-12)                                 # a trait mean can be 0, up to the rounding of a sum
+    group = [3, 7, 12, 40]
+    panic = falses(1024)
+    panic[group] .= true
+    for exitrule in (ExitWhenEmpty(), RandomTurnover(0.02))
+        market = smallmarket(exitrule = exitrule, kind = RandomSocialGraph())
+        twin = smallmarket(exitrule = exitrule, kind = RandomSocialGraph())   # stepped part by part, and counted by hand
+        run = simulate(market, 300; panicgroup = group, panicsteps = 101:150)
+        wrong = Dict("buyshare" => 0, "sellshare" => 0, "colorcounts" => 0, "panicsocial" => 0, "canbuy" => 0, "cansell" => 0,
+            "pricesensitive" => 0, "traits" => 0)
+        for t in 1:300
+
+            # the players during the step are the players seated at the end of step t - 1 -
+            social = .!twin.pricesensitive
+            panicsocial = count(social[group])
+            stepgroup = (t in 101:150) ? panic : nothing
+            orders = zeros(Int64, 1024)
+            SocialGraphMarkets._updatesocial!(twin, orders, stepgroup)
+            SocialGraphMarkets._updatepricesensitive!(twin, orders, stepgroup)
+            buyshare = count(orders[social] .== 1) / count(social)
+            sellshare = count(orders[social] .== -1) / count(social)
+            colorrow = [count(==(s), twin.colors[social]) for s in -K:K]
+
+            # the rest of the step: orders, fills, leaving, and entering -
+            SocialGraphMarkets._placeorders!(twin, orders, t)
+            SocialGraphMarkets._cancelorders!(twin, t)
+            SocialGraphMarkets._matchorders!(twin)
+            SocialGraphMarkets._dealerfill!(twin)
+            twin.lastorders = orders
+            leaving = falses(1024)
+            SocialGraphMarkets._leavers!(twin.exitrule, twin, t, leaving)
+            for i in 1:1024
+                if leaving[i]
+                    SocialGraphMarkets._enter!(twin, i, t)
+                end
+            end
+            SocialGraphMarkets._dropseatorders!(twin.buyqueue, leaving)
+            SocialGraphMarkets._dropseatorders!(twin.sellqueue, leaving)
+
+            # the market at the end of the step, after new players are seated -
+            price = dealerprice(twin.dealer)
+            seated = .!twin.pricesensitive
+            lean = [sum(ruletraits(r).lean for r in twin.rules[i, :]) / 3 for i in 1:1024 if seated[i]]
+            conformity = [sum(ruletraits(r).conformity for r in twin.rules[i, :]) / 3 for i in 1:1024 if seated[i]]
+            hold = [sum(ruletraits(r).hold for r in twin.rules[i, :]) / 3 for i in 1:1024 if seated[i]]
+
+            row = run.record[t, :]
+            wrong["buyshare"] += row.buyshare != buyshare
+            wrong["sellshare"] += row.sellshare != sellshare
+            wrong["colorcounts"] += run.colorcounts[t, :] != colorrow
+            wrong["panicsocial"] += row.panicsocial != panicsocial
+            wrong["canbuy"] += row.canbuy != count(twin.cash .>= price) / 1024
+            wrong["cansell"] += row.cansell != count(twin.holdings .>= 1) / 1024
+            wrong["pricesensitive"] += row.pricesensitive != count(twin.pricesensitive)
+            wrong["traits"] += !(near(row.meanlean, sum(lean) / length(lean)) && near(row.meanconformity, sum(conformity) / length(conformity)) &&
+                near(row.meanhold, sum(hold) / length(hold)))
+        end
+        @test all(==(0), values(wrong))
+        @test sum(run.record.left) > 0 && twin.cash == market.cash && twin.rules == market.rules   # the twin ran the same market
+    end
+end

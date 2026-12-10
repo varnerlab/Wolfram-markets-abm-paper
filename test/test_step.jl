@@ -71,3 +71,71 @@ end
     @test market.attentionrng == control.attentionrng && market.newsrng == control.newsrng && market.orderrng == control.orderrng
     @test market.colors == control.colors && market.lastorders == control.lastorders && market.steps == 0
 end
+
+@testset "re-seating in an open market" begin
+    for exitrule in (ExitWhenEmpty(), RandomTurnover(0.01))
+        market = smallmarket(exitrule = exitrule)
+        shares = sum(market.holdings) + market.dealer.shares
+        cash = sum(market.cash) + market.dealer.cash
+        log = SocialGraphMarkets._leaverlog()
+        entries = 0
+        stale = 0                                                         # orders placed before the current player of the seat entered
+        badnew = 0                                                        # new players without Hold, color 0, and the starting budget
+        for t in 1:1000
+            entries += step!(market, t; leaverlog = log).left
+            for queue in (market.buyqueue, market.sellqueue), order in queue.items
+                if order.step <= market.born[order.trader]
+                    stale += 1
+                end
+            end
+            for i in 1:1024
+                if market.born[i] == t && (market.lastorders[i] != 0 || market.colors[i] != 0 || market.cash[i] != 1000.0 || market.holdings[i] != 10)
+                    badnew += 1
+                end
+            end
+        end
+        @test entries > 0 && length(log.seat) == entries
+        @test stale == 0 && badnew == 0
+        @test sum(market.holdings) + market.dealer.shares == shares + 10 * entries - sum(log.holdings)
+        @test sum(market.cash) + market.dealer.cash ≈ cash + 1000.0 * entries - sum(log.cash) rtol = 1e-10
+    end
+end
+
+@testset "the orders of a player who leaves are canceled" begin
+    market = smallmarket(exitrule = ExitWhenEmpty(), mix = (lean = 0.0, conformity = 0.0, hold = 1000.0, pricesensitive = 0.0))   # every rule is all Hold
+    market.news = 0.0                                                     # no player forms a Buy or Sell intention
+    for i in 101:200
+        push!(market.buyqueue, MyOrderModel(i, 1, 0))                     # more Buy orders than the dealer fills in one step
+    end
+    for k in 1:3
+        push!(market.buyqueue, MyOrderModel(5, 1, 0))                     # three Buy orders of the player in seat 5, at the back
+    end
+    market.holdings[5] = 0                                                # the player in seat 5 owns no share and leaves after step 1
+    result = step!(market, 1)
+    @test result.left == 1 && result.filled == market.dealer.limit && result.canceled == 3
+    @test all(order -> order.trader != 5, market.buyqueue.items) && length(market.buyqueue) == 100 - market.dealer.limit
+    @test market.born[5] == 1 && market.holdings[5] == 10 && market.cash[5] == 1000.0
+end
+
+@testset "3 and 7 colors conserve shares and cash" begin
+    for colors in (3, 7)
+        closed = smallmarket(colors = colors)
+        shares = sum(closed.holdings) + closed.dealer.shares
+        cash = sum(closed.cash) + closed.dealer.cash
+        run = simulate(closed, 300)
+        @test size(run.colorcounts, 2) == colors && sum(run.record.left) == 0
+        @test any(>(0), run.colorcounts[:, 1]) && any(>(0), run.colorcounts[:, end])   # players reach both ends of the ladder
+        @test sum(closed.holdings) + closed.dealer.shares == shares
+        @test sum(closed.cash) + closed.dealer.cash ≈ cash rtol = 1e-10
+        for exitrule in (ExitWhenEmpty(), RandomTurnover(0.01))
+            open = smallmarket(colors = colors, exitrule = exitrule)
+            shares = sum(open.holdings) + open.dealer.shares
+            cash = sum(open.cash) + open.dealer.cash
+            run = simulate(open, 300)
+            entries = sum(run.record.left)
+            @test entries > 0 && size(run.leavers, 1) == entries
+            @test sum(open.holdings) + open.dealer.shares == shares + 10 * entries - sum(run.leavers.holdings)
+            @test sum(open.cash) + open.dealer.cash ≈ cash + 1000.0 * entries - sum(run.leavers.cash) rtol = 1e-10
+        end
+    end
+end

@@ -65,3 +65,15 @@ end
     @test length(same) > 0
     @test all(i -> q.rules[i, :] == p.rules[i, :] && q.pricesensitive[i] == p.pricesensitive[i], same)
 end
+
+@testset "a run and its control keep equal streams after they diverge" begin
+    for kind in (GridSocialGraph(), RandomSocialGraph(), PreferentialSocialGraph(), SmallWorldSocialGraph())
+        quietmarket = smallmarket(kind = kind)
+        panicmarket = smallmarket(kind = kind)
+        group = mostfollowed(quietmarket.graph, 10; seed = 1)
+        quiet = simulate(quietmarket, 400)
+        panic = simulate(panicmarket, 400; panicgroup = group, panicsteps = 201:250)
+        @test quiet.record.price[end] != panic.record.price[end]            # the two runs diverge
+        @test streams(quietmarket) == streams(panicmarket)                  # and still share the random numbers
+    end
+end
