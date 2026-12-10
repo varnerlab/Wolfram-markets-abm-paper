@@ -43,4 +43,11 @@
     end
     @test binshares(towardzero)[4] - binshares(halfdown)[4] == 1 / 16   # bin -1 under RoundHalfTowardZero
     @test binshares(halfdown)[3] - binshares(towardzero)[3] == 1 / 16   # bin -2 under RoundHalfDown
+
+    # a seat that follows no one counts at bin 0: every trader shows Sell, and seat 1 follows no one
+    alone = smallmarket(; N = 16, kind = GridSocialGraph(), mix = allsocial)
+    alone.graph.followed[1] = Int64[]
+    alone.lastorders .= -1
+    @test binshares(alone)[5] == 1 / 16
+    @test binshares(alone)[1] == 15 / 16
 end

@@ -123,9 +123,14 @@ kinds of graph, only the first trader to join a preferential-attachment graph fo
 becomes bin ``-1``. The rounding `RoundHalfDown()` sends a half down, toward Sell, so ``1.5`` becomes
 bin ``1`` and ``-1.5`` becomes bin ``-2``. Every trader on the grid follows 4 traders, so the two
 roundings give the same bins on the grid.
-The function `binshares(market)` returns the share of the social players at each of the nine bins when every
-social player looks at every trader it follows, with the sums ``z_i(t)`` read from the last intentions
-``\hat{x}_j(t - 1)`` of the traders.
+
+Called after step ``t``, the function `binshares(market)` returns the share of the social players at each
+of the nine bins ``b = -4, \dots, 4`` in step ``t + 1`` when every social player looks at every trader it
+follows, that is, with every ``\xi_{ij}(t + 1) = 1``. The sum ``z_i(t + 1)`` of each social player then
+adds the shown intentions ``\hat{x}_j(t)`` of all ``n_i`` traders in the follow set ``F_i``, the bin
+``b_i(t + 1)`` uses the setting `rounding` of the market, and the function draws no random number.
+Price-sensitive players are not counted, so the nine shares sum to ``1`` whenever at least one player is
+social, and the function returns nine zeros when no player is social.
 
 ## The base rule, the rule number, and the policy
 
@@ -339,7 +344,7 @@ to a peak between 338 and 341 about 5,000 to 6,500 steps into the lean, and the 
 `2000.0` and the starting shares `10`, the lean ``h_s = 0.5`` held for 2,000 steps raised the price to
 between 950 and 1,039, about half of that starting cash, and in three of four runs the price stayed in
 that range for the last 280 to 430 steps of the lean. The price did not level off with every starting
-budget: with the starting cash `300.0`, the starting shares `3`, and ``q = 20/225``, the price in four
+cash and starting shares: with the starting cash `300.0`, the starting shares `3`, and ``q = 20/225``, the price in four
 runs was still rising when the lean ``h_s = 0.5`` of 10,000 steps ended, with a median over the last
 1,000 steps of 243.5 to 264.3, 81% to 88% of the starting cash.
 

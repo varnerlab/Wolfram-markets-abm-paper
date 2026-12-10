@@ -12,4 +12,10 @@
     @test_throws ArgumentError setstartingbudget!(market, Inf, 10)
     @test_throws ArgumentError setstartingbudget!(market, -1.0, 10)
     @test_throws ArgumentError setstartingbudget!(market, 1000.0, -1)
+
+    # a new player may start with no cash and no share
+    @test setstartingbudget!(market, 0.0, 0) === market
+    SocialGraphMarkets._enter!(market, 8, 2)
+    @test market.cash[8] == 0.0
+    @test market.holdings[8] == 0
 end
