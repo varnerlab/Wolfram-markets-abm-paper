@@ -185,8 +185,9 @@ A player is social or price-sensitive. A social player, the player in a seat wit
 price-sensitive player reads the dealer's price. In the steps inside `panicsteps`, the players in the seats
 of `panicgroup` intend to sell, whether social or price-sensitive. In every other step, the function passes
 no panic group to `step!(...)`. A run with an empty panic group, or with no panic step inside the run, is
-the same run as one without a panic. Its record differs only in the column `panicsocial` of a nonempty
-panic group, which counts the social players in the seats of the group in every step.
+the same run as one without a panic. A run with a nonempty panic group and no panic step inside the run has
+the record of a run without a panic, except the column `panicsocial`, which counts the social players in
+the seats of the panic group in every step.
 
 The columns of one row describe the market at two moments. The column `panicsocial`, the number of social
 players in the seats of the panic group, the Buy share, the Sell share, and the color counts, the number of
@@ -241,7 +242,8 @@ them.
         - `pricesensitive`: the number of price-sensitive players at the end of the step.
         - `panicsocial`: the number of social players in the seats of the panic group during the step,
           counted before the step runs, in every step of the run, panic step or not; `0` with no panic
-          group. In a panic step, every one of these players is at the Sell end of the ladder.
+          group. In a panic step, every social player in a seat of the panic group is at the Sell end of the
+          ladder.
         - `meansignal`, `meanslope`, and `meanholdshare`: the trait means at the end of the step, the mean,
           over the social players, of the mean signal, the signal slope, and the Hold share of the policy of
           each player. The traits of a policy are the means, over its base rules, of the traits that

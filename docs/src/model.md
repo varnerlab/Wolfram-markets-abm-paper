@@ -372,8 +372,9 @@ The function `simulate(market, number_of_steps)` returns four records of the run
   color counts of the same step count the player who left.
 - The leavers, a table with one row for each player who leaves: the step, the seat, the age, whether the
   player was price-sensitive, the four traits of its policy, and the cash and the shares that it takes
-  out of the market. Setting the keyword `leavers` of `simulate(...)` to `false` turns this table off for
-  a run in which many players leave in each step, and the record still counts the players who leave.
+  out of the market. Setting the keyword `leavers` of `simulate(...)` to `false` turns the leavers table
+  off for a run in which many players leave in each step, and the record still counts the players who
+  leave.
 
 The Buy share is the share of the social players at the Buy end ``K``, the social players who intend to
 buy, and the Sell share is the share of the social players at the Sell end ``-K``. A player who can buy

@@ -190,7 +190,7 @@ before `exp`, so that large settings cannot overflow.
 ### Throws
 - `ArgumentError`: `colors` is even or less than `3`, a `Dict` setting does not have exactly the
   middle colors as its keys, a lean, conformity, or Hold preference is not finite (`NaN`, `Inf`, or
-  `-Inf`), or `pricesensitive` is outside `0` to `1`.
+  `-Inf`), or `pricesensitive` is not a number from `0` to `1` (for example `NaN` or `1.5`).
 
 ### Example
 ```julia
@@ -208,8 +208,8 @@ function build(modeltype::Type{MyEntryMixModel}, data::NamedTuple)::MyEntryMixMo
     if (colors < 3 || iseven(colors))
         throw(ArgumentError("colors must be an odd number, at least 3"))
     end
-    if (pricesensitive < 0.0 || pricesensitive > 1.0)
-        throw(ArgumentError("pricesensitive must be between 0 and 1"))
+    if ((0.0 <= pricesensitive && pricesensitive <= 1.0) == false) # a chance from 0 to 1; NaN fails too
+        throw(ArgumentError("pricesensitive must be between 0 and 1, but it is $(pricesensitive)"))
     end
     K = div(colors - 1, 2) # the colors run from -K to K
 
@@ -462,10 +462,11 @@ new player starts at the dealer's price `P`, and the spread `σ`, the average di
 
 ### Throws
 - `ArgumentError`: `colors` is even or less than `3`, the entry mix has a different number of colors,
-  `news` or `activity` is outside `0` to `1`, the chance of a `RandomTurnover` exit rule is outside `0`
-  to `1`, the dealer was built for a number of traders other than the number of seats, `patience` is less
-  than `1`, `windows` does not satisfy `1 ≤ shortest ≤ longest`, `bands` does not satisfy
-  `0 ≤ narrowest ≤ widest`, or `cash` or `holdings` is negative.
+  `news` or `activity` is not a number from `0` to `1` (for example `NaN` or `1.5`), the chance of a
+  `RandomTurnover` exit rule is outside `0` to `1`, the dealer was built for a number of traders other
+  than the number of seats, `patience` is less than `1`, `windows` does not satisfy
+  `1 ≤ shortest ≤ longest`, `bands` does not satisfy `0 ≤ narrowest ≤ widest`, or `cash` or `holdings`
+  is negative.
 
 ### Example
 ```julia
@@ -498,9 +499,12 @@ function build(modeltype::Type{MySocialMarketModel}, data::NamedTuple)::MySocial
         throw(ArgumentError("the entry mix has $(data.entrymix.colors) colors, but the market has $(colors)"))
     end
 
-    # check the chances: news, activity, and the chance of random turnover -
-    if (data.news < 0.0 || data.news > 1.0 || data.activity < 0.0 || data.activity > 1.0)
-        throw(ArgumentError("news and activity must be between 0 and 1"))
+    # check the chances: news, activity, and the chance of random turnover; NaN fails the first two checks too -
+    if ((0.0 <= data.news && data.news <= 1.0) == false)
+        throw(ArgumentError("news must be between 0 and 1, but it is $(data.news)"))
+    end
+    if ((0.0 <= data.activity && data.activity <= 1.0) == false)
+        throw(ArgumentError("activity must be between 0 and 1, but it is $(data.activity)"))
     end
     if (exitrule isa RandomTurnover)
         if (exitrule.chance < 0.0 || exitrule.chance > 1.0)

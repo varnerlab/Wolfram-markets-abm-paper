@@ -14,7 +14,7 @@
 module SocialGraphMarkets # everything up to the matching `end` belongs to this package
 
 # load external packages -
-# `using PackageName` loads a package and makes its exported names available in this file -
+# the line `using PackageName` loads a package and makes its exported names available in this file -
 using Random # seeded random numbers (Xoshiro), rand, and shuffle for the runs
 using DataFrames # the DataFrame table type for run records
 using CSV # reads and writes comma-separated (.csv) files of run records

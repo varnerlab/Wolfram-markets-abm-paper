@@ -28,9 +28,9 @@ julia --project=. --startup-file=no -e 'using Pkg; Pkg.add(url = "https://github
 ```
 
 The repository records the exact versions of the packages that it uses, and the version of Julia,
-1.12.7, in its `Manifest.toml`. A run repeats exactly with these versions, and another version of Julia
-can draw different random numbers from the same seed. To use the recorded package versions, clone the
-repository and install them, in a terminal:
+1.12.7, in its `Manifest.toml`. A run repeats exactly with the recorded versions of the packages and of
+Julia, and another version of Julia can draw different random numbers from the same seed. To use the
+recorded package versions, clone the repository and install them, in a terminal:
 
 ```sh
 git clone https://github.com/varnerlab/Wolfram-markets-abm-paper.git

@@ -215,18 +215,22 @@ then set in three ways, and the paper uses all three:
      available as a comparison.
 4. **Settings per trader.** The dealer's fill limit, the number of price-sensitive traders, and
    the size of a panic group are each set as a fraction of the number of traders.
-5. **Symmetric rounding of the bin.** L16a rounds halves toward Sell, which matters only for a
-   trader that does not follow 4 traders, and so differs between graphs. The paper rounds halves
-   toward bin $0$. The L16a rounding stays available for a check in the Supplemental Information.
+5. **Symmetric rounding of the bin.** L16a rounds halves toward Sell. A half occurs only when the
+   number of traders that a trader follows is a multiple of 8, so the rounding matters only on a
+   graph in which some traders follow a multiple of 8 traders, and its effect differs between
+   graphs. The paper rounds halves toward bin $0$. The L16a rounding stays available for a check in
+   the Supplemental Information.
 6. **Separate random streams.** The graph, attention, news, the price-sensitive traders, the
    order of new orders, entry, and random turnover each draw from their own stream. The policies
    of the starting players come from the entry stream, because the starting players are seated the
    same way as every later player. Before each entry, the entry stream is reseeded from an entry
-   seed, the seat, and the step, so the draws of a new player depend only on these three numbers,
-   and each entry uses the same number of random numbers. A run and its control then use the same
-   random numbers wherever the two runs agree. When the two runs have the same entry mix, a seat
-   that changes players at the same step in both runs gets a new player with the same draws,
-   whatever happened at the other seats.
+   seed, the seat, and the step, so the draws of a new player depend only on the entry seed, the
+   seat, and the step, and each entry uses the same number of random numbers. A run and its control
+   then use the same random numbers wherever the two runs agree. With the same entry seed, a seat
+   that changes players at the same step in both runs gets a new player who takes the same draws,
+   whatever the entry mix of each run and whatever happened at the other seats. When the two runs
+   also have the same entry mix, the new player is the same in both runs: it has the same policy,
+   and it is price-sensitive in both runs or in neither.
 7. **Records.** A run records one row of market totals per step, snapshots of every trader at
    chosen steps, and one row for each trader who leaves (section 7.2).
 8. **The forced panic of L16a** stays available. A panic group has the same number of traders on

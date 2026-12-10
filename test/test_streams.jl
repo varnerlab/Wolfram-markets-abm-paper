@@ -1,4 +1,4 @@
-# the five streams that a step draws from, and the entry seed, of a market -
+# copies of the five random streams of a market other than the entry stream: attention, news, activity, order, and turnover -
 streams(m) = (attention = copy(m.attentionrng), news = copy(m.newsrng), price = copy(m.pricerng), order = copy(m.orderrng),
     turnover = copy(m.turnoverrng))
 

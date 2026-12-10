@@ -55,4 +55,9 @@ end
     mixed = build(MyEntryMixModel, merge(base, (lean = Dict(-1 => -0.2, 0 => 0, 1 => 0.2),)))   # Julia types this Dict as Dict{Int64, Real}
     @test mixed.lean == Dict(-1 => -0.2, 0 => 0.0, 1 => 0.2) && mixed.lean isa Dict{Int64, Float64}
     @test build(MyEntryMixModel, merge(base, (hold = Dict(-1 => 1, 0 => 0, 1 => 1),))).hold[1] === 1.0
+    for bad in (NaN, Inf, -0.1, 1.5)                                   # the chance pricesensitive is a number from 0 to 1
+        @test_throws ArgumentError build(MyEntryMixModel, merge(base, (pricesensitive = bad,)))
+    end
+    @test occursin("NaN", errormessage(() -> build(MyEntryMixModel, merge(base, (pricesensitive = NaN,)))))
+    @test build(MyEntryMixModel, merge(base, (pricesensitive = 1.0,))).pricesensitive == 1.0
 end

@@ -38,6 +38,22 @@ end
     @test (m2.dealer.cash, m2.dealer.shares, m2.dealer.limit, m2.dealer.number_of_traders) == (dealer.cash, dealer.shares, dealer.limit, 1024)
 end
 
+@testset "news and activity are numbers from 0 to 1" begin
+    graph = build(MySocialGraphModel, (kind = GridSocialGraph(), number_of_traders = 16, mean_followed = 4, attention = (0.5, 1.0), rewire = 0.1, seed = 1))
+    dealer = build(MyDealerModel, (price = 100.0, depth = 5.0, number_of_traders = 16, limit_per_trader = 10 / 225))
+    mix = build(MyEntryMixModel, (colors = 5, lean = 0.0, conformity = 0.0, hold = 0.0, pricesensitive = 0.0))
+    base = (graph = graph, dealer = dealer, entrymix = mix, colors = 5, news = 0.01, patience = 5, activity = 0.1, windows = (10.0, 40.0),
+        bands = (1.0, 2.0), cash = 1000.0, holdings = 10, exitrule = NoExit(), rounding = RoundHalfTowardZero(), seed = 1)
+    for bad in (NaN, Inf, -0.1, 1.5)
+        @test_throws ArgumentError build(MySocialMarketModel, merge(base, (news = bad,)))
+        @test_throws ArgumentError build(MySocialMarketModel, merge(base, (activity = bad,)))
+    end
+    @test occursin("news", errormessage(() -> build(MySocialMarketModel, merge(base, (news = NaN,)))))
+    @test occursin("activity", errormessage(() -> build(MySocialMarketModel, merge(base, (activity = NaN,)))))
+    market = build(MySocialMarketModel, merge(base, (news = 0.0, activity = 1.0)))   # the ends of the range are allowed
+    @test market.news == 0.0 && market.activity == 1.0
+end
+
 @testset "bands and windows" begin
     for bands in ((2.0, 1.0), (-1.0, -0.5), (-0.5, 1.0), (NaN, 1.0))
         @test_throws ArgumentError smallmarket(bands = bands)
