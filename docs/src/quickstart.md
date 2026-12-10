@@ -7,11 +7,11 @@ CurrentModule = SocialGraphMarkets
 This example builds an open market of ``64 \times 64 = 4{,}096`` traders on a preferential-attachment
 graph and runs it for 1,000 steps with uniform entry, the entry mix in which every base rule is equally
 likely. It then changes the entry mix so that the new players draw base rules that favor Sell signals,
-runs the market for 1,000 more steps, and reads the records. The code runs when the site is built, so every output on this
-page comes from the package. To run the example yourself, install the package (see [Install](@ref)),
-start Julia with `julia --project=. --startup-file=no` in the folder of the project that holds the
-package, and run the code blocks in order. The page [The model](model.md) defines every term and
-symbol that this example uses.
+runs the market for 1,000 more steps, and reads the records. The code runs when the site is built, so
+every output on this page comes from the package. To run the example yourself, install the package (see
+[Install](@ref)), start Julia with `julia --project=. --startup-file=no` in the folder of the project
+that holds the package, and run the code blocks in order. The page [The model](model.md) defines every
+term and symbol that this example uses.
 
 ## Build the market
 
@@ -33,15 +33,15 @@ maximum(followers)
 
 On the grid, by contrast, every trader has exactly 4 followers. The dealer comes next. The dealer starts
 at the price ``P_0 = 100`` with the depth ``d = 5`` shares per trader, and its fill limit per trader of
-10 orders per 225 traders gives the fill limit ``L = 182`` orders per step for 4,096 traders. The entry mix sets the
-lean ``h_s``, the conformity ``J_s``, and the Hold preference ``\mu_s`` of every middle color to 0, which
-is uniform entry, and gives each new player the chance ``q = 20/225`` to be price-sensitive. The market
-uses ``C = 5`` hidden colors, the news chance ``\nu = 0.01``, the patience ``\tau = 5`` steps, the
-activity chance ``\gamma = 0.1``, averaging windows from 10 to 40 steps, band widths from 1 to 2, the
-starting cash 1,000, and the starting shares 10. The exit rule `ExitWhenEmpty()` makes the market open.
-At the end of each step, every player who owns no share, or whose cash is below the dealer's price,
-leaves the market, and a new player takes its seat. The last line of the code block returns the
-dealer's price and its fill limit ``L``:
+10 orders per 225 traders gives the fill limit ``L = 182`` orders per step for 4,096 traders. The entry
+mix sets the lean ``h_s``, the conformity ``J_s``, and the Hold preference ``\mu_s`` of every middle
+color to 0, which is uniform entry, and gives each new player the chance ``q = 20/225`` to be
+price-sensitive. The market uses ``C = 5`` hidden colors, the news chance ``\nu = 0.01``, the patience
+``\tau = 5`` steps, the activity chance ``\gamma = 0.1``, averaging windows from 10 to 40 steps, band
+widths from 1 to 2, the starting cash 1,000, and the starting shares 10. The exit rule `ExitWhenEmpty()`
+makes the market open. At the end of each step, every player who owns no share, or whose cash is below
+the dealer's price, leaves the market, and a new player takes its seat. The last line of the code block
+returns the dealer's price and its fill limit ``L``:
 
 ```@example quickstart
 dealer = build(MyDealerModel, (price = 100.0, depth = 5.0, number_of_traders = N,
@@ -62,8 +62,10 @@ The call `simulate(market, 1000)` runs steps 1 to 1,000 and returns the records 
 dealer's price after the fills, the Buy share and the Sell share of the social players, the number of
 players who left in the step, and the column `meansignal`. The mean signal of a base rule is the mean of
 its nine signals, from ``-1`` for a rule that signals Sell at every bin to ``1`` for a rule that signals
-Buy at every bin, and the column `meansignal` holds the mean, over the social players, of the mean
-signal of their policies:
+Buy at every bin, and the mean signal of a policy is the mean of the mean signals of its base rules. The
+section [The base rule, the rule number, and the policy](@ref) defines the mean signal and the three
+other traits of a base rule and of a policy. The column `meansignal` holds the mean, over the social
+players, of the mean signal of their policies:
 
 ```@example quickstart
 run1 = simulate(market, 1000);
@@ -80,9 +82,8 @@ sum(run1.record.left)
 
 The leavers table `run1.leavers` holds one row for each player who left during the run: the step at which
 the player left, its seat, its age, whether it was price-sensitive, the four traits of its policy (the
-mean signal, the signal slope, the Hold share, and the resting signal, defined in
-[The base rule, the rule number, and the policy](@ref)), and the cash and the shares that it took out
-of the market. The first five rows are:
+mean signal, the signal slope, the Hold share, and the resting signal), and the cash and the shares that
+it took out of the market. The first five rows are:
 
 ```@example quickstart
 first(run1.leavers, 5)

@@ -453,11 +453,14 @@ most traders share a few numbers of followers, so many traders tie in the rankin
 number would make a panic group drawn from a tie a block of neighboring seats, and many of the followers
 of the block would be members of the block. The function `mostfollowed(...)` therefore always breaks the
 ties at random, with a random number generator seeded by the keyword `seed`, `1` by default, and spreads
-such a group over the graph. The seed changes only the order within a tie, so the number of followers of
-each rank is the same for every seed. A study reports two numbers for its panic group, which the function
-`groupfollowers(graph, group)` returns: the number of links from any trader to a member of the group,
-which is the sum of the follower counts of the members, and the number of those links that come from
-traders outside the group.
+a panic group drawn from a tie over the graph. The seed changes only the order within a tie, so the
+number of followers of each rank is the same for every seed. The function
+`groupfollowers(graph, group)` returns two numbers for a panic group: the total `total`, the number of
+links from any trader to a member of the group, and the outside count `outside`, the number of those
+links that come from traders outside the group. A seat listed twice in the group counts once. Two panic
+groups with the same total `total` can differ in the outside count `outside`, and only the links from
+outside the group carry the panic to the other traders, so a study reports both numbers for its panic
+group.
 
 ## Settings and their names in the code
 

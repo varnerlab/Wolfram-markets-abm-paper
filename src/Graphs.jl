@@ -384,7 +384,7 @@ same for every seed. The same graph, `number`, `skip`, and `seed` give the same 
 
 Ties matter on the grid and on the small-world graph. On the grid, every trader has 4 followers, and on
 the small-world graph with a small `rewire`, most traders have the same few numbers of followers. Ties
-broken by trader number would return a block of neighboring seats, and many of the followers of such a
+broken by trader number would return a block of neighboring seats, and many of the followers of the
 block would be members of the block. Ties broken at random spread the group over the graph. The function
 `groupfollowers(graph, group)` counts the links into a group and the links that come from traders outside
 the group.
@@ -451,8 +451,8 @@ end
 
 Count the links into a group of traders, for example the seats of a panic group. A link runs from a trader
 `i` to each trader `j` that trader `i` follows. The total `total` is the number of links from any trader to
-a member of the group, which equals the sum of the follower counts of the members. The number `outside` is
-the number of those links that come from a trader who is not a member of the group. The difference
+a member of the group, which equals the sum of the follower counts of the members. The outside count
+`outside` is the number of those links that come from a trader who is not a member of the group. The difference
 `total - outside` is the number of links from one member of the group to another. A trader listed twice in
 `group` counts once. The function makes one pass over the links of the graph.
 
