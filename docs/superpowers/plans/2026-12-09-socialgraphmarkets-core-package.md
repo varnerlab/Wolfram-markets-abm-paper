@@ -13,7 +13,7 @@
 **This is plan 1 of 5.** Later plans: the four pilots, the campaigns, the figures, the manuscript. This plan ends with a package that those plans call.
 
 **Reference code (read only, never edit):** the L16a code in
-`/Users/jdv27/Desktop/julia_work/CHEME-5800-CourseRepository-Fall-2026/code/src/`:
+`<path to the CHEME 5800 course repository>/code/src/`:
 `SocialMarket.jl`, `Types.jl` (lines 1708 to 1943), `Factory.jl` (lines 1899 to 2201), and
 `StacksQueues.jl` (the `MyQueue` type). Copy its docstring layout and comment style.
 
@@ -66,7 +66,7 @@
 ### Task 1: Preserve the grid-market paper and clear the working tree
 
 **Files:**
-- Create: sibling folder `/Users/jdv27/Desktop/julia_work/Wolfram-markets-abm-paper-grid-market-v1-snapshot/`
+- Create: sibling folder `<parent folder of the repository>/Wolfram-markets-abm-paper-grid-market-v1-snapshot/`
 - Modify: `.gitignore`
 - Remove from the working tree: `code/`, `output/`, `paper-arxiv/`, `tmp/`, `model.md`, `MEMORY.md`, `peer-review.md`, `peer-review-response.md`, `REVIEW_PROGRESS.md`, `Project.toml`, `Manifest.toml`, `docs/reviews/`, `docs/open-vs-closed-outline.md`, and every file in `docs/superpowers/specs/` and `docs/superpowers/plans/` dated before 2026-12-09.
 - Keep: `LICENSE`, `README.md`, `VOICE_GUIDE.md`, `HOUSE_STYLE.md`, `PUBLICATION_STYLE.md`, `meng-project/`, `.gitattributes`, and the two files dated 2026-12-09 under `docs/superpowers/`.
@@ -77,7 +77,7 @@
 - [ ] **Step 1: Copy the whole repository folder, ignored files included, to the snapshot folder**
 
 ```bash
-cp -R /Users/jdv27/Desktop/julia_work/Wolfram-markets-abm-paper /Users/jdv27/Desktop/julia_work/Wolfram-markets-abm-paper-grid-market-v1-snapshot
+cp -R <parent folder of the repository>/Wolfram-markets-abm-paper <parent folder of the repository>/Wolfram-markets-abm-paper-grid-market-v1-snapshot
 ```
 
 Some old data files are ignored by git and exist nowhere else, so the copy must finish before anything is removed.
@@ -113,8 +113,8 @@ Add `.superpowers/`. Remove the line `Manifest*.toml` and the three `!output/reb
 
 - [ ] **Step 6: Verify and commit**
 
-Run: `git ls-files | wc -l` — Expected: under 40.
-Run: `git ls-tree -r --name-only grid-market-v1 | wc -l` — Expected: over 4,500.
+Run: `git ls-files | wc -l`. Expected: under 40.
+Run: `git ls-tree -r --name-only grid-market-v1 | wc -l`. Expected: over 4,500.
 
 ```bash
 git add -A .gitignore docs/superpowers
