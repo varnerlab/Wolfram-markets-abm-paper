@@ -29,6 +29,16 @@
     @test_throws ArgumentError binsmean(bins, :nonzero, 201:299)
     @test_throws ArgumentError binsmean(bins, :sell4, 100:300)
 
+    # the growth rates of the steps of a window; step 1 has no price before it, so its window starts at step 2
+    price = [100.0, 110.0, 99.0, 99.0, 198.0]
+    @test windowrates(price, 3:5) == [log(99.0 / 110.0), 0.0, log(2.0)]
+    @test windowrates(price, 1:2) == [log(1.1)]
+    @test windowrates(price, 1:5) == growthrates(price)
+    @test windowrates(price, 4:4) == [0.0]
+    @test isempty(windowrates(price, 1:1)) == true
+    @test windowrates(price, 3:5) isa Vector{Float64}
+    @test_throws BoundsError windowrates(price, 4:6)
+
     # the thread check passes on 4 threads, and the command line asks for a smoke run or the full pilot
     @test checkthreads() === nothing
     @test issmoke(["smoke"]) == true

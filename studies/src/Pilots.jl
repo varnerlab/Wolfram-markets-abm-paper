@@ -1,13 +1,14 @@
 # ------------------------------------------------------------------------------------------------ #
 # Pilots.jl
 #
-# The helpers that every pilot script shares: the windows of a phase and the means and medians over
-# a window, the checks that every pilot runs before it starts and before it reads a saved case, the
-# text of a number in a case name or a file name, and the lookup of a row of a summary table by the
-# factors of its case, the settings that the pilot varies. A phase is a stretch of steps of one market with
-# its own entry-mix settings, and a case is one named market run through a list of phases (see
-# `studies/src/Runs.jl`). This file is included by `studies/Include.jl` after `Runs.jl`, because the
-# function `checksavedcase(...)` converts the settings with the function `tabledict(...)` of `Runs.jl`.
+# The helpers that every pilot script shares: the windows of a phase, the means and medians over a
+# window, the growth rates of the price over a window, the checks that every pilot runs before it
+# starts and before it reads a saved case, the text of a number in a case name or a file name, and
+# the lookup of a row of a summary table by the factors of its case, the settings that the pilot
+# varies. A phase is a stretch of steps of one market with its own entry-mix settings, and a case is
+# one named market run through a list of phases (see `studies/src/Runs.jl`). This file is included
+# by `studies/Include.jl` after `Runs.jl`, because the function `checksavedcase(...)` converts the
+# settings with the function `tabledict(...)` of `Runs.jl`.
 #
 # Functions:
 #
@@ -15,6 +16,7 @@
 #   windowmean(values, window)          the mean of the values at the steps of a window
 #   windowmedian(values, window)        the median of the values at the steps of a window
 #   binsmean(bins, column, window)      the mean of a column of the bins table over a window
+#   windowrates(price, window)          the growth rates of the price at the steps of a window
 #   checkthreads()                      throws when Julia runs on more than 10 threads
 #   issmoke(args)                       whether the command line asks for a smoke run
 #   checksavedcase(loaded, case)        throws when a saved case does not match the case
@@ -151,6 +153,45 @@ function binsmean(bins::DataFrame, column::Symbol, window::UnitRange{Int64})::Fl
     end
 
     return total / rows
+end
+
+"""
+    windowrates(price::AbstractVector{Float64}, window::UnitRange{Int64}) -> Vector{Float64}
+
+Return the growth rates of the price at the steps of a window. The growth rate of step `k` is the change in the
+logarithm of the price over step `k`, `log(price[k] / price[k - 1])`, and entry `k` of `price` belongs to step `k`, as
+in the record of a run. Step 1 has no price before it and so no growth rate, so a window that starts at step 1 starts
+its growth rates at step 2.
+
+### Arguments
+- `price::AbstractVector{Float64}`: one price per step, the column `price` of the record.
+- `window::UnitRange{Int64}`: the steps of the window.
+
+### Returns
+- `Vector{Float64}`: the growth rate of each step from `max(first(window), 2)` to `last(window)`, in the order of the
+  steps; an empty vector when the window holds no step after step 1.
+
+### Example
+```julia
+windowrates([100.0, 110.0, 99.0, 99.0], 3:4)   # [log(99.0 / 110.0), 0.0]
+windowrates([100.0, 110.0, 99.0, 99.0], 1:2)   # [log(110.0 / 100.0)]
+```
+
+### Throws
+- `BoundsError`: when a step of the window after step 1 lies outside `price`.
+"""
+function windowrates(price::AbstractVector{Float64}, window::UnitRange{Int64})::Vector{Float64}
+
+    # the first step of the window with a price before it -
+    start = max(first(window), 2)
+
+    # the growth rate of each step from that first step to the last step of the window -
+    rates = Float64[]
+    for k in start:last(window)
+        push!(rates, log(price[k] / price[k - 1]))
+    end
+
+    return rates
 end
 
 """
