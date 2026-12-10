@@ -9,6 +9,7 @@
 #
 #   followercounts(graph)                     the number of followers of each trader
 #   mostfollowed(graph, number; skip, seed)   the traders ranked by followers, from most to fewest
+#   groupfollowers(graph, group)              the links into a group, and the links from outside it
 #
 # Private helpers:
 #
@@ -369,29 +370,30 @@ function followercounts(graph::MySocialGraphModel)::Vector{Int64}
 end
 
 """
-    mostfollowed(graph::MySocialGraphModel, number::Int64; skip::Int64 = 0,
-        seed::Union{Nothing, Int64} = nothing) -> Vector{Int64}
+    mostfollowed(graph::MySocialGraphModel, number::Int64; skip::Int64 = 0, seed::Int64 = 1) -> Vector{Int64}
 
 Rank the traders by their number of followers, from most to fewest, and return the traders ranked
 `skip + 1` to `skip + number`. With `skip = 0`, the result is the `number` traders with the most followers.
-Traders with the same number of followers tie. With `seed = nothing`, the default, a tie goes to the
-smaller trader number. With a seed, the ties are broken at random: the traders are first put in a random
-order with a Fisher-Yates shuffle drawn from `Xoshiro(seed)`, the same shuffle that `_placeorders!(...)`
-uses, and a stable sort by followers then keeps the traders of a tie in that random order. The seed
-changes only the order within a tie, so the number of followers of each rank is the same with or without
-a seed.
+Traders with the same number of followers tie, and the function always breaks a tie at random. The traders
+are first put in a random order with a Fisher-Yates shuffle drawn from `Xoshiro(seed)`, the same shuffle
+that `_placeorders!(...)` uses, and a stable sort by followers then keeps the traders of a tie in that
+random order. The seed changes only the order within a tie, so the number of followers of each rank is the
+same for every seed. The same graph, `number`, `skip`, and `seed` give the same traders, and the call
+`mostfollowed(graph, number; skip = k, seed = s)` returns the entries `k + 1` to `k + number` of the call
+`mostfollowed(graph, number + k; seed = s)`.
 
 Ties matter on the grid and on the small-world graph. On the grid, every trader has 4 followers, and on
 the small-world graph with a small `rewire`, most traders have the same few numbers of followers. Ties
-broken by trader number then return a block of neighboring seats, and many of the followers of such a
-block are members of the block. A seed spreads the group over the graph.
+broken by trader number would return a block of neighboring seats, and many of the followers of such a
+block would be members of the block. Ties broken at random spread the group over the graph. The function
+`groupfollowers(graph, group)` counts the links into a group and the links that come from traders outside
+the group.
 
 ### Arguments
 - `graph::MySocialGraphModel`: the social graph.
 - `number::Int64`: the number of traders to return.
 - `skip::Int64`: the number of top-ranked traders to leave out, `0` by default.
-- `seed::Union{Nothing, Int64}`: the seed that breaks the ties at random, or `nothing` (the default) to
-  break the ties by the smaller trader number.
+- `seed::Int64`: the seed of the generator that breaks the ties at random, `1` by default.
 
 ### Returns
 - `Vector{Int64}`: the traders ranked `skip + 1` to `skip + number`, in rank order.
@@ -403,11 +405,10 @@ block are members of the block. A seed spreads the group over the graph.
 ```julia
 hubs = mostfollowed(graph, 40);                        # the 40 traders with the most followers
 next = mostfollowed(graph, 40; skip = 40);             # the next 40
-spread = mostfollowed(graph, 40; skip = 40, seed = 1); # the next 40, with the ties broken at random
+other = mostfollowed(graph, 40; skip = 40, seed = 2);  # the next 40, with the ties broken by another seed
 ```
 """
-function mostfollowed(graph::MySocialGraphModel, number::Int64; skip::Int64 = 0,
-    seed::Union{Nothing, Int64} = nothing)::Vector{Int64}
+function mostfollowed(graph::MySocialGraphModel, number::Int64; skip::Int64 = 0, seed::Int64 = 1)::Vector{Int64}
 
     # check the arguments -
     N = length(graph.followed) # the number of traders
@@ -417,18 +418,16 @@ function mostfollowed(graph::MySocialGraphModel, number::Int64; skip::Int64 = 0,
 
     # initialize: the followers of each trader, and the order in which the traders enter the sort -
     counts = followercounts(graph)
-    order = collect(1:N) # trader number order: a tie goes to the smaller trader number
+    order = collect(1:N) # the traders in trader number order, before the shuffle
 
-    # with a seed, shuffle the order: for each position k from N down to 2, one uniform draw picks a position j
-    # from 1 to k, and the traders at positions j and k swap places -
-    if (seed !== nothing)
-        rng = Xoshiro(seed) # the generator of the shuffle
-        for k in N:-1:2
-            j = 1 + floor(Int64, rand(rng) * k) # a position from 1 to k, each with the chance 1 / k
-            trader = order[k]
-            order[k] = order[j]
-            order[j] = trader
-        end
+    # shuffle the order: for each position k from N down to 2, one uniform draw picks a position j from 1 to k,
+    # and the traders at positions j and k swap places -
+    rng = Xoshiro(seed) # the generator of the shuffle
+    for k in N:-1:2
+        j = 1 + floor(Int64, rand(rng) * k) # a position from 1 to k, each with the chance 1 / k
+        trader = order[k]
+        order[k] = order[j]
+        order[j] = trader
     end
 
     # the followers of the trader at each position of the order -
@@ -437,7 +436,7 @@ function mostfollowed(graph::MySocialGraphModel, number::Int64; skip::Int64 = 0,
         ordercounts[k] = counts[order[k]]
     end
 
-    # rank by followers, most first; a stable sort keeps the traders of a tie in the order of order -
+    # rank by followers, most first; a stable sort keeps the traders of a tie in their shuffled order -
     positions = sortperm(ordercounts; rev = true, alg = MergeSort)
     ranking = zeros(Int64, N)
     for k in 1:N
@@ -445,4 +444,69 @@ function mostfollowed(graph::MySocialGraphModel, number::Int64; skip::Int64 = 0,
     end
 
     return ranking[(skip + 1):(skip + number)]
+end
+
+"""
+    groupfollowers(graph::MySocialGraphModel, group::AbstractVector{Int64}) -> NamedTuple
+
+Count the links into a group of traders, for example the seats of a panic group. A link runs from a trader
+`i` to each trader `j` that trader `i` follows. The total `total` is the number of links from any trader to
+a member of the group, which equals the sum of the follower counts of the members. The number `outside` is
+the number of those links that come from a trader who is not a member of the group. The difference
+`total - outside` is the number of links from one member of the group to another. A trader listed twice in
+`group` counts once. The function makes one pass over the links of the graph.
+
+### Arguments
+- `graph::MySocialGraphModel`: the social graph.
+- `group::AbstractVector{Int64}`: the traders of the group, each from `1` to the number of traders, e.g.,
+  `[3, 7, 12]`, `1:41`, or the traders that `mostfollowed(...)` returns.
+
+### Returns
+- `NamedTuple`: the fields `total`, the number of links from any trader to a member of the group, and
+  `outside`, the number of those links that come from a trader outside the group, each an `Int64`.
+
+### Throws
+- `ArgumentError`: a trader of `group` is outside `1` to the number of traders.
+
+### Example
+```julia
+grid = build(MySocialGraphModel, (kind = GridSocialGraph(), number_of_traders = 4096, mean_followed = 4,
+    attention = (0.5, 1.0), rewire = 0.1, seed = 1));
+groupfollowers(grid, 1:41)                    # (total = 164, outside = 84): the block shares 80 links
+groupfollowers(grid, mostfollowed(grid, 41))  # the same total, with more links from outside the group
+```
+"""
+function groupfollowers(graph::MySocialGraphModel, group::AbstractVector{Int64})::NamedTuple
+
+    # check that every trader of the group is a trader of the graph -
+    N = length(graph.followed) # the number of traders
+    for j in group
+        if (j < 1 || j > N)
+            throw(ArgumentError("trader $(j) of the group is not in the graph, which has $(N) traders"))
+        end
+    end
+
+    # mark the members of the group; a trader listed twice is marked once -
+    member = falses(N)
+    for j in group
+        member[j] = true
+    end
+
+    # one pass over the links: a link from trader i to a member j counts toward the total, and toward outside
+    # when trader i is not a member -
+    total = 0 # the links into the group
+    outside = 0 # the links into the group from traders outside the group
+    for i in 1:N
+        for j in graph.followed[i]
+            if (member[j] == true)
+                total += 1
+                if (member[i] == false)
+                    outside += 1
+                end
+            end
+        end
+    end
+
+    # return the two counts -
+    return (total = total, outside = outside)
 end

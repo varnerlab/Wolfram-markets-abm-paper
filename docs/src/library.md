@@ -68,6 +68,7 @@ drawpolicy
 ```@docs
 followercounts
 mostfollowed
+groupfollowers
 ```
 
 ## The market step (`src/Market.jl`)

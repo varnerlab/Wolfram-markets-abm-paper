@@ -54,18 +54,50 @@ end
     @test all(f -> length(f) == 4, build(MySocialGraphModel, settings(SmallWorldSocialGraph(); N = 1024, mean_followed = 4.0)).followed)
 end
 
-@testset "ties in the ranking by followers" begin
+@testset "ties in the ranking by followers are broken at random" begin
     grid = build(MySocialGraphModel, settings(GridSocialGraph()))
-    @test mostfollowed(grid, 40) == collect(1:40)                       # every trader has 4 followers: ties by trader number
-    spread = mostfollowed(grid, 40; seed = 1)
-    @test spread != collect(1:40) && allunique(spread)
-    @test mostfollowed(grid, 40; seed = 1) == spread && mostfollowed(grid, 40; seed = 2) != spread
-    @test mostfollowed(grid, 40; skip = 40, seed = 1) == mostfollowed(grid, 80; seed = 1)[41:80]
+    spread = mostfollowed(grid, 40)                                     # every trader has 4 followers: every rank is a tie
+    @test spread != collect(1:40) && allunique(spread) && all(i -> 1 <= i <= 4096, spread)
+    @test mostfollowed(grid, 40; seed = 1) == spread                    # the default seed is 1
+    @test mostfollowed(grid, 40) == spread && mostfollowed(grid, 40; seed = 2) != spread
+    for (number, skip, seed) in ((40, 40, 1), (0, 10, 2), (7, 4089, 3))
+        @test mostfollowed(grid, number; skip = skip, seed = seed) == mostfollowed(grid, number + skip; seed = seed)[(skip + 1):end]
+    end
+    @test_throws ArgumentError mostfollowed(grid, 40; skip = 4057)
+    @test_throws ArgumentError mostfollowed(grid, -1)
     preferential = build(MySocialGraphModel, settings(PreferentialSocialGraph()))
     counts = followercounts(preferential)
-    for (number, skip) in ((40, 0), (655, 2000))
-        seeded = mostfollowed(preferential, number; skip = skip, seed = 3)
-        @test sort(counts[seeded]) == sort(counts[mostfollowed(preferential, number; skip = skip)])
-        @test issorted(counts[seeded], rev = true)
+    for seed in (1, 3)
+        @test counts[mostfollowed(preferential, 4096; seed = seed)] == sort(counts, rev = true)   # the seed changes only the order within a tie
     end
+    @test mostfollowed(preferential, 4096; seed = 1) != mostfollowed(preferential, 4096; seed = 3)
+    for (number, skip) in ((40, 0), (655, 2000))
+        @test sort(counts[mostfollowed(preferential, number; skip = skip, seed = 3)]) == sort(counts[mostfollowed(preferential, number; skip = skip)])
+    end
+end
+
+@testset "the links into a group" begin
+    hand = MySocialGraphModel()                                          # 4 traders, built by hand
+    hand.kind = RandomSocialGraph()
+    hand.followed = [[2, 3], [3], [1, 2], [3]]                           # followers: trader 1 has 1, trader 2 has 2, trader 3 has 3, trader 4 has 0
+    hand.attention = [[1.0, 1.0], [1.0], [1.0, 1.0], [1.0]]
+    @test followercounts(hand) == [1, 2, 3, 0]
+    @test groupfollowers(hand, [2, 3]) == (total = 5, outside = 3)       # into 2: from 1 and 3; into 3: from 1, 2, and 4
+    @test groupfollowers(hand, [3, 2, 3]) == (total = 5, outside = 3)    # a trader listed twice counts once
+    @test groupfollowers(hand, 1:4) == (total = 6, outside = 0)
+    @test groupfollowers(hand, [4]) == (total = 0, outside = 0) && groupfollowers(hand, Int64[]) == (total = 0, outside = 0)
+    @test groupfollowers(hand, [1]) == (total = 1, outside = 1)
+    @test groupfollowers(hand, [1, 2]) == (total = 3, outside = 2)       # the link from 1 to 2 comes from a member
+    @test_throws ArgumentError groupfollowers(hand, [0, 1])
+    @test_throws ArgumentError groupfollowers(hand, [5])
+    @test groupfollowers(hand, [2, 3]).total isa Int64 && groupfollowers(hand, [2, 3]).outside isa Int64
+    grid = build(MySocialGraphModel, settings(GridSocialGraph()))
+    block = groupfollowers(grid, 1:41)                                   # 41 neighboring seats in the first row of the grid
+    @test block.total == 164 && block.outside < 164
+    @test block == (total = 164, outside = 84)                           # 40 links to the right and 40 to the left stay inside the block
+    spread = groupfollowers(grid, mostfollowed(grid, 41))
+    @test spread.total == 164 && spread.outside > block.outside
+    preferential = build(MySocialGraphModel, settings(PreferentialSocialGraph()))
+    hubs = mostfollowed(preferential, 41)
+    @test groupfollowers(preferential, hubs).total == sum(followercounts(preferential)[hubs])
 end

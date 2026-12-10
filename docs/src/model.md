@@ -448,12 +448,15 @@ the most-followed traders or the traders at any other place in the ranking. The 
 `followercounts(graph)` returns the number of followers of each trader.
 
 On the grid, every trader has 4 followers, and on the small-world graph with a small chance `rewire`,
-most traders share a few numbers of followers, so many traders tie in the ranking. Without the keyword
-`seed`, a tie goes to the smaller trader number, so a panic group drawn from a tie is a block of
-neighboring seats, and many of the followers of the group are members of the group. With the keyword
-`seed`, the function `mostfollowed(...)` breaks the ties at random, with a random number generator
-seeded by `seed`, and spreads such a group over the graph. The seed changes only the order within a
-tie, so the numbers of followers of the group are the same with or without a seed.
+most traders share a few numbers of followers, so many traders tie in the ranking. Ties broken by trader
+number would make a panic group drawn from a tie a block of neighboring seats, and many of the followers
+of the block would be members of the block. The function `mostfollowed(...)` therefore always breaks the
+ties at random, with a random number generator seeded by the keyword `seed`, `1` by default, and spreads
+such a group over the graph. The seed changes only the order within a tie, so the number of followers of
+each rank is the same for every seed. A study reports two numbers for its panic group, which the function
+`groupfollowers(graph, group)` returns: the number of links from any trader to a member of the group,
+which is the sum of the follower counts of the members, and the number of those links that come from
+traders outside the group.
 
 ## Settings and their names in the code
 
