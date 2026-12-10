@@ -1,0 +1,312 @@
+# ------------------------------------------------------------------------------------------------ #
+# Pilots.jl
+#
+# The helpers that every pilot script shares: the windows of a phase and the means and medians over
+# a window, the checks that every pilot runs before it starts and before it reads a saved case, and
+# the text of a number in a case name or a file name. A phase is a stretch of steps of one market with
+# its own entry-mix settings, and a case is one named market run through a list of phases (see
+# `studies/src/Runs.jl`). This file is included by `studies/Include.jl` after `Runs.jl`, because the
+# function `checksavedcase(...)` converts the settings with the function `tabledict(...)` of `Runs.jl`.
+#
+# Functions:
+#
+#   lastpart(phaseend, steps, parts)    the steps of the last part of a phase
+#   windowmean(values, window)          the mean of the values at the steps of a window
+#   windowmedian(values, window)        the median of the values at the steps of a window
+#   binsmean(bins, column, window)      the mean of a column of the bins table over a window
+#   checkthreads()                      throws when Julia runs on more than 10 threads
+#   issmoke(args)                       whether the command line asks for a smoke run
+#   checksavedcase(loaded, case)        throws when a saved case does not match the case
+#   numberlabel(x)                      the text of a number in a case name or a file name
+# ------------------------------------------------------------------------------------------------ #
+
+"""
+    lastpart(phaseend::Int64, steps::Int64, parts::Int64) -> UnitRange{Int64}
+
+Return the steps of the last part of a phase, when the phase is cut into `parts` parts of equal length. The phase ends
+at the step `phaseend` and has `steps` steps, and its last part is the steps `phaseend - max(1, div(steps, parts)) + 1`
+to `phaseend`, so the last part holds at least the step `phaseend`. With `parts = 10`, the last part is the last tenth
+of the phase.
+
+### Arguments
+- `phaseend::Int64`: the last step of the phase, as `phaseends(...)` returns it.
+- `steps::Int64`: the number of steps of the phase.
+- `parts::Int64`: the number of parts of the phase.
+
+### Returns
+- `UnitRange{Int64}`: the steps of the last part of the phase.
+
+### Example
+```julia
+lastpart(20000, 10000, 10)   # 19001:20000
+```
+"""
+function lastpart(phaseend::Int64, steps::Int64, parts::Int64)::UnitRange{Int64}
+
+    # the number of steps of one part, and at least one step -
+    width = max(1, div(steps, parts))
+
+    return (phaseend - width + 1):phaseend
+end
+
+"""
+    windowmean(values::AbstractVector{<:Real}, window::UnitRange{Int64}) -> Float64
+
+Return the mean of the values at the steps of a window. Entry `k` of `values` belongs to step `k`, as in the record of a
+run, whose row `k` is step `k`.
+
+### Arguments
+- `values::AbstractVector{<:Real}`: one value per step, for example the column `price` of the record.
+- `window::UnitRange{Int64}`: the steps of the window.
+
+### Returns
+- `Float64`: the mean of `values[window]`.
+
+### Example
+```julia
+windowmean([1.0, 2.0, 3.0, 10.0], 2:3)   # 2.5
+```
+
+### Throws
+- `BoundsError`: when a step of `window` lies outside `values`.
+"""
+function windowmean(values::AbstractVector{<:Real}, window::UnitRange{Int64})::Float64
+    return mean(values[window])
+end
+
+"""
+    windowmedian(values::AbstractVector{<:Real}, window::UnitRange{Int64}) -> Float64
+
+Return the median of the values at the steps of a window. Entry `k` of `values` belongs to step `k`, as in the record of
+a run, whose row `k` is step `k`.
+
+### Arguments
+- `values::AbstractVector{<:Real}`: one value per step, for example the column `price` of the record.
+- `window::UnitRange{Int64}`: the steps of the window.
+
+### Returns
+- `Float64`: the median of `values[window]`.
+
+### Example
+```julia
+windowmedian([1.0, 2.0, 3.0, 10.0], 2:4)   # 3.0
+```
+
+### Throws
+- `BoundsError`: when a step of `window` lies outside `values`.
+"""
+function windowmedian(values::AbstractVector{<:Real}, window::UnitRange{Int64})::Float64
+    return median(values[window])
+end
+
+"""
+    binsmean(bins::DataFrame, column::Symbol, window::UnitRange{Int64}) -> Float64
+
+Return the mean of one column of the bins table over the rows whose step lies in a window. The bins table of a case
+holds one row at every step that is a multiple of the setting `binevery` of `runcases(...)` and one row at the last
+step of each phase, with the share of social players at each of the nine bins from -4 to 4. A social player is a
+player who reads the traders it follows, and its bin is the sum, rescaled to the range -4 to 4 and rounded, of the
+intentions (Buy 1, Hold 0, Sell -1) that those traders showed in the step before. The column `nonzero` is the share
+of social players who read a bin other than 0.
+
+### Arguments
+- `bins::DataFrame`: the bins table of a case, as `loadcase(...)` returns it.
+- `column::Symbol`: the column, for example `:nonzero`.
+- `window::UnitRange{Int64}`: the steps of the window.
+
+### Returns
+- `Float64`: the mean of the column over the rows whose step lies in `window`.
+
+### Example
+```julia
+bins = DataFrame(step = [100, 200, 300], nonzero = [0.1, 0.2, 0.4]);
+binsmean(bins, :nonzero, 150:300)   # 0.3
+```
+
+### Throws
+- `ArgumentError`: when no row of the bins table lies in `window`, or when the bins table has no column `column`.
+"""
+function binsmean(bins::DataFrame, column::Symbol, window::UnitRange{Int64})::Float64
+
+    # the values of the column -
+    values = bins[!, column]
+
+    # add up the value of each row whose step lies in the window -
+    total = 0.0
+    rows = 0
+    for k in 1:nrow(bins)
+        if (bins.step[k] >= first(window) && bins.step[k] <= last(window))
+            total += values[k]
+            rows += 1
+        end
+    end
+
+    # a window with no row has no mean -
+    if (rows == 0)
+        throw(ArgumentError("the bins table has no row in the steps $(window)"))
+    end
+
+    return total / rows
+end
+
+"""
+    checkthreads() -> Nothing
+
+Check that Julia runs on at most 10 threads, the limit of every pilot.
+
+### Arguments
+- None.
+
+### Returns
+- `Nothing`: the function returns when Julia runs on 10 threads or fewer.
+
+### Example
+```julia
+checkthreads()
+```
+
+### Throws
+- `ArgumentError`: when Julia runs on more than 10 threads; the message names the limit of 10 threads.
+"""
+function checkthreads()::Nothing
+
+    # a pilot runs on at most 10 threads -
+    if (Threads.nthreads() > 10)
+        throw(ArgumentError("a pilot runs on at most 10 threads, but Julia runs on $(Threads.nthreads()) threads; " *
+            "start Julia with -t 10 or fewer"))
+    end
+
+    return nothing
+end
+
+"""
+    issmoke(args::Vector{String}) -> Bool
+
+Return whether the command line of a pilot script asks for a smoke run. A smoke run runs the first 8 cases of the pilot,
+with small markets and short phases, into a temporary folder, to check that the script works. A pilot script takes no
+argument for the full pilot, or the one argument `smoke` for a smoke run.
+
+### Arguments
+- `args::Vector{String}`: the arguments of the command line, `ARGS`.
+
+### Returns
+- `Bool`: `true` for `["smoke"]`, and `false` for no argument.
+
+### Example
+```julia
+issmoke(["smoke"])   # true
+issmoke(String[])    # false
+```
+
+### Throws
+- `ArgumentError`: when the command line holds any other argument; the message shows the two allowed forms of the
+  command.
+"""
+function issmoke(args::Vector{String})::Bool
+
+    # the one argument smoke asks for a smoke run, and no argument asks for the full pilot -
+    if (args == ["smoke"])
+        return true
+    elseif (isempty(args) == true)
+        return false
+    end
+
+    # the script that runs, for the message -
+    script = PROGRAM_FILE
+    if (isempty(script) == true)
+        script = "studies/pilots/<pilot script>.jl"
+    end
+
+    # any other argument is an error -
+    throw(ArgumentError("the command line holds the arguments $(args), but a pilot script takes no argument or the " *
+        "one argument smoke: julia -t 10 --project=studies --startup-file=no $(script) for the full pilot, or " *
+        "julia -t 4 --project=studies --startup-file=no $(script) smoke for a smoke run"))
+end
+
+"""
+    checksavedcase(loaded::NamedTuple, case::NamedTuple) -> Nothing
+
+Check that a saved case matches the case of the pilot script, so that a summary never reads a run made with other
+settings. The function compares the settings and the phases that `loadcase(...)` read from the file `settings.toml`
+with the settings and the phases of the case, each converted with `tabledict(...)` as `savecase(...)` converts them.
+The function also checks that the record of the saved case holds one row per step, from step 1 to the last step of
+the last phase, because the summary of a pilot reads the value of step `k` from row `k` of the record.
+
+### Arguments
+- `loaded::NamedTuple`: the saved case, as `loadcase(...)` returns it.
+- `case::NamedTuple`: the case, with the fields `name`, `settings`, and `phases`.
+
+### Returns
+- `Nothing`: the function returns when the saved case matches the case.
+
+### Example
+```julia
+loaded = loadcase(joinpath(folder, case.name));
+checksavedcase(loaded, case)
+```
+
+### Throws
+- `ArgumentError`: when the saved settings differ from the settings of the case, when the saved phases differ from the
+  phases of the case, or when the record does not hold one row per step from step 1 to the last step of the last
+  phase; the message names the case.
+"""
+function checksavedcase(loaded::NamedTuple, case::NamedTuple)::Nothing
+
+    # the saved settings must equal the settings of the case -
+    if (loaded.settings != tabledict(case.settings))
+        throw(ArgumentError("the saved settings of the case $(case.name) differ from the settings of the case; " *
+            "remove the folder of the case and run the pilot again"))
+    end
+
+    # the saved phases must equal the phases of the case, one by one -
+    if (length(loaded.phases) != length(case.phases))
+        throw(ArgumentError("the case $(case.name) has $(length(case.phases)) phases, but its saved run has " *
+            "$(length(loaded.phases)) phases; remove the folder of the case and run the pilot again"))
+    end
+    for k in eachindex(case.phases)
+        if (loaded.phases[k] != tabledict(case.phases[k]))
+            throw(ArgumentError("phase $(k) of the case $(case.name) differs from phase $(k) of its saved run; " *
+                "remove the folder of the case and run the pilot again"))
+        end
+    end
+
+    # row k of the record must be step k, from step 1 to the last step of the last phase -
+    laststep = phaseends(case.phases)[end]
+    if (loaded.record.step != collect(1:laststep))
+        throw(ArgumentError("the record of the case $(case.name) does not hold one row per step from step 1 to step " *
+            "$(laststep)"))
+    end
+
+    return nothing
+end
+
+"""
+    numberlabel(x::Float64) -> String
+
+Return the text of a number in a case name or a file name: a whole number without its decimal point, and any other
+number as `string(x)` writes it.
+
+### Arguments
+- `x::Float64`: the number, for example the conformity J or the lean h.
+
+### Returns
+- `String`: the text of the number, for example `"2"` for `2.0` and `"-0.5"` for `-0.5`.
+
+### Example
+```julia
+numberlabel(2.0)    # "2"
+numberlabel(-0.5)   # "-0.5"
+```
+
+### Throws
+- `InexactError`: when `x` is a whole number outside the range of `Int64`.
+"""
+function numberlabel(x::Float64)::String
+
+    # a whole number loses its decimal point -
+    if (isinteger(x) == true)
+        return string(Int64(x))
+    end
+
+    return string(x)
+end
