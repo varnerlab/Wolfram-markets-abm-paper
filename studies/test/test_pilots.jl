@@ -64,14 +64,9 @@ include(joinpath(@__DIR__, "..", "pilots", "pilot1-social-effect.jl"))
     @test [case.name for case in small] == casenames
     @test_throws ArgumentError pilot1cases(; shrink = 0)
 
-    # the last tenth of a phase, with at least one step
-    @test pilot1window([10000, 20000], 1) == 9001:10000
-    @test pilot1window([10000, 20000], 2) == 19001:20000
-    @test pilot1window([100, 105], 2) == 105:105
-
-    # the smoke run: the first 8 cases, at 16 x 16 traders and 100 steps per phase
+    # the smoke run: the first 8 cases, at 16 x 16 traders and 100 steps per phase, as main() runs them
     folder = mktempdir()
-    @test runcases(small[1:8], folder) == 8
+    @test runcases(small[1:8], folder; binevery = 100) == 8
     table = pilot1summary(folder, small[1:8])
     @test nrow(table) == 8
     for column in ["block", "lever", "exit", "J", "h", "kind", "r", "pricebefore", "priceend", "logchange", "extreme",
@@ -94,6 +89,73 @@ include(joinpath(@__DIR__, "..", "pilots", "pilot1-social-effect.jl"))
     @test table.leftbefore[1] + table.leftafter[1] == sum(loaded.record.left)
     @test table.nonzerobefore[1] == loaded.bins.nonzero[loaded.bins.step .== 100][1]
     @test isequal(table.halfstep[1], halfreturnstep(loaded.record.price, table.priceend[1], 100))
+    @test table.canbuybefore[1] ≈ mean(loaded.record.canbuy[91:100])
+    @test table.cansellbefore[1] ≈ mean(loaded.record.cansell[91:100])
+
+    # a saved case built by hand, with phases of 100 steps and the lean h = -0.5 in phase 2; the values
+    # differ between the two phases and between the last tenth of a phase and the steps before it
+    hand = small[1]
+    price = fill(150.0, 200)
+    price[50] = 30.0                                  # a low price in phase 1, outside phase 2
+    price[91:100] = collect(96.0:105.0)               # the last tenth of phase 1: median 100.5
+    for k in 101:190
+        price[k] = 120.0 - 0.5 * (k - 100)            # phase 2 falls from 119.5 to 75.0
+    end
+    price[150] = 40.0                                 # the lowest price of phase 2
+    price[191:200] = collect(60.0:69.0)               # the last tenth of phase 2: median 64.5
+    buyshare = fill(0.5, 200)
+    buyshare[91:100] = collect(0.01:0.01:0.10)        # mean 0.055
+    buyshare[191:200] .= 0.04
+    sellshare = fill(0.3, 200)
+    sellshare[91:100] .= 0.02
+    sellshare[191:200] = collect(0.01:0.01:0.10)      # mean 0.055
+    left = vcat(fill(1, 100), fill(2, 100))
+    canbuy = fill(0.1, 200)
+    canbuy[91:95] .= 0.8
+    canbuy[96:100] .= 0.6                             # mean 0.7 over the last tenth, 0.6 at step 100
+    cansell = fill(0.2, 200)
+    cansell[91:99] .= 0.9
+    cansell[100] = 0.0                                # mean 0.81 over the last tenth, 0.0 at step 100
+    meanslope = 0.001 .* collect(1.0:200.0)
+    meanholdshare = 0.3 .+ 0.0001 .* collect(1.0:200.0)
+    meansignal = -0.001 .* collect(1.0:200.0)
+    record = DataFrame(step = collect(1:200), price = price, buyshare = buyshare, sellshare = sellshare,
+        buys = zeros(Int64, 200), sells = zeros(Int64, 200), matched = zeros(Int64, 200), dealer = zeros(Int64, 200),
+        filled = zeros(Int64, 200), canceled = zeros(Int64, 200), rejected = zeros(Int64, 200),
+        buyqueue = zeros(Int64, 200), sellqueue = zeros(Int64, 200), left = left, canbuy = canbuy, cansell = cansell,
+        pricesensitive = zeros(Int64, 200), panicsocial = zeros(Int64, 200), meansignal = meansignal,
+        meanslope = meanslope, meanholdshare = meanholdshare)
+    nonzero = [0.9, 0.2, 0.4, 0.8, 0.05]              # rows at steps 50, 95, 100, 150, and 200
+    bins = DataFrame(step = [50, 95, 100, 150, 200], sell4 = zeros(5), sell3 = zeros(5), sell2 = zeros(5),
+        sell1 = zeros(5), zero = 1.0 .- nonzero, buy1 = nonzero, buy2 = zeros(5), buy3 = zeros(5), buy4 = zeros(5),
+        nonzero = nonzero)
+    leavers = DataFrame(step = Int64[], seat = Int64[], age = Int64[], pricesensitive = Bool[], meansignal = Float64[],
+        slope = Float64[], holdshare = Float64[], rest = Float64[], cash = Float64[], holdings = Int64[])
+    result = (record = record, colorcounts = zeros(Int64, 200, 5), snapshots = NamedTuple[], leavers = leavers,
+        bins = bins)
+    handfolder = mktempdir()
+    savecase(joinpath(handfolder, hand.name), hand, result, "handmade")
+    row = pilot1summary(handfolder, [hand])[1, :]
+    @test row.pricebefore == 100.5
+    @test row.priceend == 64.5
+    @test row.logchange ≈ log(64.5 / 100.5)
+    @test row.extreme == 40.0
+    @test row.halfstep == 71                          # step 171, price 84.5, within 20.25 of 64.5
+    @test row.activitybefore ≈ 0.075
+    @test row.activityend ≈ 0.095
+    @test row.nonzerobefore ≈ 0.3
+    @test row.nonzeroend ≈ 0.05
+    @test row.slopebefore ≈ 0.1
+    @test row.holdsharebefore ≈ 0.31
+    @test row.meansignalend ≈ -0.2
+    @test row.leftbefore == 100
+    @test row.leftafter == 200
+    @test row.canbuybefore ≈ 0.7
+    @test row.cansellbefore ≈ 0.81
+
+    # a summary of a case whose saved run has other settings stops with an error
+    changed = merge(hand, (settings = merge(hand.settings, (conformity = 2.0,)),))
+    @test_throws ArgumentError pilot1summary(handfolder, [changed])
 
     # the verdict of the smoke run: every case has J = 0, so the table has no row
     verdict = pilot1verdict(table)
