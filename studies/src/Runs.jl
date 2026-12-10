@@ -1,8 +1,11 @@
 # ------------------------------------------------------------------------------------------------ #
 # Runs.jl
 #
-# The runner of the studies. A phase is a stretch of steps of one market with its own entry-mix
-# settings. A case is one named market run through a list of phases. The runner builds the market of
+# The runner of the studies. A phase is a stretch of steps of one market in which every player who
+# takes a seat enters with the same settings: the lean h, the conformity J, and the Hold preference μ
+# of the entry mix, the distribution from which the player draws its policy; the chance q that the
+# player is price-sensitive; and the starting cash and the starting shares of the player. A case is
+# one named market run through a list of phases. The runner builds the market of
 # a case, runs the phases in order, saves the run with its settings, its seeds, and the commit of the
 # code, and runs many cases on several threads. A run made by this runner equals the same run made
 # directly with `simulate(...)`. This file is included by `studies/Include.jl`.
@@ -20,7 +23,7 @@
 #   runcase(settings, phases)                 runs one market through a list of phases
 #   savecase(folder, case, result, commit)    saves a case and its result into a folder
 #   loadcase(folder)                          reads a saved case back
-#   runcases(cases, folder)                   runs many cases on several threads and saves each one
+#   runcases(cases, folder)                   runs many cases on several threads and saves each case
 #   tabledict(table)                          a NamedTuple as a Dict with string keys, for TOML
 # ------------------------------------------------------------------------------------------------ #
 
@@ -40,6 +43,11 @@ when `git status --porcelain --untracked-files=no` lists a change to a tracked f
 ```julia
 commit = codecommit();
 ```
+
+### Throws
+- `ProcessFailedException`: when the repository root is not inside a git checkout, for example in a downloaded source
+  archive, because the command `git rev-parse HEAD` then fails.
+- `Base.IOError`: when the program `git` is not installed, because the command cannot start.
 """
 function codecommit()::String
 
@@ -101,7 +109,8 @@ string keys and no tuples.
 - `table::NamedTuple`: the settings or one phase.
 
 ### Returns
-- `Dict{String, Any}`: the Dict, with the same values as `table`.
+- `Dict{String, Any}`: one entry for each field of `table`, under the name of the field as a `String`, with each tuple
+  turned into a `Vector` and every other value unchanged.
 
 ### Example
 ```julia
@@ -137,6 +146,8 @@ phases change no setting.
 ### Arguments
 - `settings::NamedTuple`: the settings, with every field of `baselinesettings()`.
 - `phases::Vector`: the phases, each a NamedTuple with the field `steps`, and any of the fields `lean`, `conformity`, `hold`, `pricesensitive`, `cash`, and `holdings`.
+  The value of the field `cash` is a `Float64`, for example `2000.0`, and the value of the field `holdings` is an `Int64`, for example `20`,
+  because the function passes both values of a later phase to `setstartingbudget!(...)`.
 - `snapshots::Vector{Int64}`: the absolute steps at which to take a snapshot of every player.
 - `binevery::Int64`: the number of steps between two rows of the table `bins`.
 
@@ -155,6 +166,8 @@ result.bins.step   # [50, 100, 120]
 ### Throws
 - `ArgumentError`: when `phases` is empty, when `binevery` is less than 1, when a phase has no field `steps`, or when a phase
   has a field other than `steps`, `lean`, `conformity`, `hold`, `pricesensitive`, `cash`, and `holdings`.
+- `MethodError`: when a later phase gives the field `cash` a value that is not a `Float64`, or the field `holdings` a value
+  that is not an `Int64`, as `setstartingbudget!(...)` throws.
 """
 function runcase(settings::NamedTuple, phases::Vector; snapshots::Vector{Int64} = Int64[], binevery::Int64 = 500)::NamedTuple
 
@@ -227,7 +240,7 @@ end
 """
     savecase(folder::String, case::NamedTuple, result::NamedTuple, commit::String) -> String
 
-Save a case and its result into the folder `folder`: first the function removes the file `done` of an earlier save, then it writes the files of `saverun(...)`, the file `bins.csv`, the file
+Save a case and its result into the folder `folder`: first the function removes the file `done` of an earlier save, then the function writes the files of `saverun(...)`, the file `bins.csv`, the file
 `settings.toml`, and last the empty file `done`, which marks the case as finished. The file `settings.toml` holds
 the table `settings` (the settings of the case, with each tuple as an array), the array of tables `phases`, and the
 table `provenance` with the fields `name`, `commit`, and `julia`, the version of Julia.
@@ -286,14 +299,14 @@ Read a case that `savecase(...)` saved into the folder `folder`.
 - `NamedTuple`: the fields `settings`, the Dict of the table `settings`; `phases`, the Vector of Dicts of the
   array of tables `phases`; `record`, the record of the run; and `bins`, the table of bin shares.
 
-### Throws
-- `ArgumentError`: when the folder holds no file `done`, because a save of the case did not finish.
-
 ### Example
 ```julia
 loaded = loadcase("runs/two");
 phaseends(loaded.phases)   # [60, 120]
 ```
+
+### Throws
+- `ArgumentError`: when the folder holds no file `done`, because a save of the case did not finish.
 """
 function loadcase(folder::String)::NamedTuple
 
@@ -320,11 +333,12 @@ end
 """
     runcases(cases::Vector, folder::String; binevery::Int64 = 500) -> Int64
 
-Run each case that is not done, on several threads, and save each one with `savecase(...)` into the folder
+Run each case that is not done, on several threads, and save each case with `savecase(...)` into the folder
 `joinpath(folder, case.name)`. A case is done when its folder holds the file `done`. A case whose folder exists
 without a file `done` runs again and replaces the files of its folder. The function prints one line for each
-finished case, with its name and its place in the count. Each case builds its own market and writes only its own
-folder, so the same settings give the same run on one thread or on many.
+finished case, with the name of the case and the number of cases finished so far out of the number of cases to run,
+for example `finished r3 (2 of 6)`. Each case builds its own market and writes only its own folder, so the same
+settings give the same run on one thread or on many.
 
 ### Arguments
 - `cases::Vector`: the cases, each a NamedTuple with the fields `name`, `settings`, `phases`, and `snapshots`.

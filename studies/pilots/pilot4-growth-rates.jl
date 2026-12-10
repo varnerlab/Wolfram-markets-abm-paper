@@ -39,8 +39,8 @@
 # autocorrelation of the absolute growth rates lies above 0.05 at lag 10 and above 0 at lag 50, and
 # fewer than 10% of the steps leave the price unchanged. The baseline market is qualitatively
 # realistic when both replicates on all four graphs are realistic. If the baseline market is not
-# realistic, the pilot names the scan cases, each one setting away from the baseline, that are
-# realistic.
+# realistic, the pilot names the scan cases that are realistic, each of which changes one setting of
+# the baseline.
 #
 # Each case runs one phase of 30,000 steps and takes a snapshot of every player at the last step.
 # The statistics use the last two thirds of the run, steps 10,001 to 30,000, so that the first 10,000
@@ -78,9 +78,9 @@
 #   julia -t 4 --project=studies --startup-file=no studies/pilots/pilot4-growth-rates.jl smoke
 #
 # Functions (the shared helpers `windowrates`, `windowmean`, `checkthreads`, `issmoke`,
-# `checksavedcase`, `numberlabel`, and `factorindex` are in `studies/src/Pilots.jl`, and the
-# measures `stylizedfacts`, `factsrow`, `isrealistic`, `acftable`, `poolmean`, `volatility`, and
-# `spydays` are in `studies/src/Measures.jl`):
+# `checksavedcase`, `numberlabel`, `graphwords`, and `factorindex` are in `studies/src/Pilots.jl`,
+# and the measures `stylizedfacts`, `factsrow`, `isrealistic`, `acftable`, `poolmean`,
+# `volatility`, and `spydays` are in `studies/src/Measures.jl`):
 #
 #   pilot4cases(; side, shrink)                   the 22 cases of the pilot
 #   pilot4case(factors, side, steps)              one case, built from its factors
@@ -90,8 +90,7 @@
 #   pilot4summary(folder, cases; spyfacts)        the summary table, two rows per case, then the SPY rows
 #   pilot4verdictrow(summary, k)                  the verdict row of one row of the summary table
 #   pilot4verdict(summary)                        the verdict table, the SPY row first, then one row per case
-#   pilot4graphwords(kind)                        the words that a plot uses for a graph
-#   pilot4baseline(folder, summary)               the growth rates of the baseline market on each graph
+#   pilot4baseline(folder, summary)              the growth rates of the baseline market on each graph
 #   pilot4spydays()                               the SPY growth rates, or none when the SPY file is not set
 #   pilot4spytrace(spy, wanted)                   the first SPY growth rates, the trading days joined in order
 #   pilot4standardized(days)                      the growth rates of all days, standardized
@@ -586,7 +585,7 @@ volatility is the standard deviation of the growth rates. The columns of the ver
   `acfmax` below 0.05, `absacf10` above 0.05, `absacf50` above 0, and `zeros` below 0.10.
 - `volatilityfirst`, `volatilitylast`: the volatility over the middle third and over the last third of the run, from
   the summary table; `missing` in the SPY row.
-- `changing`: `true` when `abs(volatilitylast - volatilityfirst) > 0.25 * volatilityfirst`, that is, when the
+- `changing`: the value `true` when `abs(volatilitylast - volatilityfirst) > 0.25 * volatilityfirst`, that is, when the
   volatility over the last third differs from the volatility over the middle third by more than a quarter, which shows
   a market that is still changing; `missing` in the SPY row.
 
@@ -638,40 +637,6 @@ function pilot4verdict(summary::DataFrame)::DataFrame
     end
 
     return verdict
-end
-
-"""
-    pilot4graphwords(kind::String) -> String
-
-Return the words that a plot of pilot 4 uses for a graph.
-
-### Arguments
-- `kind::String`: the graph, `"grid"`, `"random"`, `"preferential"`, or `"smallworld"`.
-
-### Returns
-- `String`: the words of the graph, `"grid graph"`, `"random graph"`, `"preferential-attachment graph"`, or
-  `"small-world graph"`; any other graph comes back unchanged.
-
-### Example
-```julia
-pilot4graphwords("smallworld")   # "small-world graph"
-```
-"""
-function pilot4graphwords(kind::String)::String
-
-    # the words of each graph of the pilot -
-    if (kind == "grid")
-        return "grid graph"
-    elseif (kind == "random")
-        return "random graph"
-    elseif (kind == "preferential")
-        return "preferential-attachment graph"
-    elseif (kind == "smallworld")
-        return "small-world graph"
-    end
-
-    # any other graph keeps its name -
-    return kind
 end
 
 """
@@ -772,8 +737,13 @@ length(spy)   # the number of trading days, or 0 when the SPY comparison is skip
 ```
 
 ### Throws
-- `KeyError`: when the file holds no table under the key `dataset`, as `spydays(...)` throws when it reads the file.
-- `EOFError`: when the file is not a JLD2 file, as `spydays(...)` throws when it opens the file.
+- `KeyError`: when the file holds no object under the key `dataset`, as `spydays(...)` throws when it reads the file.
+- `ArgumentError`: when the table under the key `dataset` lacks the column `timestamp` or the column `close`, as
+  `spydays(...)` throws when it reads the table.
+- `FieldError`: when the object under the key `dataset` is not a table, as `spydays(...)` throws when it reads the
+  object.
+- `JLD2.InvalidDataException` or `EOFError`: when the file is not a JLD2 file, as `spydays(...)` throws when it opens
+  the file; which of the two errors JLD2 throws depends on the length of the file.
 """
 function pilot4spydays()::Vector{Vector{Float64}}
 
@@ -970,7 +940,7 @@ in order and a gray line at the start of each trading day after the first.
 - `path::String`: the path of the PNG file.
 
 ### Returns
-- `Bool`: `true` when the function wrote the file, and `false` when `graphs` is empty.
+- `Bool`: the value `true` when the function wrote the file, and `false` when `graphs` is empty.
 
 ### Example
 ```julia
@@ -1006,7 +976,7 @@ function pilot4ratesplot(graphs::Vector, spy::Vector{Vector{Float64}}, path::Str
         steps = collect((laststep - length(graph.trace) + 1):laststep)
 
         # draw the growth rates against the step -
-        title = "baseline market, $(pilot4graphwords(graph.kind)), replicate $(graph.r): growth rates of steps " *
+        title = "baseline market, $(graphwords(graph.kind)), replicate $(graph.r): growth rates of steps " *
             "$(first(graph.tracesteps)) to $(laststep)"
         panel = plot(steps, graph.trace; label = "", color = swatch, linewidth = 1, xlabel = "step",
             ylabel = "growth rate per step", title = title, titlefontsize = 10, guidefontsize = 9)
@@ -1026,7 +996,7 @@ function pilot4ratesplot(graphs::Vector, spy::Vector{Vector{Float64}}, path::Str
         title = "SPY: the first $(length(trace.rates)) one-minute growth rates of the file, the trading days joined " *
             "in order\n(a gray line marks the start of a trading day)"
         panel = plot(minutes, trace.rates; label = "", color = :black, linewidth = 1,
-            xlabel = "minute, counted from the first minute of the file", ylabel = "growth rate per minute",
+            xlabel = "one-minute growth rate, in the order of the trading days", ylabel = "growth rate per minute",
             title = title, titlefontsize = 10, guidefontsize = 9)
         if (isempty(trace.starts) == false)
             vline!(panel, trace.starts .- 0.5; label = "", color = :gray, linewidth = 0.5)
@@ -1062,7 +1032,7 @@ volatility above 0 is left out.
 - `path::String`: the path of the PNG file.
 
 ### Returns
-- `Bool`: `true` when the function wrote the file, and `false` when no graph and no SPY growth rate has a volatility
+- `Bool`: the value `true` when the function wrote the file, and `false` when no graph and no SPY growth rate has a volatility
   above 0, or when `graphs` is empty.
 
 ### Example
@@ -1100,7 +1070,7 @@ function pilot4distributionplot(graphs::Vector, spy::Vector{Vector{Float64}}, pa
         density = pilot4density(pilot4standardized(graphs[c].days), width)
         if (isempty(density.centers) == false)
             swatch = swatches[mod1(c, length(swatches))]
-            scatter!(panel, density.centers, density.densities; label = pilot4graphwords(graphs[c].kind),
+            scatter!(panel, density.centers, density.densities; label = graphwords(graphs[c].kind),
                 color = swatch, markersize = 4, markerstrokewidth = 0)
             append!(shown, density.densities)
             reach = max(reach, maximum(abs.(density.centers)))
@@ -1162,7 +1132,7 @@ of the growth rates below 0.05 at lags 2 to 20, and the autocorrelation of the a
 - `path::String`: the path of the PNG file.
 
 ### Returns
-- `Bool`: `true` when the function wrote the file, and `false` when `graphs` is empty.
+- `Bool`: the value `true` when the function wrote the file, and `false` when `graphs` is empty.
 
 ### Example
 ```julia
@@ -1191,7 +1161,7 @@ function pilot4acfplot(graphs::Vector, spy::Vector{Vector{Float64}}, path::Strin
     # one line for each graph in each panel -
     for c in eachindex(graphs)
         swatch = swatches[mod1(c, length(swatches))]
-        words = pilot4graphwords(graphs[c].kind)
+        words = graphwords(graphs[c].kind)
         acf = acftable(graphs[c].days; lags = 1:200)
         plot!(left, acf.lag[1:20], acf.acf[1:20]; label = words, color = swatch, linewidth = 1.5, marker = :circle,
             markersize = 3, markerstrokewidth = 0)
@@ -1246,7 +1216,13 @@ paths = pilot4plots(folder, pilot4summary(folder, cases));
 
 ### Throws
 - `ArgumentError`: when the folder of a baseline case of the summary table holds no file `done`, as
-  `pilot4baseline(...)` throws, or when the SPY file holds no table of bars, as `pilot4spydays()` throws.
+  `pilot4baseline(...)` throws, or when the table under the key `dataset` of the SPY file lacks the column `timestamp`
+  or the column `close`, as `pilot4spydays()` throws.
+- `BoundsError`: when the record of a baseline case holds fewer rows than the last step of its run, as
+  `pilot4baseline(...)` throws.
+- `KeyError`: when the SPY file holds no object under the key `dataset`, as `pilot4spydays()` throws.
+- `FieldError`: when the object under the key `dataset` of the SPY file is not a table, as `pilot4spydays()` throws.
+- `JLD2.InvalidDataException` or `EOFError`: when the SPY file is not a JLD2 file, as `pilot4spydays()` throws.
 """
 function pilot4plots(folder::String, summary::DataFrame)::Vector{String}
 
@@ -1307,7 +1283,7 @@ main()
   an argument other than `smoke`, as `issmoke(...)` throws; and in every case in which `runcases(...)`,
   `pilot4summary(...)`, `pilot4verdict(...)`, or `pilot4plots(...)` throws.
 """
-function main()
+function main()::Nothing
 
     # check the number of threads, because a pilot runs on at most 10 threads -
     checkthreads()

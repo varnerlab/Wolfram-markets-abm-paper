@@ -52,6 +52,13 @@
     @test numberlabel(-0.5) == "-0.5"
     @test numberlabel(0.05) == "0.05"
 
+    # the words that a plot uses for each kind of social graph, and any other name unchanged
+    @test graphwords("grid") == "grid graph"
+    @test graphwords("random") == "random graph"
+    @test graphwords("preferential") == "preferential-attachment graph"
+    @test graphwords("smallworld") == "small-world graph"
+    @test graphwords("ring") == "ring"
+
     # a saved case matches its case
     s = merge(baselinesettings(), (side = 16, conformity = 2.0, cash = 300.0, holdings = 3))
     case = (name = "check", settings = s, phases = [(steps = 30,), (steps = 30, lean = -0.5)], snapshots = Int64[])

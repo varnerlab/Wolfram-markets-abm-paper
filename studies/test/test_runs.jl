@@ -47,7 +47,10 @@
     out = mktempdir()
     @test runcases(cases, out; binevery = 50) == 6
     for r in 1:6
-        @test loadcase(joinpath(out, "r$(r)")).record == runcase(withreplicate(s, r), [(steps = 100,)]; binevery = 50).record
+        threaded = loadcase(joinpath(out, "r$(r)"))
+        serial = runcase(withreplicate(s, r), [(steps = 100,)]; binevery = 50)
+        @test threaded.record == serial.record
+        @test threaded.bins == serial.bins
     end
     @test runcases(cases, out; binevery = 50) == 0           # every case is done
     rm(joinpath(out, "r3", "done"))

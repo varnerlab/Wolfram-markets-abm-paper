@@ -239,7 +239,7 @@ Return the volatility: the square root of the population variance of all growth 
 - `days::Vector{Vector{Float64}}`: one vector of growth rates per day.
 
 ### Returns
-- `Float64`: `sqrt(poolvariance(days))`.
+- `Float64`: the square root `sqrt(poolvariance(days))`.
 
 ### Example
 ```julia
@@ -247,6 +247,8 @@ volatility([[-1.0, -1.0], [1.0, 1.0]])   # 1.0
 ```
 """
 function volatility(days::Vector{Vector{Float64}})::Float64
+
+    # the square root of the population variance of the pooled growth rates -
     return sqrt(poolvariance(days))
 end
 
@@ -367,7 +369,7 @@ Return the Hill tail index of the absolute growth rates. The Hill tail index mea
 - `share::Float64`: the share of the largest absolute values that forms the tail.
 
 ### Returns
-- `Float64`: with the absolute values of all days sorted from largest to smallest as `x`, `n = length(x)`, and `m = ceil(Int, share * n)`, the value `m / sum(log(x[i] / x[m + 1]) for i in 1:m)`. The value is `NaN` when `m + 1 > n` or `x[m + 1] == 0.0`.
+- `Float64`: with the absolute values of all days sorted from largest to smallest as `x`, `n = length(x)`, and `m = ceil(Int, share * n)`, the value `m / sum(log(x[i] / x[m + 1]) for i in 1:m)`. The value is `NaN` when `m + 1 > n` or `x[m + 1] == 0.0`. The value is `Inf` when the `m` largest absolute values all equal `x[m + 1]`, because every log ratio of the sum is then 0.
 
 ### Example
 ```julia
@@ -468,7 +470,7 @@ Return the autocorrelation of one series at one lag. The series is one day, so t
 - `lag::Int64`: the number of steps between the two values of a pair.
 
 ### Returns
-- `Float64`: `pooledautocorrelation([x], lag)`; `NaN` when there is no pair or the variance is `0.0`.
+- `Float64`: the value of `pooledautocorrelation([x], lag)`; `NaN` when there is no pair or the variance is `0.0`.
 
 ### Example
 ```julia
@@ -476,6 +478,8 @@ autocorrelation([1.0, -1.0, 1.0, -1.0], 1)   # -1.0
 ```
 """
 function autocorrelation(x::AbstractVector{Float64}, lag::Int64)::Float64
+
+    # the pooled autocorrelation of the series as one day -
     return pooledautocorrelation([Vector{Float64}(x)], lag)
 end
 
@@ -538,7 +542,7 @@ Return whether the statistics of the growth rates look like those of a real mark
 - `facts::NamedTuple`: the result of `stylizedfacts(...)`.
 
 ### Returns
-- `Bool`: `true` when `facts.kurtosis > 1.0`, `facts.acfmax < 0.05`, `facts.absacf10 > 0.05`, `facts.absacf50 > 0.0`, and `facts.zeros < 0.10` all hold. A `NaN` in any of the five fields makes the result `false`.
+- `Bool`: the value `true` when `facts.kurtosis > 1.0`, `facts.acfmax < 0.05`, `facts.absacf10 > 0.05`, `facts.absacf50 > 0.0`, and `facts.zeros < 0.10` all hold. A `NaN` in any of the five fields makes the result `false`.
 
 ### Example
 ```julia
@@ -575,6 +579,8 @@ factsrow("normal", 1, facts).realistic   # false
 ```
 """
 function factsrow(label::String, block::Int64, facts::NamedTuple)::NamedTuple
+
+    # the label and the block, then the statistics, then whether the statistics look like those of a real market -
     return merge((label = label, block = block), facts, (realistic = isrealistic(facts),))
 end
 
@@ -615,7 +621,7 @@ Return the growth rates of the one-minute prices of SPY, an exchange-traded fund
 - `path::String`: the path of the JLD2 file of one-minute bars. The file holds a `DataFrame` with the columns `timestamp` and `close` under the key `dataset`.
 
 ### Returns
-- `Vector{Vector{Float64}}`: `daygrowthrates(dataset.timestamp, dataset.close)`.
+- `Vector{Vector{Float64}}`: the growth rates of each trading day, `daygrowthrates(dataset.timestamp, dataset.close)`.
 
 ### Example
 ```julia
@@ -651,7 +657,7 @@ Return the number of steps after an event until the price has returned half of t
 - `eventend::Int64`: the index of the last entry of the event.
 
 ### Returns
-- `Union{Missing, Int64}`: `k - eventend` for the first entry `k > eventend` with `abs(price[k] - level) <= 0.5 * abs(price[eventend] - level)`; `missing` when no entry qualifies.
+- `Union{Missing, Int64}`: the number of steps `k - eventend` for the first entry `k > eventend` with `abs(price[k] - level) <= 0.5 * abs(price[eventend] - level)`; `missing` when no entry qualifies.
 
 ### Example
 ```julia

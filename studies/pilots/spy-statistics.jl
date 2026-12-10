@@ -3,9 +3,9 @@
 #
 # Computes the statistics of the one-minute growth rates of SPY, an exchange-traded fund that tracks
 # the S&P 500 index, once, so that the pilots compare the growth rates of the simulated price with
-# them without reading the SPY file again. A growth rate is the change of the price from one bar to
-# the next, divided by the earlier price, and a block of 10 minutes is the sum of 10 growth rates
-# inside one day. The script writes two tables to `studies/pilots/results/`: `spy-facts.csv`, the
+# them without reading the SPY file again. A growth rate is the change in the logarithm of the price
+# from one bar to the next bar of the same day, and a block of 10 minutes is the sum of 10 growth
+# rates inside one day. The script writes two tables to `studies/pilots/results/`: `spy-facts.csv`, the
 # statistics of the growth rates for blocks of 1 minute and of 10 minutes, and `spy-acf.csv`, the
 # autocorrelations of the growth rates and of the absolute growth rates at lags 1 to 200.
 #
@@ -76,7 +76,7 @@ main()
 ### Throws
 - `ArgumentError`: when the environment variable `SPY_ONE_MINUTE_FILE` is not set to the path of an existing file.
 """
-function main()
+function main()::Nothing
 
     # the path of the file of one-minute bars; an empty value makes spydays(...) throw -
     path = get(ENV, "SPY_ONE_MINUTE_FILE", "")

@@ -57,9 +57,9 @@
 #   julia -t 4 --project=studies --startup-file=no studies/pilots/pilot3-size.jl smoke
 #
 # Functions (the shared helpers `windowrates`, `windowmean`, `binsmean`, `checkthreads`, `issmoke`,
-# `checksavedcase`, `numberlabel`, `factorindex`, and `factorvalue` are in `studies/src/Pilots.jl`,
-# and the measures `volatility`, `zeroshare`, `autocorrelation`, and `loglogslope` are in
-# `studies/src/Measures.jl`):
+# `checksavedcase`, `numberlabel`, `graphwords`, `factorindex`, and `factorvalue` are in
+# `studies/src/Pilots.jl`, and the measures `volatility`, `zeroshare`, `autocorrelation`, and
+# `loglogslope` are in `studies/src/Measures.jl`):
 #
 #   pilot3cases(; side, shrink)                  the 240 cases of the pilot
 #   pilot3case(factors, steps)                   one case, built from its factors
@@ -70,8 +70,7 @@
 #   pilot3sizes(means, rule, q, J, kind)         the sizes of one row of the verdict, with their means
 #   pilot3slope(sizes)                           the slope of the log mean volatility against the log size
 #   pilot3verdict(summary)                       the verdict table, one row per exit rule, q, J, and graph
-#   pilot3graphwords(kind)                       the words that a plot uses for a graph
-#   pilot3exitwords(rule)                        the words that a plot uses for an exit rule
+#   pilot3exitwords(rule)                       the words that a plot uses for an exit rule
 #   pilot3qwords(q)                              the words that a plot uses for the chance q
 #   pilot3logticks(low, high)                    the tick marks of a logarithmic axis, written in full
 #   pilot3volatilityplot(summary, kind, path)    the plot of the volatility against the number of traders
@@ -405,7 +404,7 @@ can show.
 - `x::Union{Missing, Real}`: the value, for example a mean volatility.
 
 ### Returns
-- `Bool`: `true` when `x` is a finite number above 0, and `false` when `x` is `missing`, `NaN`, infinite, 0, or below 0.
+- `Bool`: the value `true` when `x` is a finite number above 0, and `false` when `x` is `missing`, `NaN`, infinite, 0, or below 0.
 
 ### Example
 ```julia
@@ -737,36 +736,6 @@ function pilot3verdict(summary::DataFrame)::DataFrame
 end
 
 """
-    pilot3graphwords(kind::String) -> String
-
-Return the words that a plot title uses for a graph of pilot 3.
-
-### Arguments
-- `kind::String`: the graph, `"preferential"` or `"grid"`.
-
-### Returns
-- `String`: the words of the graph, `"preferential-attachment graph"` or `"grid graph"`; any other graph comes back
-  unchanged.
-
-### Example
-```julia
-pilot3graphwords("grid")   # "grid graph"
-```
-"""
-function pilot3graphwords(kind::String)::String
-
-    # the words of each graph of the pilot -
-    if (kind == "preferential")
-        return "preferential-attachment graph"
-    elseif (kind == "grid")
-        return "grid graph"
-    end
-
-    # any other graph keeps its name -
-    return kind
-end
-
-"""
     pilot3exitwords(rule::String) -> String
 
 Return the words that a plot title uses for an exit rule of pilot 3. The exit rule of a market says when a player
@@ -810,7 +779,7 @@ dealer's price. The words write the chance q as a number of players per 225 play
 - `q::Float64`: the chance q that a player is price-sensitive.
 
 ### Returns
-- `String`: `"no price-sensitive players"` for the chance q = 0, and for example `"each player is price-sensitive
+- `String`: the words `"no price-sensitive players"` for the chance q = 0, and for example `"each player is price-sensitive
   with the chance 20/225"` for the chance q = 20/225.
 
 ### Example
@@ -924,7 +893,7 @@ out of the plot, because a logarithmic axis cannot show it, and a panel with no 
 - `path::String`: the path of the PNG file.
 
 ### Returns
-- `Bool`: `true` when the function wrote the file, and `false` when the summary table holds no volatility above 0 on
+- `Bool`: the value `true` when the function wrote the file, and `false` when the summary table holds no volatility above 0 on
   the graph `kind`.
 
 ### Example
@@ -953,7 +922,7 @@ function pilot3volatilityplot(summary::DataFrame, kind::String, path::String)::B
     panels = []
     keptys = Float64[]
     for market in markets
-        title = "$(pilot3graphwords(kind)),\n$(pilot3exitwords(market.exit)),\n$(pilot3qwords(market.q))"
+        title = "$(graphwords(kind)),\n$(pilot3exitwords(market.exit)),\n$(pilot3qwords(market.q))"
         panel = plot(; xscale = :log10, yscale = :log10, xlabel = "number of traders",
             ylabel = "volatility over the second half of the run\n(standard deviation of the growth rates)",
             title = title, titlefontsize = 10, guidefontsize = 9, legend = :outerright, legendfontsize = 8)
@@ -1091,7 +1060,7 @@ it.
 - `path::String`: the path of the PNG file.
 
 ### Returns
-- `Bool`: `true` when the function wrote the file, and `false` when the summary table holds no scaled variance above
+- `Bool`: the value `true` when the function wrote the file, and `false` when the summary table holds no scaled variance above
   0 of the closed market on the graph `kind`.
 
 ### Example
@@ -1115,7 +1084,7 @@ function pilot3varianceplot(summary::DataFrame, kind::String, path::String)::Boo
     panels = []
     keptys = Float64[]
     for q in [20 / 225, 0.0]
-        title = "$(pilot3graphwords(kind)), $(pilot3exitwords("closed")),\n$(pilot3qwords(q))"
+        title = "$(graphwords(kind)), $(pilot3exitwords("closed")),\n$(pilot3qwords(q))"
         panel = plot(; yscale = :log10, xlabel = "conformity J",
             ylabel = "variance of the net intention over the second half\ntimes the number of social players",
             title = title, titlefontsize = 10, guidefontsize = 9, legend = :outerright, legendfontsize = 8)
@@ -1268,7 +1237,7 @@ main()
   an argument other than `smoke`, as `issmoke(...)` throws; and in every case in which `runcases(...)`,
   `pilot3summary(...)`, or `pilot3plots(...)` throws.
 """
-function main()
+function main()::Nothing
 
     # check the number of threads, because a pilot runs on at most 10 threads -
     checkthreads()

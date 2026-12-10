@@ -1034,8 +1034,8 @@ include(joinpath(@__DIR__, "..", "pilots", "pilot4-growth-rates.jl"))
 @testset "pilot4" begin
 
     # the 22 cases, each with its own name, in the order of the brief and the ruling: the baseline market on the four
-    # graphs with replicates 1 and 2, then 14 scan cases on the preferential-attachment graph, each one setting away
-    # from the baseline, the last two with fewer price-sensitive players
+    # graphs with replicates 1 and 2, then 14 scan cases on the preferential-attachment graph, each of which changes
+    # one setting of the baseline, the last two with fewer price-sensitive players
     cases = pilot4cases()
     @test length(cases) == 22
     casenames = [case.name for case in cases]
@@ -1251,10 +1251,6 @@ include(joinpath(@__DIR__, "..", "pilots", "pilot4-growth-rates.jl"))
     end
 
     # the helpers of the plots
-    @test pilot4graphwords("grid") == "grid graph"
-    @test pilot4graphwords("random") == "random graph"
-    @test pilot4graphwords("preferential") == "preferential-attachment graph"
-    @test pilot4graphwords("smallworld") == "small-world graph"
     trace = pilot4spytrace([[1.0, 2.0, 3.0], [4.0, 5.0], [6.0, 7.0, 8.0]], 6)
     @test trace.rates == [1.0, 2.0, 3.0, 4.0, 5.0, 6.0] && trace.starts == [4, 6]
     trace = pilot4spytrace([[1.0, 2.0], Float64[], [3.0]], 10)

@@ -55,14 +55,14 @@
 #   julia -t 4 --project=studies --startup-file=no studies/pilots/pilot2-return-level.jl smoke
 #
 # Functions (the shared helpers `lastpart`, `windowmedian`, `checkthreads`, `issmoke`,
-# `checksavedcase`, `numberlabel`, `factorindex`, and `factorvalue` are in `studies/src/Pilots.jl`):
+# `checksavedcase`, `numberlabel`, `graphwords`, `factorindex`, and `factorvalue` are in
+# `studies/src/Pilots.jl`):
 #
 #   pilot2budgets()                               the six budgets of the pilot
 #   pilot2qcount(q)                               the price-sensitive players per 225 new players
 #   pilot2qwords(q)                               the words that a plot uses for the chance q
 #   pilot2leanwords(h)                            the words that a plot uses for the lean h
-#   pilot2graphwords(kind)                        the words that a plot uses for a graph
-#   pilot2cases(; side, shrink)                   the 144 cases of the pilot
+#   pilot2cases(; side, shrink)                  the 144 cases of the pilot
 #   pilot2case(factors, budget, side, steps)      one case, built from its factors
 #   pilot2extreme(price, reference, window)       the price farthest from a reference, and its step
 #   pilot2row(case, loaded)                       the summary row of one saved case
@@ -161,6 +161,8 @@ pilot2qcount(20 / 225)   # 20
 - `InexactError`: when 225 q is not finite or lies outside the range of `Int64`.
 """
 function pilot2qcount(q::Float64)::Int64
+
+    # the number of price-sensitive players per 225 new players, rounded to a whole number -
     return round(Int64, 225 * q)
 end
 
@@ -575,14 +577,14 @@ replicates are the values of the column `r` of the whole summary table. The colu
 - `levelsell`, `levelnone`, `levelbuy`: the mean over the replicates of `levelend`, the median price over the last
   tenth of phase 3, for the lean h = -0.5 (a Sell lean), h = 0 (no lean), and h = 0.5 (a Buy lean), in that order.
 - `ratiosell`, `rationone`, `ratiobuy`: each of the three levels divided by `target`.
-- `returns`: `true` when all three ratios lie in the closed range from 0.8 to 1.25, that is, when the price ends near
+- `returns`: the value `true` when all three ratios lie in the closed range from 0.8 to 1.25, that is, when the price ends near
   the cash per share of a new player after a Sell lean, with no lean, and after a Buy lean; `false` otherwise.
 - `movesell`, `movebuy`: the mean over the replicates of `eventmove`, how far the lean moved the price by the end of
   phase 2, for the lean h = -0.5 and h = 0.5. A ratio near 1 after a lean that hardly moved the price says that the
   price never left the level, not that the price returned to the level.
 - `trendsell`, `trendnone`, `trendbuy`: the mean over the replicates of `trendend`, the log change between the last two
   tenths of phase 3, for the lean h = -0.5, h = 0, and h = 0.5, in that order.
-- `settled`: `true` when all three trends lie in the closed range from -0.01 to 0.01, that is, when the price no
+- `settled`: the value `true` when all three trends lie in the closed range from -0.01 to 0.01, that is, when the price no
   longer moves at the end of the run after any of the three leans; `false` otherwise.
 
 A column whose value needs a case that the summary table does not hold is `missing`, and so is `returns` when one of
@@ -712,36 +714,6 @@ function pilot2verdict(summary::DataFrame)::DataFrame
 end
 
 """
-    pilot2graphwords(kind::String) -> String
-
-Return the words that a plot title uses for a graph of pilot 2.
-
-### Arguments
-- `kind::String`: the graph, `"preferential"` or `"grid"`.
-
-### Returns
-- `String`: the words of the graph, `"preferential-attachment graph"` or `"grid graph"`; any other graph comes back
-  unchanged.
-
-### Example
-```julia
-pilot2graphwords("grid")   # "grid graph"
-```
-"""
-function pilot2graphwords(kind::String)::String
-
-    # the words of each graph of the pilot -
-    if (kind == "preferential")
-        return "preferential-attachment graph"
-    elseif (kind == "grid")
-        return "grid graph"
-    end
-
-    # any other graph keeps its name -
-    return kind
-end
-
-"""
     pilot2priceplot(folder::String, summary::DataFrame, kind::String, q::Float64, figs::String) -> Vector{String}
 
 Write the price plot of one graph and one chance q, the chance that a new player is price-sensitive. The plot has one
@@ -806,7 +778,7 @@ function pilot2priceplot(folder::String, summary::DataFrame, kind::String, q::Fl
 
         # the panel, and the band of phase 2, drawn first so that the lines lie on top of the band -
         title = "$(budget.words) (cash per share of a new player: $(numberlabel(budget.target)) USD per share)\n" *
-            "$(pilot2graphwords(kind)), replicate 1, chance q = $(pilot2qwords(q)) that a new player is " *
+            "$(graphwords(kind)), replicate 1, chance q = $(pilot2qwords(q)) that a new player is " *
             "price-sensitive"
         panel = plot(; xlabel = "step", ylabel = "price (USD per share)", title = title, titlefontsize = 9,
             guidefontsize = 9, legend = :outerright, legendfontsize = 8)
@@ -838,10 +810,11 @@ function pilot2priceplot(folder::String, summary::DataFrame, kind::String, q::Fl
         return paths
     end
 
-    # stack the panels from top to bottom, and write the file -
+    # stack the panels from top to bottom, with room on the left for the label of the vertical axis, and write the
+    # file -
     path = joinpath(figs, "pilot2-price-$(kind)-q$(pilot2qcount(q)).png")
-    savefig(plot(panels...; layout = (length(panels), 1), size = (1300, 380 * length(panels)), margin = 5Plots.mm),
-        path)
+    savefig(plot(panels...; layout = (length(panels), 1), size = (1300, 380 * length(panels)), margin = 5Plots.mm,
+        left_margin = 10Plots.mm), path)
     push!(paths, path)
 
     return paths
@@ -873,7 +846,7 @@ has the chance q = 0. Each panel holds the cases of both graphs and both replica
 - `path::String`: the path of the PNG file.
 
 ### Returns
-- `Bool`: `true` when the function wrote the file, and `false` when the summary table holds no case of the six budgets
+- `Bool`: the value `true` when the function wrote the file, and `false` when the summary table holds no case of the six budgets
   with a lean h of -0.5, 0, or 0.5.
 
 ### Example
@@ -1091,7 +1064,7 @@ main()
   an argument other than `smoke`, as `issmoke(...)` throws; and in every case in which `runcases(...)`,
   `pilot2summary(...)`, or `pilot2plots(...)` throws.
 """
-function main()
+function main()::Nothing
 
     # check the number of threads, because a pilot runs on at most 10 threads -
     checkthreads()

@@ -47,7 +47,7 @@
 #   julia -t 4 --project=studies --startup-file=no studies/pilots/pilot1-social-effect.jl smoke
 #
 # Functions (the shared helpers `lastpart`, `windowmean`, `windowmedian`, `binsmean`, `checkthreads`,
-# `issmoke`, `checksavedcase`, `numberlabel`, `factorindex`, and `factorvalue` are in
+# `issmoke`, `checksavedcase`, `numberlabel`, `graphwords`, `factorindex`, and `factorvalue` are in
 # `studies/src/Pilots.jl`):
 #
 #   pilot1cases(; side, shrink)                       the 144 cases of the pilot
@@ -55,7 +55,7 @@
 #   pilot1row(case, loaded)                           the summary row of one saved case
 #   pilot1summary(folder, cases)                      the summary table, one row per case
 #   pilot1verdict(summary)                            the verdict table, one row per combination with J > 0
-#   pilot1words(value)                                the words that a plot uses for a graph, an exit rule, or a lever
+#   pilot1words(value)                                the words that a plot uses for an exit rule or a lever
 #   pilot1timeplots(folder, summary, kind, h, figs)   the price plot and the nonzero plot of a graph and a lean h
 #   pilot1effectplot(verdict, path)                   the plot of the effect against the nonzero share
 #   pilot1plots(folder, summary)                      writes every plot and returns the paths of the files
@@ -387,7 +387,7 @@ the verdict table are:
 - `block`, `lever`, `exit`, `h`, `kind`, `J`: the factors of the row.
 - `effect`: the mean of the effects of the replicates.
 - `effectlow`, `effecthigh`: the smallest and the largest effect of the replicates.
-- `social`: `true` when the effect of every replicate is at least 0.2 in size and every effect has the same sign.
+- `social`: the value `true` when the effect of every replicate is at least 0.2 in size and every effect has the same sign.
 - `nonzerobefore0`, `nonzerobeforeJ`: the mean over the replicates of `nonzerobefore` at the conformity J = 0 and at
   the conformity J of the row.
 - `activitybefore0`, `activitybeforeJ`: the mean over the replicates of `activitybefore` at the conformity J = 0 and
@@ -499,16 +499,16 @@ end
 """
     pilot1words(value::String) -> String
 
-Return the words that a plot uses for a graph, an exit rule, or a lever. A lever is the setting that a case of block B
-moves away from the baseline settings.
+Return the words that a plot uses for an exit rule or a lever. A lever is the setting that a case of block B moves away
+from the baseline settings. The function `graphwords(...)` of `studies/src/Pilots.jl` gives the words of a graph.
 
 ### Arguments
-- `value::String`: the graph `"preferential"` or `"grid"`, the exit rule `"empty"` or `"turnover"`, or the label of a
-  lever, such as `"base"`, `"mu-1"`, or `"budget300x3"`.
+- `value::String`: the exit rule `"empty"` or `"turnover"`, or the label of a lever, such as `"base"`, `"mu-1"`, or
+  `"budget300x3"`.
 
 ### Returns
-- `String`: the words of the value, for example `"preferential-attachment graph"`, `"players leave when empty"`, or
-  `"Hold preference μ = -1"`; any other value comes back unchanged.
+- `String`: the words of the value, for example `"players leave when empty"` or `"Hold preference μ = -1"`; any other
+  value comes back unchanged.
 
 ### Example
 ```julia
@@ -518,12 +518,8 @@ pilot1words("budget300x3")   # "starting cash 300 USD and 3 shares"
 """
 function pilot1words(value::String)::String
 
-    # the words of each graph and each exit rule -
-    if (value == "preferential")
-        return "preferential-attachment graph"
-    elseif (value == "grid")
-        return "grid graph"
-    elseif (value == "empty")
+    # the words of each exit rule -
+    if (value == "empty")
         return "players leave when empty"
     elseif (value == "turnover")
         return "random turnover"
@@ -590,7 +586,7 @@ function pilot1timeplots(folder::String, summary::DataFrame, kind::String, h::Fl
     pricepanels = []
     nonzeropanels = []
     for rule in ["empty", "turnover"]
-        title = "$(pilot1words(kind)), lean h = $(numberlabel(h)), $(pilot1words(rule))"
+        title = "$(graphwords(kind)), lean h = $(numberlabel(h)), $(pilot1words(rule))"
         pricepanel = plot(; xlabel = "step", ylabel = "price (USD per share)", title = title, titlefontsize = 10,
             guidefontsize = 9, legend = :best)
         nonzeropanel = plot(; xlabel = "step", ylabel = "share of social players who read a bin other than 0",
@@ -661,7 +657,7 @@ lines mark the effects -0.2 and 0.2, the sizes that the column `social` needs.
 - `path::String`: the path of the PNG file.
 
 ### Returns
-- `Bool`: `true` when the function wrote the file, and `false` when no row of the verdict table has an effect, as in
+- `Bool`: the value `true` when the function wrote the file, and `false` when no row of the verdict table has an effect, as in
   a smoke run.
 
 ### Example
@@ -722,7 +718,7 @@ function pilot1effectplot(verdict::DataFrame, path::String)::Bool
                 xlabel = xlabel * "at the conformity J of the point"
             end
             ylabel = "change in log(price at the end / price before the lean)\nwhen the conformity J goes from 0 to J"
-            title = "$(pilot1words(kind)), every row of the verdict table"
+            title = "$(graphwords(kind)), every row of the verdict table"
             panel = plot(; xlabel = xlabel, ylabel = ylabel, title = title, titlefontsize = 10, guidefontsize = 8,
                 legend = :outerright, legendfontsize = 7)
 
@@ -849,7 +845,7 @@ main()
   an argument other than `smoke`, as `issmoke(...)` throws; and in every case in which `runcases(...)`,
   `pilot1summary(...)`, or `pilot1plots(...)` throws.
 """
-function main()
+function main()::Nothing
 
     # check the number of threads, because a pilot runs on at most 10 threads -
     checkthreads()

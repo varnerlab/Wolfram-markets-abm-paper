@@ -3,12 +3,16 @@
 #
 # The helpers that every pilot script shares: the windows of a phase, the means and medians over a
 # window, the growth rates of the price over a window, the checks that every pilot runs before it
-# starts and before it reads a saved case, the text of a number in a case name or a file name, and
-# the lookup of a row of a summary table by the factors of its case, the settings that the pilot
-# varies. A phase is a stretch of steps of one market with its own entry-mix settings, and a case is
-# one named market run through a list of phases (see `studies/src/Runs.jl`). This file is included
-# by `studies/Include.jl` after `Runs.jl`, because the function `checksavedcase(...)` converts the
-# settings with the function `tabledict(...)` of `Runs.jl`.
+# starts and before it reads a saved case, the text of a number in a case name or a file name, the
+# words that a plot uses for a kind of social graph, and the lookup of a row of a summary table by
+# the factors of its case, the settings that the pilot varies. A phase is a stretch of steps of one
+# market in which every player who takes a seat enters with the same settings: the lean h, the
+# conformity J, and the Hold preference μ of the entry mix, the distribution from which the player
+# draws its policy; the chance q that the player is price-sensitive; and the starting cash and the
+# starting shares of the player. A case is one named market run through a list of phases (see
+# `studies/src/Runs.jl`). This file is included by `studies/Include.jl` after `Runs.jl`, because the
+# function `checksavedcase(...)` converts the settings with the function `tabledict(...)` of
+# `Runs.jl`.
 #
 # Functions:
 #
@@ -21,7 +25,8 @@
 #   issmoke(args)                       whether the command line asks for a smoke run
 #   checksavedcase(loaded, case)        throws when a saved case does not match the case
 #   numberlabel(x)                      the text of a number in a case name or a file name
-#   factorkey(values)                   the key of one combination of factors, with fixed types
+#   graphwords(kind)                    the words that a plot uses for a kind of social graph
+#   factorkey(values)                 the key of one combination of factors, with fixed types
 #   factorindex(summary, columns)       the row of a summary table for each combination of factors
 #   factorvalue(summary, index, key, column)   one value of a summary table, or missing
 # ------------------------------------------------------------------------------------------------ #
@@ -77,6 +82,8 @@ windowmean([1.0, 2.0, 3.0, 10.0], 2:3)   # 2.5
 - `BoundsError`: when a step of `window` lies outside `values`.
 """
 function windowmean(values::AbstractVector{<:Real}, window::UnitRange{Int64})::Float64
+
+    # the mean of the values at the steps of the window -
     return mean(values[window])
 end
 
@@ -102,6 +109,8 @@ windowmedian([1.0, 2.0, 3.0, 10.0], 2:4)   # 3.0
 - `BoundsError`: when a step of `window` lies outside `values`.
 """
 function windowmedian(values::AbstractVector{<:Real}, window::UnitRange{Int64})::Float64
+
+    # the median of the values at the steps of the window -
     return median(values[window])
 end
 
@@ -227,15 +236,16 @@ end
 """
     issmoke(args::Vector{String}) -> Bool
 
-Return whether the command line of a pilot script asks for a smoke run. A smoke run runs the first 8 cases of the pilot,
-with small markets and short phases, into a temporary folder, to check that the script works. A pilot script takes no
-argument for the full pilot, or the one argument `smoke` for a smoke run.
+Return whether the command line of a pilot script asks for a smoke run. A smoke run runs the first few cases of the
+pilot, with small markets and short phases, into a temporary folder, to check that the script works, and each pilot
+script sets the number of cases of its smoke run. A pilot script takes no argument for the full pilot, or the one
+argument `smoke` for a smoke run.
 
 ### Arguments
 - `args::Vector{String}`: the arguments of the command line, `ARGS`.
 
 ### Returns
-- `Bool`: `true` for `["smoke"]`, and `false` for no argument.
+- `Bool`: the value `true` for `["smoke"]`, and `false` for no argument.
 
 ### Example
 ```julia
@@ -354,6 +364,42 @@ function numberlabel(x::Float64)::String
     end
 
     return string(x)
+end
+
+"""
+    graphwords(kind::String) -> String
+
+Return the words that a plot title or a plot legend uses for a kind of social graph, from the name of the kind in the
+settings of a case.
+
+### Arguments
+- `kind::String`: the name of the kind of social graph, `"grid"`, `"random"`, `"preferential"`, or `"smallworld"`.
+
+### Returns
+- `String`: the words of the kind of social graph, `"grid graph"`, `"random graph"`, `"preferential-attachment graph"`,
+  or `"small-world graph"`; any other name comes back unchanged.
+
+### Example
+```julia
+graphwords("preferential")   # "preferential-attachment graph"
+graphwords("smallworld")     # "small-world graph"
+```
+"""
+function graphwords(kind::String)::String
+
+    # the words of each of the four kinds of social graph -
+    if (kind == "grid")
+        return "grid graph"
+    elseif (kind == "random")
+        return "random graph"
+    elseif (kind == "preferential")
+        return "preferential-attachment graph"
+    elseif (kind == "smallworld")
+        return "small-world graph"
+    end
+
+    # any other name keeps its name -
+    return kind
 end
 
 """

@@ -2,9 +2,11 @@
 # Settings.jl
 #
 # The baseline settings of the studies, and the functions that turn a table of settings into a
-# market. The baseline settings are the settings of the market of the CHEME 5800 L16a lecture, at
-# 256 x 256 traders. A study changes some fields of the baseline settings with `merge(...)` and
-# builds the market with `buildmarket(...)`. This file is included by `studies/Include.jl`.
+# market. The baseline settings are the settings of the quick start of `README.md` with 256 x 256
+# traders in place of 64 x 64, and the turnover chance 0.001 that only the exit rule "turnover"
+# uses. The settings come from the market of the CHEME 5800 L16a lecture. A study changes some
+# fields of the baseline settings with `merge(...)` and builds the market with `buildmarket(...)`.
+# This file is included by `studies/Include.jl`.
 #
 # Functions:
 #
@@ -20,7 +22,9 @@
 """
     baselinesettings() -> NamedTuple
 
-Return the baseline settings of the studies: the settings of the L16a market at 256 x 256 traders.
+Return the baseline settings of the studies: the settings of the quick start of `README.md` with 256 x 256 traders in
+place of 64 x 64, and the turnover chance 0.001 that only the exit rule `"turnover"` uses. The settings come from the
+market of the CHEME 5800 L16a lecture.
 
 ### Arguments
 - None.
@@ -41,7 +45,7 @@ settings.side   # 256
 """
 function baselinesettings()::NamedTuple
 
-    # the settings of the L16a market at 256 x 256 traders -
+    # the settings of the quick start of README.md at 256 x 256 traders, and the turnover chance -
     return (side = 256, kind = "preferential", mean_followed = 4, attention = (0.5, 1.0), rewire = 0.1, graphseed = 1,
         price = 100.0, depth = 5.0, limit_per_trader = 10 / 225,
         colors = 5, lean = 0.0, conformity = 0.0, hold = 0.0, pricesensitive = 20 / 225,
@@ -55,10 +59,10 @@ end
 Return the kind of social graph with the given name.
 
 ### Arguments
-- `name::String`: `"grid"`, `"random"`, `"preferential"`, or `"smallworld"`.
+- `name::String`: the name of the kind, `"grid"`, `"random"`, `"preferential"`, or `"smallworld"`.
 
 ### Returns
-- `AbstractSocialGraphKind`: `GridSocialGraph()`, `RandomSocialGraph()`, `PreferentialSocialGraph()`, or `SmallWorldSocialGraph()`.
+- `AbstractSocialGraphKind`: the kind of social graph, `GridSocialGraph()`, `RandomSocialGraph()`, `PreferentialSocialGraph()`, or `SmallWorldSocialGraph()`.
 
 ### Example
 ```julia
@@ -91,11 +95,11 @@ end
 Return the exit rule with the given name.
 
 ### Arguments
-- `name::String`: `"closed"`, `"empty"`, or `"turnover"`.
+- `name::String`: the name of the exit rule, `"closed"`, `"empty"`, or `"turnover"`.
 - `chance::Float64`: the chance that a player leaves in a step; the exit rule `"turnover"` uses it, and the other two exit rules ignore it.
 
 ### Returns
-- `AbstractExitRule`: `NoExit()`, `ExitWhenEmpty()`, or `RandomTurnover(chance)`.
+- `AbstractExitRule`: the exit rule, `NoExit()`, `ExitWhenEmpty()`, or `RandomTurnover(chance)`.
 
 ### Example
 ```julia
@@ -126,10 +130,10 @@ end
 Return the bin rounding with the given name.
 
 ### Arguments
-- `name::String`: `"zero"` or `"down"`.
+- `name::String`: the name of the bin rounding, `"zero"` or `"down"`.
 
 ### Returns
-- `AbstractBinRounding`: `RoundHalfTowardZero()` for `"zero"`, or `RoundHalfDown()` for `"down"`.
+- `AbstractBinRounding`: the bin rounding, `RoundHalfTowardZero()` for `"zero"`, or `RoundHalfDown()` for `"down"`.
 
 ### Example
 ```julia
