@@ -54,4 +54,28 @@
     @test runcases(cases, out; binevery = 50) == 1           # a case without its done file runs again
     @test_throws ArgumentError runcases(vcat(cases, cases[1:1]), mktempdir())
     @test length(codecommit()) >= 40
+
+    # a phase with an unknown field or with no steps is rejected
+    @test_throws ArgumentError runcase(s, [(steps = 60,), (steps = 60, news = 0.5)])
+    @test_throws ArgumentError runcase(s, [(lean = -1.0,)])
+
+    # the lean of a phase carries into the next phase
+    three = runcase(s, [(steps = 40,), (steps = 40, lean = -1.0), (steps = 40,)]; binevery = 50)
+    m3 = buildmarket(s)
+    a = simulate(m3, 40; leavers = false).record
+    setentrymix!(m3, buildentrymix(merge(s, (lean = -1.0,))))
+    b = simulate(m3, 40; leavers = false).record
+    c = simulate(m3, 40; leavers = false).record
+    @test three.record == vcat(a, b, c)
+
+    # phaseends reads in-memory phases
+    @test phaseends([(steps = 60,), (steps = 60, lean = -1.0)]) == [60, 120]
+
+    # a folder without done does not load, and a save over a finished folder loads
+    rm(joinpath(folder, "two", "done"))
+    @test_throws ArgumentError loadcase(joinpath(folder, "two"))
+    savecase(joinpath(folder, "two"), case, two, "abc1234")
+    savecase(joinpath(folder, "two"), case, result, "abc1234")
+    again = loadcase(joinpath(folder, "two"))
+    @test again.record == result.record && again.bins == result.bins
 end

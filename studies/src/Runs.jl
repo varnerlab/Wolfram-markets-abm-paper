@@ -65,7 +65,7 @@ end
 Return the last step of each phase: the running sums of the field `steps` of the phases.
 
 ### Arguments
-- `phases::Vector`: the phases, each a NamedTuple or a Dict (as `loadcase(...)` returns) with the field `steps`.
+- `phases::Vector`: the phases, each a NamedTuple with the field `steps`, or a Dict with the key `"steps"` (as `loadcase(...)` returns).
 
 ### Returns
 - `Vector{Int64}`: the last step of each phase, for example `[10000, 20000]` for two phases of 10000 steps.
@@ -81,7 +81,11 @@ function phaseends(phases::Vector)::Vector{Int64}
     ends = Int64[]
     total = 0
     for phase in phases
-        total += phase["steps"]
+        if (phase isa NamedTuple)
+            total += phase.steps
+        else
+            total += phase["steps"]
+        end
         push!(ends, total)
     end
     return ends
@@ -122,10 +126,12 @@ end
     runcase(settings::NamedTuple, phases::Vector; snapshots::Vector{Int64} = Int64[], binevery::Int64 = 500) -> NamedTuple
 
 Run one market through a list of phases. The function builds the market from the settings merged with the first
-phase. Before each later phase, it sets the entry mix and the starting budget of new players from the settings
-merged with that phase. Inside a phase, it runs the market in pieces that end at every step that is a multiple of
-`binevery` and at the last step of the phase, and it reads the bin shares, the share of players in each of the nine
-bins of the order size, after each piece. The record equals the record of one call of `simulate(...)` when the
+phase. Before each later phase, the function sets the entry mix and the starting budget of new players from the
+settings merged with every phase up to and including that phase. Inside a phase, the function runs the market in
+pieces that end at every step that is a multiple of `binevery` and at the last step of the phase. After each piece,
+the function reads the bin shares: the shares of players in each of the nine bins from -4 to 4, where the bin of a
+player is the rounded sum, rescaled to the range -4 to 4, of the intentions (Buy 1, Hold 0, Sell -1) that the traders
+whom the player follows showed in the last step. The record equals the record of one call of `simulate(...)` when the
 phases change no setting.
 
 ### Arguments
@@ -147,7 +153,8 @@ result.bins.step   # [50, 100, 120]
 ```
 
 ### Throws
-- `ArgumentError`: when `phases` is empty or `binevery` is less than 1.
+- `ArgumentError`: when `phases` is empty, when `binevery` is less than 1, when a phase has no field `steps`, or when a phase
+  has a field other than `steps`, `lean`, `conformity`, `hold`, `pricesensitive`, `cash`, and `holdings`.
 """
 function runcase(settings::NamedTuple, phases::Vector; snapshots::Vector{Int64} = Int64[], binevery::Int64 = 500)::NamedTuple
 
@@ -157,6 +164,19 @@ function runcase(settings::NamedTuple, phases::Vector; snapshots::Vector{Int64} 
     end
     if (binevery < 1)
         throw(ArgumentError("binevery must be at least 1, but it is $(binevery)"))
+    end
+
+    # check the field names of every phase, because a field outside the allowed names would be saved but have no effect -
+    allowed = (:steps, :lean, :conformity, :hold, :pricesensitive, :cash, :holdings)
+    for phase in phases
+        if (haskey(phase, :steps) == false)
+            throw(ArgumentError("a phase needs the field steps"))
+        end
+        for name in keys(phase)
+            if ((name in allowed) == false)
+                throw(ArgumentError("a phase has the field $(name), but the allowed fields are steps, lean, conformity, hold, pricesensitive, cash, and holdings; put any other setting in the settings"))
+            end
+        end
     end
 
     # build the market from the settings merged with the first phase -
@@ -207,7 +227,7 @@ end
 """
     savecase(folder::String, case::NamedTuple, result::NamedTuple, commit::String) -> String
 
-Save a case and its result into the folder `folder`: the files of `saverun(...)`, the file `bins.csv`, the file
+Save a case and its result into the folder `folder`: first the function removes the file `done` of an earlier save, then it writes the files of `saverun(...)`, the file `bins.csv`, the file
 `settings.toml`, and last the empty file `done`, which marks the case as finished. The file `settings.toml` holds
 the table `settings` (the settings of the case, with each tuple as an array), the array of tables `phases`, and the
 table `provenance` with the fields `name`, `commit`, and `julia`, the version of Julia.
@@ -227,6 +247,10 @@ savecase("runs/two", case, result, codecommit())
 ```
 """
 function savecase(folder::String, case::NamedTuple, result::NamedTuple, commit::String)::String
+
+    # remove the file done of an earlier save, so that a failed save does not leave a finished mark -
+    mkpath(folder)
+    rm(joinpath(folder, "done"); force = true)
 
     # the files of the run -
     saverun(folder, result)
@@ -262,6 +286,9 @@ Read a case that `savecase(...)` saved into the folder `folder`.
 - `NamedTuple`: the fields `settings`, the Dict of the table `settings`; `phases`, the Vector of Dicts of the
   array of tables `phases`; `record`, the record of the run; and `bins`, the table of bin shares.
 
+### Throws
+- `ArgumentError`: when the folder holds no file `done`, because a save of the case did not finish.
+
 ### Example
 ```julia
 loaded = loadcase("runs/two");
@@ -269,6 +296,11 @@ phaseends(loaded.phases)   # [60, 120]
 ```
 """
 function loadcase(folder::String)::NamedTuple
+
+    # a folder without the file done holds a save that did not finish -
+    if (isfile(joinpath(folder, "done")) == false)
+        throw(ArgumentError("the folder $(folder) holds no file done, so its save did not finish"))
+    end
 
     # the settings and the phases -
     document = TOML.parsefile(joinpath(folder, "settings.toml"))
