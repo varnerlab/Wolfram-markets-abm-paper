@@ -227,3 +227,288 @@ include(joinpath(@__DIR__, "..", "pilots", "pilot1-social-effect.jl"))
     # two rows with the same factors are rejected
     @test_throws ArgumentError pilot1verdict(vcat(made, made[1:1, :]))
 end
+
+include(joinpath(@__DIR__, "..", "pilots", "pilot2-return-level.jl"))
+
+@testset "pilot2" begin
+
+    # the 144 cases, each with its own name, 24 for each budget, in the order of the budgets
+    cases = pilot2cases()
+    @test length(cases) == 144
+    casenames = [case.name for case in cases]
+    @test length(unique(casenames)) == 144
+    budgetlabels = [case.factors.budget for case in cases]
+    @test unique(budgetlabels) == ["base", "c2000", "c500", "c2000s20", "new2000", "new500"]
+    for label in ["base", "c2000", "c500", "c2000s20", "new2000", "new500"]
+        @test count(==(label), budgetlabels) == 24
+    end
+
+    # the first case: budget base, h = -0.5, q = 20/225, preferential graph, replicate 1, the baseline settings
+    c1 = cases[1]
+    @test c1.name == "base-h-0.5-q20-preferential-r1"
+    @test c1.settings == baselinesettings()
+    @test c1.settings.side == 256 && c1.settings.exit == "empty" && c1.settings.conformity == 0.0
+    @test c1.settings.price == 100.0 && c1.settings.pricesensitive == 20 / 225
+    @test c1.settings.cash == 1000.0 && c1.settings.holdings == 10
+    @test c1.settings.kind == "preferential" && c1.settings.seed == 1 && c1.settings.graphseed == 1
+    @test length(c1.phases) == 3
+    @test c1.phases[1] == (steps = 5000,)
+    @test c1.phases[2] == (steps = 2000, lean = -0.5)
+    @test c1.phases[3] == (steps = 18000, lean = 0.0)
+    @test c1.snapshots == [5000, 7000, 25000]
+    @test c1.factors == (budget = "base", h = -0.5, q = 20 / 225, kind = "preferential", r = 1, target = 100.0)
+
+    # the order of the cases: budget, then h, then q, then the graph, then the replicate
+    @test cases[2].name == "base-h-0.5-q20-preferential-r2"
+    @test cases[3].name == "base-h-0.5-q20-grid-r1"
+    @test cases[5].name == "base-h-0.5-q0-preferential-r1"
+    @test cases[9].name == "base-h0-q20-preferential-r1"
+    @test cases[17].name == "base-h0.5-q20-preferential-r1"
+    @test cases[25].name == "c2000-h-0.5-q20-preferential-r1"
+    @test cases[121].name == "new500-h-0.5-q20-preferential-r1"
+
+    # every case: the factors agree with the settings and the phases, and phase 3 ends the lean
+    @test all([case.settings.exit == "empty" && case.settings.conformity == 0.0 for case in cases])
+    @test all([case.settings.price == 100.0 for case in cases])
+    @test all([case.settings.pricesensitive == case.factors.q for case in cases])
+    @test all([case.settings.kind == case.factors.kind for case in cases])
+    @test all([case.settings.seed == case.factors.r && case.settings.graphseed == case.factors.r for case in cases])
+    @test all([case.phases[2].lean == case.factors.h for case in cases])
+    @test all([case.phases[3] == (steps = 18000, lean = 0.0) for case in cases])
+    @test all([case.phases[1] == (steps = 5000,) for case in cases])
+    @test sort(unique([case.factors.q for case in cases])) == [0.0, 20 / 225]
+
+    # each budget: the cash and shares of the starting players, the budget of phase 2, and the target
+    for case in cases
+        s = case.settings
+        label = case.factors.budget
+        target = case.factors.target
+        if (label == "base")
+            @test s.cash == 1000.0 && s.holdings == 10 && keys(case.phases[2]) == (:steps, :lean) && target == 100.0
+        elseif (label == "c2000")
+            @test s.cash == 2000.0 && s.holdings == 10 && keys(case.phases[2]) == (:steps, :lean) && target == 200.0
+        elseif (label == "c500")
+            @test s.cash == 500.0 && s.holdings == 10 && keys(case.phases[2]) == (:steps, :lean) && target == 50.0
+        elseif (label == "c2000s20")
+            @test s.cash == 2000.0 && s.holdings == 20 && keys(case.phases[2]) == (:steps, :lean) && target == 100.0
+        elseif (label == "new2000")
+            @test s.cash == 1000.0 && s.holdings == 10 && target == 200.0
+            @test keys(case.phases[2]) == (:steps, :lean, :cash, :holdings)
+            @test case.phases[2].cash == 2000.0 && case.phases[2].holdings == 10
+        else
+            @test label == "new500" && s.cash == 1000.0 && s.holdings == 10 && target == 50.0
+            @test keys(case.phases[2]) == (:steps, :lean, :cash, :holdings)
+            @test case.phases[2].cash == 500.0 && case.phases[2].holdings == 10
+        end
+    end
+
+    # a new2000 case and a c2000s20 case, read in full
+    new2000 = cases[findfirst(==("new2000-h0.5-q0-grid-r2"), casenames)]
+    @test new2000.settings.cash == 1000.0 && new2000.settings.holdings == 10
+    @test new2000.phases[2] == (steps = 2000, lean = 0.5, cash = 2000.0, holdings = 10)
+    @test new2000.phases[3] == (steps = 18000, lean = 0.0)
+    @test new2000.settings.pricesensitive == 0.0 && new2000.settings.kind == "grid" && new2000.settings.seed == 2
+    s20 = cases[findfirst(==("c2000s20-h0-q20-preferential-r1"), casenames)]
+    @test s20.settings.cash == 2000.0 && s20.settings.holdings == 20
+    @test s20.phases == [(steps = 5000,), (steps = 2000, lean = 0.0), (steps = 18000, lean = 0.0)]
+
+    # the small cases divide every number of steps and every snapshot step by shrink
+    small = pilot2cases(; side = 16, shrink = 100)
+    @test all([[phase.steps for phase in case.phases] == [50, 20, 180] for case in small])
+    @test all([case.snapshots == [50, 70, 250] && case.settings.side == 16 for case in small])
+    @test [case.name for case in small] == casenames
+    @test_throws ArgumentError pilot2cases(; shrink = 0)
+    @test_throws ArgumentError pilot2cases(; shrink = 2001)
+
+    # the smoke run: the first 8 cases, at 16 x 16 traders and phases of 50, 20, and 180 steps, as main() runs them
+    folder = mktempdir()
+    @test runcases(small[1:8], folder; binevery = 100) == 8
+    table = pilot2summary(folder, small[1:8])
+    @test nrow(table) == 8
+    for column in ["name", "budget", "h", "q", "kind", "r", "target", "levelbefore", "priceeventend", "extreme",
+        "extremestep", "levelend", "ratio", "halfreturn", "drift", "leftevent", "leftafter", "pricesensitiveend",
+        "pricemax", "pricemin"]
+        @test column in names(table)
+    end
+    @test table.name == casenames[1:8]
+    @test all(table.levelbefore .> 0.0) && all(table.levelend .> 0.0) && all(table.pricemin .> 0.0)
+    @test all(table.ratio .≈ table.levelend ./ table.target)
+    @test all(table.drift .≈ log.(table.levelend ./ table.levelbefore))
+    @test all(51 .<= table.extremestep .<= 250)
+
+    # the summary reads the record of the first case at the windows of its phases
+    loaded = loadcase(joinpath(folder, small[1].name))
+    price = loaded.record.price
+    @test table.levelbefore[1] == median(price[41:50])
+    @test table.priceeventend[1] == price[70]
+    @test table.levelend[1] == median(price[233:250])
+    @test table.extreme[1] == price[table.extremestep[1]]
+    @test abs(table.extreme[1] - table.levelbefore[1]) == maximum(abs.(price[51:250] .- table.levelbefore[1]))
+    @test table.leftevent[1] == sum(loaded.record.left[51:70])
+    @test table.leftafter[1] == sum(loaded.record.left[71:250])
+    @test table.pricesensitiveend[1] == loaded.record.pricesensitive[250]
+    @test table.pricemax[1] == maximum(price) && table.pricemin[1] == minimum(price)
+
+    # a saved case built by hand, with phases of 50, 20, and 180 steps (ends 50, 70, 250); the values
+    # differ between the phases, and between each window and the steps next to it
+    hand = small[1]
+    price = fill(100.0, 250)
+    price[10] = 5.0                                   # the lowest price of the run, in phase 1
+    price[20] = 190.0                                 # the highest price of the run, in phase 1
+    price[41:50] = collect(91.0:100.0)                # the last fifth of phase 1: median 95.5; last tenth 98.0
+    for k in 51:70
+        price[k] = 95.5 - 2.0 * (k - 50)              # phase 2 falls from 93.5 to 55.5
+    end
+    price[60] = 15.0                                  # 80.5 from 95.5, but 85.0 from 100.0
+    for k in 71:130
+        price[k] = 55.5 + 0.5 * (k - 70)              # phase 3 rises from 56.0 to 85.5
+    end
+    price[131:232] .= 85.0
+    price[200] = 177.0                                # 81.5 from 95.5, the farthest after step 50
+    price[233:250] = collect(81.0:98.0)               # the last tenth of phase 3: median 89.5
+    left = vcat(fill(1, 50), fill(2, 20), fill(3, 180))
+    sensitive = 3 .* collect(1:250)
+    record = DataFrame(step = collect(1:250), price = price, buyshare = fill(0.1, 250), sellshare = fill(0.1, 250),
+        buys = zeros(Int64, 250), sells = zeros(Int64, 250), matched = zeros(Int64, 250), dealer = zeros(Int64, 250),
+        filled = zeros(Int64, 250), canceled = zeros(Int64, 250), rejected = zeros(Int64, 250),
+        buyqueue = zeros(Int64, 250), sellqueue = zeros(Int64, 250), left = left, canbuy = fill(0.5, 250),
+        cansell = fill(0.5, 250), pricesensitive = sensitive, panicsocial = zeros(Int64, 250),
+        meansignal = zeros(250), meanslope = zeros(250), meanholdshare = fill(1 / 3, 250))
+    bins = DataFrame(step = [50, 70, 250], sell4 = zeros(3), sell3 = zeros(3), sell2 = zeros(3), sell1 = zeros(3),
+        zero = fill(0.5, 3), buy1 = fill(0.5, 3), buy2 = zeros(3), buy3 = zeros(3), buy4 = zeros(3),
+        nonzero = fill(0.5, 3))
+    leavers = DataFrame(step = Int64[], seat = Int64[], age = Int64[], pricesensitive = Bool[], meansignal = Float64[],
+        slope = Float64[], holdshare = Float64[], rest = Float64[], cash = Float64[], holdings = Int64[])
+    result = (record = record, colorcounts = zeros(Int64, 250, 5), snapshots = NamedTuple[], leavers = leavers,
+        bins = bins)
+    handfolder = mktempdir()
+    savecase(joinpath(handfolder, hand.name), hand, result, "handmade")
+    row = pilot2summary(handfolder, [hand])[1, :]
+    @test row.name == "base-h-0.5-q20-preferential-r1"
+    @test row.budget == "base" && row.h == -0.5 && row.q == 20 / 225 && row.kind == "preferential" && row.r == 1
+    @test row.target == 100.0
+    @test row.levelbefore == 95.5
+    @test row.priceeventend == 55.5
+    @test row.extreme == 177.0
+    @test row.extremestep == 200
+    @test row.levelend == 89.5
+    @test row.ratio ≈ 0.895
+    @test row.halfreturn == 34                        # step 104, price 72.5, within 17.0 of 89.5
+    @test row.drift ≈ log(89.5 / 95.5)
+    @test row.leftevent == 40
+    @test row.leftafter == 540
+    @test row.pricesensitiveend == 750
+    @test row.pricemax == 190.0
+    @test row.pricemin == 5.0
+
+    # the same record with the lean h = 0 and a lower price at step 60: no half return, and the extreme in phase 2
+    lower = copy(record)
+    lower.price[60] = 2.0                             # 93.5 from 95.5, the farthest after step 50
+    nolean = small[9]
+    @test nolean.factors.h == 0.0
+    savecase(joinpath(handfolder, nolean.name), nolean, merge(result, (record = lower,)), "handmade")
+    row0 = pilot2summary(handfolder, [nolean])[1, :]
+    @test ismissing(row0.halfreturn)
+    @test row0.extreme == 2.0 && row0.extremestep == 60
+    @test row0.levelbefore == 95.5 && row0.levelend == 89.5 && row0.priceeventend == 55.5
+    @test row0.pricemax == 190.0 && row0.pricemin == 2.0
+
+    # the record of the first hand-built case under the budget new500: the target is the cash per share of a new
+    # player, 500 USD / 10 shares, not the cash per share of a starting player
+    new500 = small[121]
+    @test new500.factors.budget == "new500" && new500.settings.cash == 1000.0
+    savecase(joinpath(handfolder, new500.name), new500, result, "handmade")
+    row500 = pilot2summary(handfolder, [new500])[1, :]
+    @test row500.target == 50.0
+    @test row500.ratio ≈ 1.79
+    @test row500.halfreturn == 34
+
+    # a summary of a case whose saved run has other settings stops with an error
+    changed = merge(hand, (settings = merge(hand.settings, (cash = 2000.0,)),))
+    @test_throws ArgumentError pilot2summary(handfolder, [changed])
+
+    # the verdict of the smoke run: four combinations, each with the Sell lean only
+    verdict = pilot2verdict(table)
+    @test verdict isa DataFrame
+    @test nrow(verdict) == 4
+    for column in ["budget", "q", "kind", "target", "levelsell", "levelnone", "levelbuy", "ratiosell", "rationone",
+        "ratiobuy", "returns"]
+        @test column in names(verdict)
+    end
+    @test verdict.kind == ["preferential", "grid", "preferential", "grid"]
+    @test verdict.q == [20 / 225, 20 / 225, 0.0, 0.0]
+    @test verdict.levelsell[1] ≈ (table.levelend[1] + table.levelend[2]) / 2
+    @test verdict.ratiosell[1] ≈ verdict.levelsell[1] / 100.0
+    @test all(ismissing.(verdict.levelnone)) && all(ismissing.(verdict.levelbuy)) && all(ismissing.(verdict.returns))
+
+    # the plots of the smoke run: the price plot for each chance q and the plot of the level against the target
+    paths = pilot2plots(folder, table)
+    @test length(paths) == 3
+    @test all(isfile.(paths))
+    @test all(endswith.(paths, ".png"))
+
+    # the verdict arithmetic on a made-up summary
+    made = DataFrame(budget = String[], h = Float64[], q = Float64[], kind = String[], r = Int64[],
+        target = Float64[], levelend = Float64[])
+
+    # base, q = 20/225, preferential: ratios 1.0, 0.8, and 1.25, the last two at the ends of the range
+    push!(made, ("base", -0.5, 20 / 225, "preferential", 1, 100.0, 90.0))
+    push!(made, ("base", -0.5, 20 / 225, "preferential", 2, 100.0, 110.0))
+    push!(made, ("base", 0.0, 20 / 225, "preferential", 1, 100.0, 80.0))
+    push!(made, ("base", 0.0, 20 / 225, "preferential", 2, 100.0, 80.0))
+    push!(made, ("base", 0.5, 20 / 225, "preferential", 1, 100.0, 120.0))
+    push!(made, ("base", 0.5, 20 / 225, "preferential", 2, 100.0, 130.0))
+
+    # c2000, q = 0, grid: the Buy lean ends at 1.255 times the target, just above the range
+    push!(made, ("c2000", -0.5, 0.0, "grid", 1, 200.0, 150.0))
+    push!(made, ("c2000", -0.5, 0.0, "grid", 2, 200.0, 170.0))
+    push!(made, ("c2000", 0.0, 0.0, "grid", 1, 200.0, 200.0))
+    push!(made, ("c2000", 0.0, 0.0, "grid", 2, 200.0, 220.0))
+    push!(made, ("c2000", 0.5, 0.0, "grid", 1, 200.0, 250.0))
+    push!(made, ("c2000", 0.5, 0.0, "grid", 2, 200.0, 252.0))
+
+    # c500, q = 20/225, grid: the Sell lean ends at 0.795 times the target, just below the range
+    push!(made, ("c500", -0.5, 20 / 225, "grid", 1, 50.0, 39.5))
+    push!(made, ("c500", -0.5, 20 / 225, "grid", 2, 50.0, 40.0))
+    push!(made, ("c500", 0.0, 20 / 225, "grid", 1, 50.0, 50.0))
+    push!(made, ("c500", 0.0, 20 / 225, "grid", 2, 50.0, 50.0))
+    push!(made, ("c500", 0.5, 20 / 225, "grid", 1, 50.0, 55.0))
+    push!(made, ("c500", 0.5, 20 / 225, "grid", 2, 50.0, 45.0))
+
+    # new2000, q = 20/225, preferential: replicate 2 of the Buy lean is absent
+    push!(made, ("new2000", -0.5, 20 / 225, "preferential", 1, 200.0, 180.0))
+    push!(made, ("new2000", -0.5, 20 / 225, "preferential", 2, 200.0, 220.0))
+    push!(made, ("new2000", 0.0, 20 / 225, "preferential", 1, 200.0, 190.0))
+    push!(made, ("new2000", 0.0, 20 / 225, "preferential", 2, 200.0, 210.0))
+    push!(made, ("new2000", 0.5, 20 / 225, "preferential", 1, 200.0, 200.0))
+
+    v = pilot2verdict(made)
+    @test nrow(v) == 4
+    @test v.budget == ["base", "c2000", "c500", "new2000"]
+    @test v.q == [20 / 225, 0.0, 20 / 225, 20 / 225]
+    @test v.kind == ["preferential", "grid", "grid", "preferential"]
+    @test v.target == [100.0, 200.0, 50.0, 200.0]
+
+    # the means over the replicates and the ratios; 0.8 and 1.25 lie inside the range
+    @test v.levelsell[1] ≈ 100.0 && v.levelnone[1] ≈ 80.0 && v.levelbuy[1] ≈ 125.0
+    @test v.ratiosell[1] ≈ 1.0 && v.rationone[1] == 0.8 && v.ratiobuy[1] == 1.25
+    @test v.returns[1] === true
+
+    # a ratio just above 1.25 and a ratio just below 0.8
+    @test v.ratiosell[2] == 0.8 && v.rationone[2] ≈ 1.05 && v.ratiobuy[2] ≈ 1.255
+    @test v.returns[2] === false
+    @test v.ratiosell[3] ≈ 0.795 && v.rationone[3] ≈ 1.0 && v.ratiobuy[3] ≈ 1.0
+    @test v.returns[3] === false
+
+    # a replicate is absent: the level, the ratio, and returns are missing, and the other leans keep their values
+    @test v.levelsell[4] ≈ 200.0 && v.levelnone[4] ≈ 200.0 && v.ratiosell[4] ≈ 1.0
+    @test ismissing(v.levelbuy[4]) && ismissing(v.ratiobuy[4]) && ismissing(v.returns[4])
+
+    # the level plot draws a made-up summary, and skips a summary with no row
+    levelpath = joinpath(mktempdir(), "pilot2-level-target.png")
+    @test pilot2levelplot(made, levelpath) == true && isfile(levelpath)
+    @test pilot2levelplot(made[1:0, :], joinpath(mktempdir(), "none.png")) == false
+
+    # two rows with the same factors are rejected
+    @test_throws ArgumentError pilot2verdict(vcat(made, made[1:1, :]))
+end
