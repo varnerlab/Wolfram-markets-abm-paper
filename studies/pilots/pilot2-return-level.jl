@@ -428,17 +428,29 @@ function pilot2row(case::NamedTuple, loaded::NamedTuple)::NamedTuple
     T2 = ends[2]
     T3 = ends[3]
 
-    # the last fifth of phase 1 and the last tenth of phase 3, placed from the phase ends -
+    # the last fifth of phase 1 and the last tenth of phase 3, placed from the phase ends, and the tenth of phase 3
+    # just before its last tenth -
     before = lastpart(T1, T1, 5)
     after = lastpart(T3, T3 - T2, 10)
+    previous = (first(after) - length(after)):(first(after) - 1)
 
     # the median price before the lean, the price at the end of the lean, and the median price at the end -
     levelbefore = windowmedian(price, before)
     priceeventend = price[T2]
     levelend = windowmedian(price, after)
 
+    # how far the lean moved the price by the end of phase 2, and the price farthest from the level before the lean
+    # over phase 2 only -
+    eventmove = log(priceeventend / levelbefore)
+    (eventextreme, eventextremestep) = pilot2extreme(price, levelbefore, (T1 + 1):T2)
+
     # the price farthest from the level before the lean, over every step after phase 1 -
     (extreme, extremestep) = pilot2extreme(price, levelbefore, (T1 + 1):T3)
+
+    # the median price over the tenth of phase 3 before its last tenth, and the log change from that tenth to the last
+    # tenth, which shows whether the price is still moving at the end of the run -
+    levelprev = windowmedian(price, previous)
+    trendend = log(levelend / levelprev)
 
     # the level at the end against the cash per share of a new player, and against the level before the lean -
     factors = case.factors
@@ -463,10 +475,11 @@ function pilot2row(case::NamedTuple, loaded::NamedTuple)::NamedTuple
 
     # collect the row -
     return (name = case.name, budget = factors.budget, h = factors.h, q = factors.q, kind = factors.kind, r = factors.r,
-        target = factors.target, levelbefore = levelbefore, priceeventend = priceeventend, extreme = extreme,
-        extremestep = extremestep, levelend = levelend, ratio = ratio, halfreturn = halfreturn, drift = drift,
-        leftevent = leftevent, leftafter = leftafter, pricesensitiveend = pricesensitiveend, pricemax = pricemax,
-        pricemin = pricemin)
+        target = factors.target, levelbefore = levelbefore, priceeventend = priceeventend, eventmove = eventmove,
+        eventextreme = eventextreme, eventextremestep = eventextremestep, extreme = extreme, extremestep = extremestep,
+        levelprev = levelprev, levelend = levelend, trendend = trendend, ratio = ratio, halfreturn = halfreturn,
+        drift = drift, leftevent = leftevent, leftafter = leftafter, pricesensitiveend = pricesensitiveend,
+        pricemax = pricemax, pricemin = pricemin)
 end
 
 """
@@ -476,8 +489,9 @@ Return the summary table of pilot 2, one row per case, read from the runs that `
 `folder`. Before the function reads a case, the function `checksavedcase(...)` checks that the saved settings and the
 saved phases equal the settings and the phases of the case. T1, T2, and T3 are the last steps of phases 1, 2, and 3,
 from `phaseends(...)`; phase 2 holds the lean h, and phase 3 has no lean. The last fifth of phase 1 is the window
-`lastpart(T1, T1, 5)`, and the last tenth of phase 3 is the window `lastpart(T3, T3 - T2, 10)`. The columns of the
-summary table are:
+`lastpart(T1, T1, 5)`, the last tenth of phase 3 is the window `w = lastpart(T3, T3 - T2, 10)`, and the tenth of
+phase 3 before its last tenth is the steps `first(w) - length(w)` to `first(w) - 1`. The columns of the summary table
+are:
 
 - `name`: the name of the case, which is also the name of its folder.
 - `budget`, `h`, `q`, `kind`, `r`: the factors of the case, from the field `factors` of the case. The budget is the
@@ -487,9 +501,14 @@ summary table are:
   starting shares.
 - `levelbefore`: the median price over the last fifth of phase 1.
 - `priceeventend`: the price at T2, the last step of the lean.
-- `extreme`, `extremestep`: the price farthest from `levelbefore`, the largest `abs(price - levelbefore)`, over the
-  steps T1 + 1 to T3, and its step.
+- `eventmove`: how far the lean moved the price by the end of phase 2, `log(priceeventend / levelbefore)`.
+- `eventextreme`, `eventextremestep`: the price farthest from `levelbefore`, the largest `abs(price - levelbefore)`,
+  over phase 2 only, the steps T1 + 1 to T2, and its step.
+- `extreme`, `extremestep`: the price farthest from `levelbefore` over the steps T1 + 1 to T3, and its step.
+- `levelprev`: the median price over the tenth of phase 3 before its last tenth.
 - `levelend`: the median price over the last tenth of phase 3.
+- `trendend`: the log change from the tenth before the last tenth of phase 3 to the last tenth,
+  `log(levelend / levelprev)`, which shows whether the price is still moving at the end of the run.
 - `ratio`: the level at the end against the target, `levelend / target`.
 - `halfreturn`: the value of `halfreturnstep(price, levelend, T2)`, the number of steps after T2 until the price has
   covered half of the distance from its value at T2 to `levelend`; `missing` when the lean h is 0, and `missing` when
@@ -524,10 +543,11 @@ function pilot2summary(folder::String, cases::Vector)::DataFrame
 
     # the summary table, with a column type for each column -
     table = DataFrame(name = String[], budget = String[], h = Float64[], q = Float64[], kind = String[], r = Int64[],
-        target = Float64[], levelbefore = Float64[], priceeventend = Float64[], extreme = Float64[],
-        extremestep = Int64[], levelend = Float64[], ratio = Float64[], halfreturn = Union{Missing, Int64}[],
-        drift = Float64[], leftevent = Int64[], leftafter = Int64[], pricesensitiveend = Int64[],
-        pricemax = Float64[], pricemin = Float64[])
+        target = Float64[], levelbefore = Float64[], priceeventend = Float64[], eventmove = Float64[],
+        eventextreme = Float64[], eventextremestep = Int64[], extreme = Float64[], extremestep = Int64[],
+        levelprev = Float64[], levelend = Float64[], trendend = Float64[], ratio = Float64[],
+        halfreturn = Union{Missing, Int64}[], drift = Float64[], leftevent = Int64[], leftafter = Int64[],
+        pricesensitiveend = Int64[], pricemax = Float64[], pricemin = Float64[])
 
     # read each case, check that its saved run matches it, and add its row -
     for case in cases
@@ -554,18 +574,26 @@ replicates are the values of the column `r` of the whole summary table. The colu
 - `ratiosell`, `rationone`, `ratiobuy`: each of the three levels divided by `target`.
 - `returns`: `true` when all three ratios lie in the closed range from 0.8 to 1.25, that is, when the price ends near
   the cash per share of a new player after a Sell lean, with no lean, and after a Buy lean; `false` otherwise.
+- `movesell`, `movebuy`: the mean over the replicates of `eventmove`, how far the lean moved the price by the end of
+  phase 2, for the lean h = -0.5 and h = 0.5. A ratio near 1 after a lean that hardly moved the price says that the
+  price never left the level, not that the price returned to the level.
+- `trendsell`, `trendnone`, `trendbuy`: the mean over the replicates of `trendend`, the log change between the last two
+  tenths of phase 3, for the lean h = -0.5, h = 0, and h = 0.5, in that order.
+- `settled`: `true` when all three trends lie in the closed range from -0.01 to 0.01, that is, when the price no
+  longer moves at the end of the run after any of the three leans; `false` otherwise.
 
 A column whose value needs a case that the summary table does not hold is `missing`, and so is `returns` when one of
-the three ratios is `missing`, so a summary of a smoke run, in which some cases are absent, gives a verdict table
-without an error.
+the three ratios is `missing`, and `settled` when one of the three trends is `missing`, so a summary of a smoke run,
+in which some cases are absent, gives a verdict table without an error.
 
 ### Arguments
-- `summary::DataFrame`: a table with the columns `budget`, `h`, `q`, `kind`, `r`, `target`, and `levelend`, for
-  example the summary table of `pilot2summary(...)`.
+- `summary::DataFrame`: a table with the columns `budget`, `h`, `q`, `kind`, `r`, `target`, `levelend`, `eventmove`,
+  and `trendend`, for example the summary table of `pilot2summary(...)`.
 
 ### Returns
 - `DataFrame`: the verdict table, with the columns `budget`, `q`, `kind`, `target`, `levelsell`, `levelnone`,
-  `levelbuy`, `ratiosell`, `rationone`, `ratiobuy`, and `returns`.
+  `levelbuy`, `ratiosell`, `rationone`, `ratiobuy`, `returns`, `movesell`, `movebuy`, `trendsell`, `trendnone`,
+  `trendbuy`, and `settled`.
 
 ### Example
 ```julia
@@ -574,7 +602,7 @@ verdict = pilot2verdict(pilot2summary(folder, cases));
 
 ### Throws
 - `ArgumentError`: when two rows of the summary table have the same factors, or when the summary table lacks one of
-  the seven columns that the verdict reads.
+  the nine columns that the verdict reads.
 """
 function pilot2verdict(summary::DataFrame)::DataFrame
 
@@ -597,7 +625,10 @@ function pilot2verdict(summary::DataFrame)::DataFrame
     verdict = DataFrame(budget = String[], q = Float64[], kind = String[], target = Float64[],
         levelsell = Union{Missing, Float64}[], levelnone = Union{Missing, Float64}[],
         levelbuy = Union{Missing, Float64}[], ratiosell = Union{Missing, Float64}[],
-        rationone = Union{Missing, Float64}[], ratiobuy = Union{Missing, Float64}[], returns = Union{Missing, Bool}[])
+        rationone = Union{Missing, Float64}[], ratiobuy = Union{Missing, Float64}[], returns = Union{Missing, Bool}[],
+        movesell = Union{Missing, Float64}[], movebuy = Union{Missing, Float64}[],
+        trendsell = Union{Missing, Float64}[], trendnone = Union{Missing, Float64}[],
+        trendbuy = Union{Missing, Float64}[], settled = Union{Missing, Bool}[])
 
     # one row for each combination -
     for combination in combinations
@@ -606,19 +637,29 @@ function pilot2verdict(summary::DataFrame)::DataFrame
         (budget, q, kind) = combination
         target = targets[combination]
 
-        # the mean over the replicates of the level at the end, and its ratio to the target, for each lean h -
+        # the means over the replicates of the level at the end, the move during the lean, and the trend at the end,
+        # and the ratio of the level to the target, for each lean h -
         levels = Union{Missing, Float64}[]
         ratios = Union{Missing, Float64}[]
+        moves = Union{Missing, Float64}[]
+        trends = Union{Missing, Float64}[]
         for h in [-0.5, 0.0, 0.5]
             values = Union{Missing, Float64}[]
+            eventmoves = Union{Missing, Float64}[]
+            endtrends = Union{Missing, Float64}[]
             for r in replicates
-                push!(values, factorvalue(summary, index, (budget, h, q, kind, r), :levelend))
+                key = (budget, h, q, kind, r)
+                push!(values, factorvalue(summary, index, key, :levelend))
+                push!(eventmoves, factorvalue(summary, index, key, :eventmove))
+                push!(endtrends, factorvalue(summary, index, key, :trendend))
             end
 
             # mean(...) gives missing when a replicate is absent, and so does the ratio -
             level = mean(values)
             push!(levels, level)
             push!(ratios, level / target)
+            push!(moves, mean(eventmoves))
+            push!(trends, mean(endtrends))
         end
 
         # check whether every lean h has its ratio -
@@ -640,10 +681,28 @@ function pilot2verdict(summary::DataFrame)::DataFrame
             end
         end
 
-        # collect the row -
+        # settled: every trend is known and lies in the closed range from -0.01 to 0.01 -
+        settled = missing
+        known = true
+        for trend in trends
+            if (ismissing(trend) == true)
+                known = false
+            end
+        end
+        if (known == true)
+            settled = true
+            for trend in trends
+                if (abs(trend) > 0.01)
+                    settled = false
+                end
+            end
+        end
+
+        # collect the row; the move of the lean h = 0 is not a column, because no lean moved the price -
         push!(verdict, (budget = budget, q = q, kind = kind, target = target, levelsell = levels[1],
             levelnone = levels[2], levelbuy = levels[3], ratiosell = ratios[1], rationone = ratios[2],
-            ratiobuy = ratios[3], returns = returns))
+            ratiobuy = ratios[3], returns = returns, movesell = moves[1], movebuy = moves[3], trendsell = trends[1],
+            trendnone = trends[2], trendbuy = trends[3], settled = settled))
     end
 
     return verdict

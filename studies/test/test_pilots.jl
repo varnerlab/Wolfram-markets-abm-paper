@@ -349,6 +349,17 @@ include(joinpath(@__DIR__, "..", "pilots", "pilot2-return-level.jl"))
     @test table.pricesensitiveend[1] == loaded.record.pricesensitive[250]
     @test table.pricemax[1] == maximum(price) && table.pricemin[1] == minimum(price)
 
+    # the columns of the excursion during the lean and of the trend at the end, read against the same record
+    for column in ["eventmove", "eventextreme", "eventextremestep", "levelprev", "trendend"]
+        @test column in names(table)
+    end
+    @test table.eventmove[1] ≈ log(price[70] / table.levelbefore[1])
+    @test 51 <= table.eventextremestep[1] <= 70
+    @test table.eventextreme[1] == price[table.eventextremestep[1]]
+    @test abs(table.eventextreme[1] - table.levelbefore[1]) == maximum(abs.(price[51:70] .- table.levelbefore[1]))
+    @test table.levelprev[1] == median(price[215:232])
+    @test table.trendend[1] ≈ log(table.levelend[1] / table.levelprev[1])
+
     # a saved case built by hand, with phases of 50, 20, and 180 steps (ends 50, 70, 250); the values
     # differ between the phases, and between each window and the steps next to it
     hand = small[1]
@@ -363,7 +374,10 @@ include(joinpath(@__DIR__, "..", "pilots", "pilot2-return-level.jl"))
     for k in 71:130
         price[k] = 55.5 + 0.5 * (k - 70)              # phase 3 rises from 56.0 to 85.5
     end
-    price[131:232] .= 85.0
+    price[131:204] .= 85.0
+    for k in 205:232
+        price[k] = 60.0 + (k - 205)                   # 60.0 to 87.0; steps 215 to 232 hold 70.0 to 87.0, median 78.5
+    end
     price[200] = 177.0                                # 81.5 from 95.5, the farthest after step 50
     price[233:250] = collect(81.0:98.0)               # the last tenth of phase 3: median 89.5
     left = vcat(fill(1, 50), fill(2, 20), fill(3, 180))
@@ -400,6 +414,11 @@ include(joinpath(@__DIR__, "..", "pilots", "pilot2-return-level.jl"))
     @test row.pricesensitiveend == 750
     @test row.pricemax == 190.0
     @test row.pricemin == 5.0
+    @test row.eventmove ≈ log(55.5 / 95.5)
+    @test row.eventextreme == 15.0                    # the farthest from 95.5 over steps 51 to 70 only
+    @test row.eventextremestep == 60
+    @test row.levelprev == 78.5                       # steps 215 to 232; one step earlier gives 77.5, later 79.5
+    @test row.trendend ≈ log(89.5 / 78.5)
 
     # the same record with the lean h = 0 and a lower price at step 60: no half return, and the extreme in phase 2
     lower = copy(record)
@@ -412,6 +431,8 @@ include(joinpath(@__DIR__, "..", "pilots", "pilot2-return-level.jl"))
     @test row0.extreme == 2.0 && row0.extremestep == 60
     @test row0.levelbefore == 95.5 && row0.levelend == 89.5 && row0.priceeventend == 55.5
     @test row0.pricemax == 190.0 && row0.pricemin == 2.0
+    @test row0.eventextreme == 2.0 && row0.eventextremestep == 60
+    @test row0.levelprev == 78.5 && row0.trendend ≈ log(89.5 / 78.5)
 
     # the record of the first hand-built case under the budget new500: the target is the cash per share of a new
     # player, 500 USD / 10 shares, not the cash per share of a starting player
@@ -440,6 +461,12 @@ include(joinpath(@__DIR__, "..", "pilots", "pilot2-return-level.jl"))
     @test verdict.levelsell[1] ≈ (table.levelend[1] + table.levelend[2]) / 2
     @test verdict.ratiosell[1] ≈ verdict.levelsell[1] / 100.0
     @test all(ismissing.(verdict.levelnone)) && all(ismissing.(verdict.levelbuy)) && all(ismissing.(verdict.returns))
+    for column in ["movesell", "movebuy", "trendsell", "trendnone", "trendbuy", "settled"]
+        @test column in names(verdict)
+    end
+    @test verdict.movesell[1] ≈ (table.eventmove[1] + table.eventmove[2]) / 2
+    @test verdict.trendsell[1] ≈ (table.trendend[1] + table.trendend[2]) / 2
+    @test all(ismissing.(verdict.movebuy)) && all(ismissing.(verdict.trendnone)) && all(ismissing.(verdict.settled))
 
     # the plots of the smoke run: the price plot for each chance q and the plot of the level against the target
     paths = pilot2plots(folder, table)
@@ -449,38 +476,38 @@ include(joinpath(@__DIR__, "..", "pilots", "pilot2-return-level.jl"))
 
     # the verdict arithmetic on a made-up summary
     made = DataFrame(budget = String[], h = Float64[], q = Float64[], kind = String[], r = Int64[],
-        target = Float64[], levelend = Float64[])
+        target = Float64[], levelend = Float64[], eventmove = Float64[], trendend = Float64[])
 
     # base, q = 20/225, preferential: ratios 1.0, 0.8, and 1.25, the last two at the ends of the range
-    push!(made, ("base", -0.5, 20 / 225, "preferential", 1, 100.0, 90.0))
-    push!(made, ("base", -0.5, 20 / 225, "preferential", 2, 100.0, 110.0))
-    push!(made, ("base", 0.0, 20 / 225, "preferential", 1, 100.0, 80.0))
-    push!(made, ("base", 0.0, 20 / 225, "preferential", 2, 100.0, 80.0))
-    push!(made, ("base", 0.5, 20 / 225, "preferential", 1, 100.0, 120.0))
-    push!(made, ("base", 0.5, 20 / 225, "preferential", 2, 100.0, 130.0))
+    push!(made, ("base", -0.5, 20 / 225, "preferential", 1, 100.0, 90.0, -0.2, 0.005))
+    push!(made, ("base", -0.5, 20 / 225, "preferential", 2, 100.0, 110.0, -0.4, -0.005))
+    push!(made, ("base", 0.0, 20 / 225, "preferential", 1, 100.0, 80.0, 0.0, 0.01))
+    push!(made, ("base", 0.0, 20 / 225, "preferential", 2, 100.0, 80.0, 0.0, 0.01))
+    push!(made, ("base", 0.5, 20 / 225, "preferential", 1, 100.0, 120.0, 0.1, -0.01))
+    push!(made, ("base", 0.5, 20 / 225, "preferential", 2, 100.0, 130.0, 0.3, -0.01))
 
     # c2000, q = 0, grid: the Buy lean ends at 1.255 times the target, just above the range
-    push!(made, ("c2000", -0.5, 0.0, "grid", 1, 200.0, 150.0))
-    push!(made, ("c2000", -0.5, 0.0, "grid", 2, 200.0, 170.0))
-    push!(made, ("c2000", 0.0, 0.0, "grid", 1, 200.0, 200.0))
-    push!(made, ("c2000", 0.0, 0.0, "grid", 2, 200.0, 220.0))
-    push!(made, ("c2000", 0.5, 0.0, "grid", 1, 200.0, 250.0))
-    push!(made, ("c2000", 0.5, 0.0, "grid", 2, 200.0, 252.0))
+    push!(made, ("c2000", -0.5, 0.0, "grid", 1, 200.0, 150.0, -0.1, 0.0))
+    push!(made, ("c2000", -0.5, 0.0, "grid", 2, 200.0, 170.0, -0.1, 0.0))
+    push!(made, ("c2000", 0.0, 0.0, "grid", 1, 200.0, 200.0, 0.0, 0.0))
+    push!(made, ("c2000", 0.0, 0.0, "grid", 2, 200.0, 220.0, 0.0, 0.0))
+    push!(made, ("c2000", 0.5, 0.0, "grid", 1, 200.0, 250.0, 0.5, 0.012))
+    push!(made, ("c2000", 0.5, 0.0, "grid", 2, 200.0, 252.0, 0.7, 0.010))
 
     # c500, q = 20/225, grid: the Sell lean ends at 0.795 times the target, just below the range
-    push!(made, ("c500", -0.5, 20 / 225, "grid", 1, 50.0, 39.5))
-    push!(made, ("c500", -0.5, 20 / 225, "grid", 2, 50.0, 40.0))
-    push!(made, ("c500", 0.0, 20 / 225, "grid", 1, 50.0, 50.0))
-    push!(made, ("c500", 0.0, 20 / 225, "grid", 2, 50.0, 50.0))
-    push!(made, ("c500", 0.5, 20 / 225, "grid", 1, 50.0, 55.0))
-    push!(made, ("c500", 0.5, 20 / 225, "grid", 2, 50.0, 45.0))
+    push!(made, ("c500", -0.5, 20 / 225, "grid", 1, 50.0, 39.5, -0.3, -0.002))
+    push!(made, ("c500", -0.5, 20 / 225, "grid", 2, 50.0, 40.0, -0.3, 0.002))
+    push!(made, ("c500", 0.0, 20 / 225, "grid", 1, 50.0, 50.0, 0.0, 0.0))
+    push!(made, ("c500", 0.0, 20 / 225, "grid", 2, 50.0, 50.0, 0.0, 0.0))
+    push!(made, ("c500", 0.5, 20 / 225, "grid", 1, 50.0, 55.0, 0.1, 0.0))
+    push!(made, ("c500", 0.5, 20 / 225, "grid", 2, 50.0, 45.0, 0.1, 0.0))
 
     # new2000, q = 20/225, preferential: replicate 2 of the Buy lean is absent
-    push!(made, ("new2000", -0.5, 20 / 225, "preferential", 1, 200.0, 180.0))
-    push!(made, ("new2000", -0.5, 20 / 225, "preferential", 2, 200.0, 220.0))
-    push!(made, ("new2000", 0.0, 20 / 225, "preferential", 1, 200.0, 190.0))
-    push!(made, ("new2000", 0.0, 20 / 225, "preferential", 2, 200.0, 210.0))
-    push!(made, ("new2000", 0.5, 20 / 225, "preferential", 1, 200.0, 200.0))
+    push!(made, ("new2000", -0.5, 20 / 225, "preferential", 1, 200.0, 180.0, -0.2, 0.05))
+    push!(made, ("new2000", -0.5, 20 / 225, "preferential", 2, 200.0, 220.0, -0.2, 0.03))
+    push!(made, ("new2000", 0.0, 20 / 225, "preferential", 1, 200.0, 190.0, 0.0, 0.0))
+    push!(made, ("new2000", 0.0, 20 / 225, "preferential", 2, 200.0, 210.0, 0.0, 0.0))
+    push!(made, ("new2000", 0.5, 20 / 225, "preferential", 1, 200.0, 200.0, 0.2, 0.0))
 
     v = pilot2verdict(made)
     @test nrow(v) == 4
@@ -503,6 +530,16 @@ include(joinpath(@__DIR__, "..", "pilots", "pilot2-return-level.jl"))
     # a replicate is absent: the level, the ratio, and returns are missing, and the other leans keep their values
     @test v.levelsell[4] ≈ 200.0 && v.levelnone[4] ≈ 200.0 && v.ratiosell[4] ≈ 1.0
     @test ismissing(v.levelbuy[4]) && ismissing(v.ratiobuy[4]) && ismissing(v.returns[4])
+
+    # the move during the lean and the trend at the end: means over the replicates, and settled within 0.01
+    @test v.movesell[1] ≈ -0.3 && v.movebuy[1] ≈ 0.2
+    @test v.trendsell[1] ≈ 0.0 && v.trendnone[1] == 0.01 && v.trendbuy[1] == -0.01
+    @test v.settled[1] === true                       # 0.01 and -0.01 lie at the ends of the range
+    @test v.movesell[2] ≈ -0.1 && v.movebuy[2] ≈ 0.6 && v.trendbuy[2] ≈ 0.011
+    @test v.settled[2] === false                      # 0.011 lies just outside the range
+    @test v.trendsell[3] ≈ 0.0 && v.settled[3] === true && v.returns[3] === false
+    @test v.movesell[4] ≈ -0.2 && v.trendsell[4] ≈ 0.04 && v.trendnone[4] ≈ 0.0
+    @test ismissing(v.movebuy[4]) && ismissing(v.trendbuy[4]) && ismissing(v.settled[4])
 
     # the level plot draws a made-up summary, and skips a summary with no row
     levelpath = joinpath(mktempdir(), "pilot2-level-target.png")
