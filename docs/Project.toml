@@ -4,3 +4,6 @@ SocialGraphMarkets = "28fba4c4-c1c6-4791-9c25-85203530604a"
 
 [sources]
 SocialGraphMarkets = { path = ".." }
+
+[compat]
+Documenter = "1"

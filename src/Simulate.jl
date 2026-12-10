@@ -2,8 +2,9 @@
 # Simulate.jl
 #
 # Runs of the market. A run calls step! once for each step, and records what happened: one row per
-# step, the number of social players at each color after each step, snapshots of every seat at
-# chosen steps, and one row for each player who leaves. A run continues from the step count of the
+# step, the number of social players at each color during each step (counted before any player
+# leaves), snapshots of every seat at the end of chosen steps (after new players are seated), and one
+# row for each player who leaves. A run continues from the step count of the
 # market, so a study can run a market, change its entry mix, and run it again. A social player is
 # the player in a seat with market.pricesensitive[i] == false.
 #
@@ -183,13 +184,13 @@ no panic group to `step!(...)`. A run with an empty panic group, or with no pani
 the same run as one without a panic. Its record differs only in the column `panicsocial` of a nonempty
 panic group, which counts the social players in the seats of the group in every step.
 
-The record measures each step at three moments. The column `panicsocial`, the number of social players in
-the seats of the panic group, is counted before the step runs, so it counts the players who hold those
-seats during the step, the players seated at the end of the step before. The Buy share, the Sell share, and
-the color counts, the number of social players at each color, describe the players who held the seats
-during the step. The function `step!(...)` takes these counts after it stores the intentions of the step
-and before any player leaves, so a player who sells its last share and then leaves in that step still
-counts. The trait means are the mean lean, the mean conformity, and the mean Hold share of the policies of
+The columns of one row describe the market at two moments. The column `panicsocial`, the number of social
+players in the seats of the panic group, the Buy share, the Sell share, and the color counts, the number of
+social players at each color, describe the players who held the seats during the step, the players seated
+at the end of the step before. The function counts `panicsocial` before it calls `step!(...)`, and the
+function `step!(...)` takes the color counts after it stores the intentions of the step and before any
+player leaves, so a player who sells its last share and then leaves in that step still counts. The trait
+means are the mean lean, the mean conformity, and the mean Hold share of the policies of
 the social players. The trait means, the share of the players who can buy, the share of the players who can
 sell, and the number of price-sensitive players describe the market at the end of the step, after new
 players have taken the seats of the players who left. The base rules in the seats change only when a new

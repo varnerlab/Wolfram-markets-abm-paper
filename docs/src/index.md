@@ -1,15 +1,17 @@
 # SocialGraphMarkets.jl
 
 SocialGraphMarkets is a Julia package that simulates a stock market of traders on a social graph. Each
-trader follows a set of other traders. A social player reads whether the traders it follows intend to
-buy, hold, or sell, and turns what it reads into its own intention through a ladder of hidden colors and
-its own policy, a set of base rules. A price-sensitive player reads only the price. The intentions that
-the players can back with cash or a share become orders for one share. The orders trade with each
-other, and a dealer that keeps the product of its cash and its shares fixed fills the orders that are
-left over and sets the price. In an open market, players leave under the exit rule of the market, for
-example when they run out of shares or of cash. A new player then takes each empty seat with a policy
-drawn from the entry mix, the distribution from which every new player draws its policy. The page
-[The model](model.md) states each rule of the market with its equations.
+trader follows a set of other traders and is either a social player or a price-sensitive player. A social
+player reads whether the traders it follows intend to buy, hold, or sell, and turns what it reads into
+its own intention through a ladder of hidden colors and its own policy, a set of base rules, each of
+which maps what the player reads to a signal to buy, hold, or sell. A price-sensitive player reads only
+the price. The intentions that the players can back with cash or a share become orders for one share. The
+orders trade with each other, and a dealer that keeps the product of its cash and its shares fixed fills
+the orders that are left over and sets the price. In an open market, players leave under the exit rule of
+the market, for example when a player owns no share or its cash is below the dealer's price. A new player
+then takes the place of each player who leaves, with a policy drawn from the entry mix, the distribution
+from which every new player draws its policy. The page [The model](model.md) states each rule of the
+market with its equations.
 
 The repository [varnerlab/Wolfram-markets-abm-paper](https://github.com/varnerlab/Wolfram-markets-abm-paper)
 holds the package, and it will also hold the studies and the manuscript of the paper that uses the
@@ -25,9 +27,10 @@ project:
 julia --project=. --startup-file=no -e 'using Pkg; Pkg.add(url = "https://github.com/varnerlab/Wolfram-markets-abm-paper")'
 ```
 
-The repository records the exact versions of the packages that it uses in its `Manifest.toml`, so that a
-run repeats with the same package versions. To use those versions, clone the repository and install
-them, in a terminal:
+The repository records the exact versions of the packages that it uses, and the version of Julia,
+1.12.7, in its `Manifest.toml`. A run repeats exactly with these versions, and another version of Julia
+can draw different random numbers from the same seed. To use the recorded package versions, clone the
+repository and install them, in a terminal:
 
 ```sh
 git clone https://github.com/varnerlab/Wolfram-markets-abm-paper.git

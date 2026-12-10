@@ -73,7 +73,9 @@ the signal that has the sign of the bin), and `μ_s` is the Hold preference of m
 - `hold::Dict{Int64, Float64}`: middle color `s` => the Hold preference `μ_s`.
 - `pricesensitive::Float64`: the chance, from `0` to `1`, that a new trader is price-sensitive.
 - `chances::Array{Float64, 3}`: the chance of each signal, of size `(colors - 2) × 9 × 3`. Index
-  `s + K` holds middle color `s`, index `b + 5` holds bin `b`, and index `a + 2` holds signal `a`.
+  `s + K` holds middle color `s`, index `b + 5` holds bin `b`, and index `a + 2` holds signal `a`. The
+  table is filled when the entry mix is built, so a change to `lean`, `conformity`, or `hold` afterward
+  changes no chance; build a new entry mix to change a setting.
 
 ### How to create one
 Call `build(MyEntryMixModel, (colors = 5, lean = 0.0, conformity = 0.0, hold = 0.0, pricesensitive = 0.0))`,
@@ -258,9 +260,9 @@ An exit rule for random turnover: at the end of each step, after the dealer's fi
 seat leaves with the chance `chance`, whatever its cash and its shares, and a new player takes the seat.
 The check takes one uniform draw from the turnover stream `turnoverrng` of the market for each seat, in
 seat order, in every step, whatever player the seat holds. No other part of the market draws from the
-turnover stream, so two runs with the same seed and the same chance see the same seats leave at the same
-steps. A player who leaves takes its cash and its shares out of the market, and its orders in the two
-queues are canceled.
+turnover stream, so two runs on the same social graph with the same seed and the same chance see the same
+seats leave at the same steps. A player who leaves takes its cash and its shares out of the market, and
+its orders in the two queues are canceled.
 
 ### Fields
 - `chance::Float64`: the chance, from `0` to `1`, that the player in a seat leaves in one step. The
@@ -281,8 +283,9 @@ the value `4 ⋅ total / followed` rounded to a whole number from `-4` to `4`. H
 the intentions, Buy (`1`), Hold (`0`), or Sell (`-1`), that the trader sees from the last step, and
 `followed` is the number of traders it follows. A bin rounding says which way a value exactly halfway
 between two whole numbers goes. The members are [`RoundHalfTowardZero`](@ref), the default, and
-[`RoundHalfDown`](@ref). A half occurs only for a trader who does not follow exactly 4 traders, so the
-two roundings give the same bins on a grid social graph, where every trader follows 4 traders. We pass a
+[`RoundHalfDown`](@ref). A half occurs only for a trader whose number of followed traders `followed` is
+a multiple of 8, so the two roundings give the same bins on a grid social graph, where every trader
+follows 4 traders. We pass a
 member as the `rounding` setting of `build(MySocialMarketModel, ...)`.
 """
 abstract type AbstractBinRounding end

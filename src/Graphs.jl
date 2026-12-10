@@ -21,12 +21,15 @@
     _poisson(rng::AbstractRNG, mean::Float64) -> Int64
 
 Draw a Poisson random number with the given mean. Uniform random numbers are multiplied together until
-the product falls below `exp(-mean)`; the number of uniform draws before that point is the result. This
-helper is private to the `_followlists(...)` methods.
+the product falls below `exp(-mean)`, and the result is the number of draws minus one: the number of draws
+after which the product was still at or above `exp(-mean)`. For a mean above about 745, the number
+`exp(-mean)` rounds to `0.0` and the loop never ends, so the builders of the random and the
+preferential-attachment graphs accept a mean of at most `700`. This helper is private to the
+`_followlists(...)` methods.
 
 ### Arguments
 - `rng::AbstractRNG`: the random number generator.
-- `mean::Float64`: the mean of the distribution, greater than `0`.
+- `mean::Float64`: the mean of the distribution, greater than `0` and at most `700`.
 
 ### Returns
 - `Int64`: a draw from the Poisson distribution, `0` or more.

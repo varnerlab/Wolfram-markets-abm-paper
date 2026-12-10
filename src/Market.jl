@@ -206,7 +206,8 @@ function neighborhoodbin(total::Int64, followed::Int64, rounding::RoundHalfTowar
     end
 
     # round x = 4 ⋅ total / followed with a half toward 0. For x ≥ 0 the bin is ceil(x - 1/2), and for x < 0
-    # the bin is floor(x + 1/2). cld(a, b) and fld(a, b) are the ceiling and the floor of a / b, in whole numbers -
+    # the bin is floor(x + 1/2). The functions cld(a, b) and fld(a, b) are the ceiling and the floor of a / b, in
+    # whole numbers -
     if (total >= 0)
         return cld(8 * total - followed, 2 * followed)
     else
@@ -257,7 +258,7 @@ function neighborhoodbin(total::Int64, followed::Int64, rounding::RoundHalfDown)
     end
 
     # round x = 4 ⋅ total / followed with a half down: the bin is ceil(x - 1/2) = cld(8 ⋅ total - followed, 2 ⋅ followed).
-    # cld(a, b) is the ceiling of a / b, in whole numbers -
+    # The function cld(a, b) is the ceiling of a / b, in whole numbers -
     return cld(8 * total - followed, 2 * followed)
 end
 
@@ -282,7 +283,8 @@ the player in seat `i`, with the colors running from `-K` to `K` and
 4. News: one draw `u = rand(market.newsrng)`. With `ν = market.news`, the chance of news, the color moves
    one step up when `u < ν / 2` and one step down when `ν / 2 ≤ u < ν`, and is then kept inside `-K` to
    `K`. News also moves a player who returns to color `0` from an end.
-5. Panic: a player in the panic group, the seats with `panic[i] == true`, moves to the Sell end `-K`.
+5. Panic: the player in a seat of the panic group, a seat with `panic[i] == true`, moves to the Sell end
+   `-K`.
 6. The function stores the color in `market.colors[i]` and writes the intention into `orders[i]`: Buy
    (`1`) at color `K`, Sell (`-1`) at color `-K`, and Hold (`0`) at every other color.
 
@@ -396,13 +398,14 @@ seat `i`, with its averaging window `w = market.window[i]` and its band width `�
    who acts intends to buy (`1`) when the price is below the band, `P < m - β ⋅ σ`, and to sell (`-1`)
    when the price is above the band, `P > m + β ⋅ σ`. A player who does not act, or who sees the price
    inside the band, intends to hold (`0`).
-4. A player in the panic group, the seats with `panic[i] == true`, intends to sell (`-1`).
+4. The player in a seat of the panic group, a seat with `panic[i] == true`, intends to sell (`-1`).
 5. The function writes the intention into `orders[i]`.
 
 Every seat takes its activity draw, whatever player it holds, so that a run and its control use the same
-random numbers wherever the two runs agree. The player in a social seat discards the draw, and the
-function leaves its entry in `orders` unchanged. The function never changes `market.lastorders`. This
-helper is private to the market code.
+random numbers wherever the two runs agree. The control of a run is a second run on the same social graph,
+with the same seed, that differs from the run in one choice, for example a run without the panic group.
+The player in a social seat discards the draw, and the function leaves its entry in `orders` unchanged. The
+function never changes `market.lastorders`. This helper is private to the market code.
 
 ### Arguments
 - `market::MySocialMarketModel`: the market; the function changes `market.average`, `market.spread`, and
@@ -1170,10 +1173,10 @@ Run step `t` of the market. A step has eight parts, in this order:
    `_enter!(market, i, t)`, which sets `market.lastorders[i]` to Hold (`0`).
    Last, the orders of the players who left are removed from the two queues (`_dropseatorders!(...)`).
 
-A player in the panic group, the seats with `panic[i] == true`, intends to sell in this step, social or
-price-sensitive. A player who leaves takes its cash and its shares out of the market, and a new player
-brings the starting cash and the starting shares in, so the total cash and the total shares of the players
-and the dealer stay fixed only in a closed market. A new player starts with a Hold intention in
+The player in each seat of the panic group, a seat with `panic[i] == true`, intends to sell in this step,
+social or price-sensitive. A player who leaves takes its cash and its shares out of the market, and a new
+player brings the starting cash and the starting shares in, so the total cash and the total shares of the
+players and the dealer stay fixed only in a closed market. A new player starts with a Hold intention in
 `market.lastorders`, which the followers of its seat read in the next step. At its end, the function sets
 the step count `market.steps` to `t`, so a later call of `simulate(...)` continues from step `t + 1`, even
 after a run that stopped early or a loop of `step!(...)` calls written by hand.

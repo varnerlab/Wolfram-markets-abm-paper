@@ -219,10 +219,14 @@ then set in three ways, and the paper uses all three:
    trader that does not follow 4 traders, and so differs between graphs. The paper rounds halves
    toward bin $0$. The L16a rounding stays available for a check in the Supplemental Information.
 6. **Separate random streams.** The graph, attention, news, the price-sensitive traders, the
-   order of new orders, and entry each draw from their own stream. The policies of the starting
-   players come from the entry stream, because the starting players are seated the same way as
-   every later player, and each entry uses the same number of random numbers. A run and its
-   control then use the same random numbers wherever the two runs agree.
+   order of new orders, entry, and random turnover each draw from their own stream. The policies
+   of the starting players come from the entry stream, because the starting players are seated the
+   same way as every later player. Before each entry, the entry stream is reseeded from an entry
+   seed, the seat, and the step, so the draws of a new player depend only on these three numbers,
+   and each entry uses the same number of random numbers. A run and its control then use the same
+   random numbers wherever the two runs agree. When the two runs have the same entry mix, a seat
+   that changes players at the same step in both runs gets a new player with the same draws,
+   whatever happened at the other seats.
 7. **Records.** A run records one row of market totals per step, snapshots of every trader at
    chosen steps, and one row for each trader who leaves (section 7.2).
 8. **The forced panic of L16a** stays available. A panic group has the same number of traders on

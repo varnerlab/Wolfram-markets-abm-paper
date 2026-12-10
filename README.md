@@ -1,18 +1,24 @@
 # SocialGraphMarkets: a market of traders on a social graph
 
-This repository holds `SocialGraphMarkets`, a Julia package that simulates a stock market of traders on
-a social graph. Each trader follows a set of other traders. A social player reads whether the traders it
-follows intend to buy, hold, or sell, and its own policy turns what it reads into its own intention. A
-price-sensitive player reads only the price. Orders for one share trade with each other, and a dealer
-fills the orders that are left over and sets the price. In an open market, players leave under the exit
-rule of the market, for example when they run out of shares or of cash, and a new player with a new
-policy takes each empty seat. The studies and the manuscript of the paper that uses the package will be
-added to this repository later.
+This repository holds `SocialGraphMarkets`, a Julia package that simulates a stock market of traders on a
+social graph. Each trader follows a set of other traders and is either a social player or a
+price-sensitive player. A social player reads whether the traders it follows intend to buy, hold, or
+sell, and turns what it reads into its own intention through a ladder of hidden colors and its own
+policy, a set of base rules, each of which maps what the player reads to a signal to buy, hold, or sell.
+A price-sensitive player reads only the price. The intentions that the players can back with cash or a
+share become orders for one share. The orders trade with each other, and a dealer that keeps the product
+of its cash and its shares fixed fills the orders that are left over and sets the price. In an open
+market, players leave under the exit rule of the market, for example when a player owns no share or its
+cash is below the dealer's price. A new player then takes the place of each player who leaves, with a
+policy drawn from the entry mix, the distribution from which every new player draws its policy. The
+studies and the manuscript of the paper that uses the package will be added to this repository later.
 
 ## Install
 
-The package needs Julia 1.12 or later. In a terminal, clone the repository, move into its folder, and
-install the exact package versions recorded in `Manifest.toml`:
+The package needs Julia 1.12 or later. A run repeats exactly on the version of Julia recorded in
+`Manifest.toml`, Julia 1.12.7, because another version of Julia can draw different random numbers from
+the same seed. In a terminal, clone the repository, move into its folder, and install the exact package
+versions recorded in `Manifest.toml`:
 
 ```sh
 git clone https://github.com/varnerlab/Wolfram-markets-abm-paper.git
@@ -37,8 +43,8 @@ result = simulate(market, 1000);
 ```
 
 The table `result.record` holds one row per step, with the dealer's price, the Buy share and the Sell share
-of the social players, the order counts, and the number of players who left. The Quick start page of
-the documentation explains each setting.
+of the social players, the order counts, and the number of players who left. The section "Settings and
+their names in the code" of the model page of the documentation explains each setting.
 
 ## Documentation
 

@@ -291,9 +291,9 @@ graph grows in proportion to its number of links.
     - `kind::AbstractSocialGraphKind`: the kind of graph.
     - `number_of_traders::Int64`: the number of traders. A grid needs a square number, at least `9`.
     - `mean_followed`: the number of traders a trader follows (not used by the grid). On the random and
-      the preferential-attachment graphs, it is the mean of the Poisson draw, before each draw is kept
-      between `1` and the number of traders available, a real number from `1` to the smaller of
-      `number_of_traders - 1` and `700`. On the small-world graph, every trader follows exactly
+      the preferential-attachment graphs, `mean_followed` is a real number from `1` to the smaller of
+      `number_of_traders - 1` and `700`, the mean of the Poisson draw before each draw is kept between `1`
+      and the number of traders available. On the small-world graph, every trader follows exactly
       `mean_followed` traders, a whole number from `1` to `number_of_traders - 1`.
     - `attention::Tuple{Float64, Float64}`: the lowest and highest attention weight, from `0` to `1`.
     - `rewire::Float64`: the chance that a small-world link moves (used only by the small-world graph).

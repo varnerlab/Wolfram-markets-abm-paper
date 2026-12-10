@@ -75,9 +75,9 @@ who left in each step, and its sum counts the players who left during the whole 
 sum(run1.record.left)
 ```
 
-The leavers table `run1.leavers` holds one row for each of these players: the step at which the player
-left, its seat, its age, whether it was price-sensitive, the four traits of its policy, and the cash and
-the shares that it took out of the market. The first five rows are:
+The leavers table `run1.leavers` holds one row for each player who left during the run: the step at which
+the player left, its seat, its age, whether it was price-sensitive, the four traits of its policy, and
+the cash and the shares that it took out of the market. The first five rows are:
 
 ```@example quickstart
 first(run1.leavers, 5)
@@ -99,8 +99,8 @@ run2.record[[1, 250, 500, 750, 1000], [:step, :price, :buyshare, :sellshare, :le
 ```
 
 As players leave and new players with Sell-leaning policies take their seats, the mean lean of the
-policies of the social players falls below 0, and the dealer's price falls from about 100 at step
-1,001 to about 40 at step 2,000.
+policies of the social players falls below 0, and the dealer's price falls from its value after step
+1,001, in the first row of the table, to its value after step 2,000, in the last row.
 
 ## Read the records
 

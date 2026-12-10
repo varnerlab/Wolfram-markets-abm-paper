@@ -9,8 +9,9 @@ each step, every trader forms an intention to buy, hold, or sell one share. A so
 intention from the intentions of the traders it follows, while a price-sensitive player forms its
 intention from the dealer's price. The intentions that the players can back with cash or a share become
 orders, the orders trade with each other, and a dealer fills the orders that are left over and sets the
-price. In an open market, players leave under the exit rule of the market, for example when they run out
-of shares or of cash, and a new player takes the seat of each player who leaves. The section
+price. In an open market, players leave under the exit rule of the market, for example when a player owns
+no share or its cash is below the dealer's price, and a new player takes the seat of each player who
+leaves. The section
 [Settings and their names in the code](@ref) lists every setting of the model with its symbol.
 
 ## The social graph
@@ -53,8 +54,9 @@ Every player holds cash and a whole number of shares.
 In step ``t``, the player in seat ``i`` forms the intention ``x_i(t)``: Buy (``1``), Hold (``0``), or
 Sell (``-1``). The orders of the player in step ``t`` come from the intention ``x_i(t)``, and so do the
 Buy share and the Sell share of step ``t`` (see [What a run records](@ref)). The followers of seat ``i``
-read the shown intention ``\hat{x}_i(t)`` of seat ``i`` in step ``t + 1``, whether or not the player
-could back the intention ``x_i(t)`` with cash or a share. The shown intention ``\hat{x}_i(t)`` equals the
+read the shown intention ``\hat{x}_i(t)`` of seat ``i`` in step ``t + 1``, whether the player in seat
+``i`` is social or price-sensitive, and whether or not the player could back the intention ``x_i(t)``
+with cash or a share. The shown intention ``\hat{x}_i(t)`` equals the
 intention ``x_i(t)`` when the player in seat ``i`` stays, and it is Hold when the player in seat ``i``
 leaves at the end of step ``t`` and a new player takes the seat:
 
@@ -198,12 +200,12 @@ The three settings of middle color ``s`` are the lean ``h_s`` (the setting `lean
 lean ``h_s`` favors Buy signals, and a negative lean ``h_s`` favors Sell signals. A positive conformity
 ``J_s`` favors the signal that has the sign of the bin ``b``, so that the player moves with the traders
 it follows, and a negative conformity ``J_s`` favors the signal of the opposite sign. A positive Hold
-preference ``\mu_s`` favors Hold signals. Each setting is either one number, which every middle color
-uses, or a `Dict` with one number for each middle color ``s``. With ``h_s = J_s = \mu_s = 0``, each
-signal has the chance ``1/3`` at every bin, so every one of the 19,683 base rules is equally likely; this
-case is uniform entry. For any conformity ``J_s`` and Hold preference ``\mu_s``, a positive lean
-``h_s`` gives the base rules drawn for middle color ``s`` a positive expected lean, and a negative lean
-``h_s`` gives them a negative expected lean.
+preference ``\mu_s`` favors Hold signals. Each setting is either one finite real number, which every
+middle color uses, or a `Dict` with one finite real number for each middle color ``s``. With
+``h_s = J_s = \mu_s = 0``, each signal has the chance ``1/3`` at every bin, so every one of the 19,683
+base rules is equally likely; this case is uniform entry. For any conformity ``J_s`` and Hold
+preference ``\mu_s``, a positive lean ``h_s`` gives the base rules drawn for middle color ``s`` a
+positive expected lean, and a negative lean ``h_s`` gives them a negative expected lean.
 
 The entry mix also holds the chance ``q`` (the setting `pricesensitive`) that a new player is
 price-sensitive. A price-sensitive player draws a policy too, which a step does not use, so that every
@@ -315,6 +317,16 @@ setting `cash`), the starting shares (the setting `holdings`), and the color ``0
 of the seat is Hold, ``\hat{x}_i(t) = 0``, so in step ``t + 1`` the followers of the seat read Hold, not
 the last intention ``x_i(t)`` of the player who left.
 
+Under the exit rule `ExitWhenEmpty()`, the starting cash also limits how far the dealer's price ``P``
+rises. A new player who takes a seat at the end of step ``t`` with starting cash below the price ``P``
+cannot back a Buy intention. The new player takes part in step ``t + 1``, its first full step, and leaves
+at the end of step ``t + 1`` when its cash is still below the price ``P`` after the fills, so it stays
+only if it sells a share in step ``t + 1`` or the price ``P`` falls to its cash or below. The cash of a
+player grows only when the player sells a share, so while the price ``P`` is above the starting cash,
+only the players who have sold shares can buy. When an entry mix that leans toward Buy pushes the price
+``P`` up to the starting cash of a new player, the price therefore stops rising at about that cash, and a
+large share of the players leave in each step.
+
 ## The order of a step
 
 A step ``t`` runs eight parts, in this order:
@@ -331,12 +343,12 @@ A step ``t`` runs eight parts, in this order:
 7. The intentions ``x_i(t)`` of the step become the shown intentions ``\hat{x}_i(t)`` that the followers
    read in step ``t + 1``, in place of the shown intentions ``\hat{x}_i(t - 1)``.
 8. The exit rule marks the players who leave, a new player takes each of their seats, and the shown
-   intention ``\hat{x}_i(t)`` of each of these seats becomes Hold. The orders of the players who left
-   are removed from the two queues.
+   intention ``\hat{x}_i(t)`` of each seat of a player who leaves becomes Hold. The orders of the
+   players who left are removed from the two queues.
 
 Every social player reads the shown intentions ``\hat{x}_j(t - 1)`` of the step before, and every
-price-sensitive player reads the same price ``P``, so the order of the seats within parts 1 and 2 does
-not change any color or intention. The function `step!(market, t)` runs one step, and the function
+price-sensitive player reads the same price ``P``, so in parts 1 and 2 no player reads a color or an
+intention formed earlier in the same step. The function `step!(market, t)` runs one step, and the function
 `simulate(market, number_of_steps)` runs many steps and records them.
 
 ## What a run records
@@ -347,27 +359,42 @@ The function `simulate(market, number_of_steps)` returns four records of the run
   Buy share and the Sell share, the numbers of new Buy orders, of new Sell orders, of trades between
   players, of orders that the dealer filled, of canceled orders, and of rejected intentions and orders,
   the dealer's net sale, the lengths of the two queues, the number of players who left, the share of
-  players who can buy and the share of players who can sell, the number of price-sensitive players, and
-  the mean lean, the mean conformity, and the mean Hold share of the policies of the social players.
+  players who can buy and the share of players who can sell, the number of price-sensitive players, the
+  number of social players in the seats of the panic group (see [A forced panic](@ref)), and the mean
+  lean, the mean conformity, and the mean Hold share of the policies of the social players.
 - The color counts, a matrix with one row per step and one column per color: the number of social
   players at each color.
-- The snapshots, at the steps that the keyword `snapshots` of `simulate(...)` chooses: the color, the
-  cash, the shares, the age, the policy, and whether the player is price-sensitive, for the player in
-  every seat. The age of a player is the number of steps since it entered.
+- The snapshots, taken at the end of the steps that the keyword `snapshots` of `simulate(...)` chooses,
+  after new players are seated: the color, the cash, the shares, the age, the policy, and whether the
+  player is price-sensitive, for the player in every seat. The age of a player is the number of steps
+  since it entered. At the seat of a player who leaves, the snapshot holds the new player, while the
+  color counts of the same step count the player who left.
 - The leavers, a table with one row for each player who leaves: the step, the seat, the age, whether the
   player was price-sensitive, the four traits of its policy, and the cash and the shares that it takes
-  out of the market.
+  out of the market. Setting the keyword `leavers` of `simulate(...)` to `false` turns this table off for
+  a run in which many players leave in each step, and the record still counts the players who leave.
 
 The Buy share is the share of the social players at the Buy end ``K``, the social players who intend to
 buy, and the Sell share is the share of the social players at the Sell end ``-K``. A player who can buy
 has the cash for one share at the dealer's price ``P``, and a player who can sell owns at least one
 share. The share of players who can buy and the share of players who can sell are taken over all
 players, social and price-sensitive. The columns of one row describe the market at two moments. The Buy
-share, the Sell share, and the counts of social players at each color describe the players who held the
-seats during the step, counted before any player leaves, so a player who sells its last share and
-leaves at the end of the step still counts in that step. The shares of players who can buy and who can
-sell, the number of price-sensitive players, and the mean lean, conformity, and Hold share describe the
-market at the end of the step, after new players are seated.
+share, the Sell share, the counts of social players at each color, and the number of social players in
+the seats of the panic group describe the players who held the seats during the step, counted before
+any player leaves, so a player who sells its last share and leaves at the end of the step still counts
+in that step. The shares of players who can buy and who can sell, the number of price-sensitive
+players, and the mean lean, conformity, and Hold share describe the market at the end of the step, after
+new players are seated.
+
+In a panic step ``t``, every social player in the seats of the panic group is at the Sell end ``-K``.
+Let ``n(t)`` be the number of social players during step ``t``, the sum of the color counts of the step,
+``n_{-K}(t)`` the color count at the Sell end ``-K``, and ``g(t)`` the number of social players in the
+seats of the panic group (the column `panicsocial` of the record). The Sell share of the other social
+players, the social players outside the panic group, is then:
+
+```math
+\frac{n_{-K}(t) - g(t)}{n(t) - g(t)}
+```
 
 A run stores no value per seat in each step, and the state of every seat is kept only in the snapshots.
 The function `saverun(folder, run)` writes the record, the leavers, the color counts, and the snapshots
@@ -376,36 +403,57 @@ attention weights of a social graph into one file.
 
 ## Random streams
 
-The market draws its random numbers from five separate streams, each a seeded random number generator.
-The attention stream decides whether a social player looks at each trader it follows, the news stream
-gives the news, the activity stream decides whether a price-sensitive player acts, and the order stream
-shuffles the seats before their intentions become orders. The entry stream gives each new player the
-draws that decide whether it is price-sensitive, its policy, its averaging window, and its band width.
-Under the
-exit rule `RandomTurnover(chance)`, the entry stream also gives the draw that decides whether the player
-in each seat leaves. The setting `seed` of the market seeds a master generator, which seeds the five
-streams, and the social graph is built from its own setting `seed`.
+The market draws its random numbers from six separate streams, each a seeded random number generator
+held in a field of the market. The attention stream `attentionrng` decides whether a social player looks
+at each trader it follows, the news stream `newsrng` gives the news, the activity stream `pricerng`
+decides whether a price-sensitive player acts, and the order stream `orderrng` shuffles the seats before
+their intentions become orders. The entry stream `entryrng` gives each new player the draws that decide
+whether it is price-sensitive, its policy, its averaging window, and its band width. Under the exit rule
+`RandomTurnover(chance)`, the turnover stream `turnoverrng` gives the draw that decides whether the
+player in each seat leaves. The setting `seed` of the market seeds a master generator, which seeds the
+attention, news, activity, order, and turnover streams and gives the entry seed `entryseed`. Before each
+entry, the market reseeds the entry stream from three numbers: the entry seed, the seat, and the step of
+the entry. The social graph is built from its own setting `seed`.
 
 The draws follow a fixed pattern. In every step, each seat takes its attention draws, its news draw, and
-its activity draw, whatever player the seat holds, and the shuffle takes ``N - 1`` draws. Each entry
-takes the same number of draws from the entry stream, whether the new player is social or
-price-sensitive. Two runs on the same social graph with the same seed therefore draw the same random
-numbers from the attention, news, activity, and order streams in every step, whatever other settings
-the two runs differ in. With the same number of colors ``C`` and the same exit rule, the two runs also
-draw the same numbers from the entry stream for as long as the same seats change players at the same
-steps. The same settings and the same seeds give the same run.
+its activity draw, whatever player the seat holds, and the shuffle takes ``N - 1`` draws. Under the exit
+rule `RandomTurnover(chance)`, each seat also takes one turnover draw in every step. Two runs on the same
+social graph with the same seed therefore draw the same random numbers from the attention, news,
+activity, and order streams in every step, whatever other settings the two runs differ in, and from the
+turnover stream when both runs use the exit rule `RandomTurnover(chance)`. Each entry takes the same
+number of draws from the entry stream, whether the new player is social or price-sensitive, and the
+draws of a new player depend only on the entry seed, its seat, and its step. A seat that changes players
+at the same step in two runs with the same seed, the same number of colors ``C``, and the same entry mix
+therefore gets two new players that agree in whether they are price-sensitive and in their policies,
+whatever happened at the other seats. With the same settings `windows` and `bands`, the two new players
+also have the same averaging window and the same band width.
+
+The same settings and the same seeds give the same run on the version of Julia recorded in the file
+`Manifest.toml` of the repository, Julia 1.12.7. Another version of Julia can draw different random
+numbers from the same seeds, and then builds a different social graph and runs a different market. A
+later study that needs the same social graph reads it back with `loadgraph(path)` from the file that
+`savegraph(path, graph)` wrote.
 
 ## A forced panic
 
 The function `simulate(...)` can force a panic. The keyword `panicgroup` of `simulate(...)` takes a list
-of seats, the panic group, and the keyword `panicsteps` takes a range of steps. In each panic step, a social player in
-the panic group moves to the Sell end ``-K`` after the ladder and the news, and a price-sensitive player
-in the panic group intends to sell, so every player of the panic group intends to sell. A player of the
-panic group who owns no share cannot back its Sell intention, and the intention is rejected. The
-function `mostfollowed(graph, number; skip)` ranks the traders by their number of followers, from most
-to fewest, and returns the traders ranked `skip + 1` to `skip + number`, so a panic group can hold the
-most-followed traders or the traders at any other place in the ranking. The function
+of seats, the panic group, and the keyword `panicsteps` takes a list of steps, the panic steps. In each
+panic step, a social player in a seat of the panic group moves to the Sell end ``-K`` after the ladder
+and the news, and a price-sensitive player in a seat of the panic group intends to sell, so the player in
+every seat of the panic group intends to sell. A player who owns no share cannot back its Sell
+intention, and the intention is rejected. The
+function `mostfollowed(graph, number; skip, seed)` ranks the traders by their number of followers, from
+most to fewest, and returns the traders ranked `skip + 1` to `skip + number`, so a panic group can hold
+the most-followed traders or the traders at any other place in the ranking. The function
 `followercounts(graph)` returns the number of followers of each trader.
+
+On the grid, every trader has 4 followers, and on the small-world graph with a small chance `rewire`,
+most traders share a few numbers of followers, so many traders tie in the ranking. Without the keyword
+`seed`, a tie goes to the smaller trader number, so a panic group drawn from a tie is a block of
+neighboring seats, and many of the followers of the group are members of the group. With the keyword
+`seed`, the function `mostfollowed(...)` breaks the ties at random, with a random number generator
+seeded by `seed`, and spreads such a group over the graph. The seed changes only the order within a
+tie, so the numbers of followers of the group are the same with or without a seed.
 
 ## Settings and their names in the code
 
@@ -416,10 +464,10 @@ names the type that the method builds.
 |:-------|:--------|:---------|:--------|
 | ``N`` | `number_of_traders` | `MySocialGraphModel`, `MyDealerModel` | the number of traders, one seat for each trader |
 | | `kind` | `MySocialGraphModel` | the kind of graph |
-| | `mean_followed` | `MySocialGraphModel` | the mean number of traders that a trader follows on the random, preferential-attachment, and small-world graphs |
+| | `mean_followed` | `MySocialGraphModel` | on the random and preferential-attachment graphs, the mean of the Poisson draw of the number of traders that a trader follows, before the number is kept between ``1`` and the number of traders it can follow, a mean from ``1`` to the smaller of ``N - 1`` and ``700``; on the small-world graph, the number of traders that each trader follows, a whole number from ``1`` to ``N - 1`` |
 | ``\alpha_{ij}`` | `attention` | `MySocialGraphModel` | the lowest and the highest attention weight |
 | | `rewire` | `MySocialGraphModel` | the chance that a link of the small-world graph moves |
-| | `seed` | `MySocialGraphModel`, `MySocialMarketModel` | the seed of the graph, and the seed of the five random streams of the market |
+| | `seed` | `MySocialGraphModel`, `MySocialMarketModel` | the seed of the graph, and the seed of the master generator of the market, from which the six random streams of the market take their seeds |
 | ``C`` | `colors` | `MyEntryMixModel`, `MySocialMarketModel` | the number of hidden colors, ``C = 2K + 1`` |
 | ``h_s`` | `lean` | `MyEntryMixModel` | the lean of middle color ``s`` |
 | ``J_s`` | `conformity` | `MyEntryMixModel` | the conformity of middle color ``s`` |
