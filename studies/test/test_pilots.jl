@@ -557,33 +557,50 @@ include(joinpath(@__DIR__, "..", "pilots", "pilot3-size.jl"))
 
 @testset "pilot3" begin
 
-    # the 192 cases, each with its own name: 96 closed, 48 empty, 48 turnover, and 48 at each side
+    # the 240 cases, each with its own name: among the first 192, 96 closed, 48 empty, and 48 turnover, all with the
+    # chance q = 20/225 of the baseline settings; then 48 closed cases with no price-sensitive players; and 60 cases
+    # at each side
     cases = pilot3cases()
-    @test length(cases) == 192
+    @test length(cases) == 240
     casenames = [case.name for case in cases]
-    @test length(unique(casenames)) == 192
-    exits = [case.factors.exit for case in cases]
+    @test length(unique(casenames)) == 240
+    exits = [case.factors.exit for case in cases[1:192]]
     @test unique(exits) == ["closed", "empty", "turnover"]
     @test count(==("closed"), exits) == 96
     @test count(==("empty"), exits) == 48
     @test count(==("turnover"), exits) == 48
+    @test all([case.factors.q == 20 / 225 && case.settings.pricesensitive == 20 / 225 for case in cases[1:192]])
+    @test all([case.factors.exit == "closed" && case.factors.q == 0.0 && case.settings.pricesensitive == 0.0
+        for case in cases[193:240]])
     sides = [case.settings.side for case in cases]
     @test unique(sides) == [64, 128, 256, 512]
     for side in [64, 128, 256, 512]
-        @test count(==(side), sides) == 48
+        @test count(==(side), sides) == 60
     end
 
-    # the first case: exit closed, J = 0, 64 x 64 traders, preferential graph, replicate 1, no lean
+    # the first case: exit closed, q = 20/225, J = 0, 64 x 64 traders, preferential graph, replicate 1, no lean
     c1 = cases[1]
     @test c1.name == "closed-J0-s64-preferential-r1"
     @test c1.settings.side == 64 && c1.settings.exit == "closed" && c1.settings.conformity == 0.0
     @test c1.settings.kind == "preferential" && c1.settings.seed == 1 && c1.settings.graphseed == 1
-    @test c1.settings.lean == 0.0
+    @test c1.settings.lean == 0.0 && c1.settings.pricesensitive == 20 / 225
+    @test c1.settings == withreplicate(merge(baselinesettings(), (side = 64, kind = "preferential",
+        exit = "closed", conformity = 0.0)), 1)
     @test c1.phases == [(steps = 10000,)]
     @test c1.snapshots == [10000]
-    @test c1.factors == (exit = "closed", J = 0.0, side = 64, traders = 4096, kind = "preferential", r = 1)
+    @test c1.factors == (exit = "closed", q = 20 / 225, J = 0.0, side = 64, traders = 4096, kind = "preferential",
+        r = 1)
 
-    # the order of the cases: exit rule, then J, then the side, then the graph, then the replicate
+    # the first case with no price-sensitive players: the closed market with q = 0, and every other setting from the
+    # baseline settings
+    c193 = cases[193]
+    @test c193.name == "closed-q0-J0-s64-preferential-r1"
+    @test c193.factors == (exit = "closed", q = 0.0, J = 0.0, side = 64, traders = 4096, kind = "preferential", r = 1)
+    @test c193.settings == merge(c1.settings, (pricesensitive = 0.0,))
+    @test c193.settings.pricesensitive == 0.0 && c193.settings.exit == "closed" && c193.settings.lean == 0.0
+    @test c193.phases == [(steps = 10000,)] && c193.snapshots == [10000]
+
+    # the order of the cases: block, then J, then the side, then the graph, then the replicate
     @test cases[2].name == "closed-J0-s64-preferential-r2"
     @test cases[3].name == "closed-J0-s64-grid-r1"
     @test cases[5].name == "closed-J0-s128-preferential-r1"
@@ -593,18 +610,23 @@ include(joinpath(@__DIR__, "..", "pilots", "pilot3-size.jl"))
     @test cases[97].name == "empty-J0-s64-preferential-r1"
     @test cases[145].name == "turnover-J0-s64-preferential-r1"
     @test cases[192].name == "turnover-J4-s512-grid-r2"
-    @test sort(unique([case.factors.J for case in cases if case.factors.exit == "closed"])) ==
-        [0.0, 1.0, 2.0, 3.0, 4.0, 6.0]
-    @test sort(unique([case.factors.J for case in cases if case.factors.exit != "closed"])) == [0.0, 2.0, 4.0]
+    @test cases[194].name == "closed-q0-J0-s64-preferential-r2"
+    @test cases[195].name == "closed-q0-J0-s64-grid-r1"
+    @test cases[209].name == "closed-q0-J2-s64-preferential-r1"
+    @test cases[225].name == "closed-q0-J4-s64-preferential-r1"
+    @test cases[240].name == "closed-q0-J4-s512-grid-r2"
+    @test sort(unique([case.factors.J for case in cases[1:96]])) == [0.0, 1.0, 2.0, 3.0, 4.0, 6.0]
+    @test sort(unique([case.factors.J for case in cases[97:192]])) == [0.0, 2.0, 4.0]
+    @test sort(unique([case.factors.J for case in cases[193:240]])) == [0.0, 2.0, 4.0]
 
     # a turnover case uses the turnover chance of the baseline settings
     @test cases[145].settings.exit == "turnover" && cases[145].settings.turnover == 0.001
 
-    # every case: the baseline settings with the side, the graph, the exit rule, J, and the seeds of its factors
+    # every case: the baseline settings with the side, the graph, the exit rule, q, J, and the seeds of its factors
     for case in cases
         f = case.factors
         expected = withreplicate(merge(baselinesettings(), (side = f.side, kind = f.kind, exit = f.exit,
-            conformity = f.J)), f.r)
+            pricesensitive = f.q, conformity = f.J)), f.r)
         @test case.settings == expected
         @test f.traders == f.side^2
         @test case.phases == [(steps = 10000,)] && case.snapshots == [10000]
@@ -612,7 +634,7 @@ include(joinpath(@__DIR__, "..", "pilots", "pilot3-size.jl"))
 
     # the small cases: sides 16, 32, 64, and 128, and one phase of 100 steps
     small = pilot3cases(; side = 16, shrink = 100)
-    @test length(small) == 192
+    @test length(small) == 240
     @test unique([case.settings.side for case in small]) == [16, 32, 64, 128]
     @test all([case.phases == [(steps = 100,)] && case.snapshots == [100] for case in small])
     @test small[1].name == "closed-J0-s16-preferential-r1"
@@ -625,12 +647,11 @@ include(joinpath(@__DIR__, "..", "pilots", "pilot3-size.jl"))
     @test runcases(small[1:8], folder; binevery = 100) == 8
     table = pilot3summary(folder, small[1:8])
     @test nrow(table) == 8
-    for column in ["name", "exit", "J", "side", "traders", "kind", "r", "volatility", "volatilityearly", "zeros",
-        "netmean", "netvariance", "netabsmean", "scaledvariance", "netlag1", "activity", "nonzero", "pricefinal",
-        "pricemin", "pricemax", "canbuyfinal", "cansellfinal", "left"]
-        @test column in names(table)
-    end
+    @test names(table) == ["name", "exit", "q", "J", "side", "traders", "kind", "r", "volatility", "volatilityearly",
+        "zeros", "netmean", "netvariance", "netabsmean", "scaledvariance", "netlag1", "activity", "nonzero",
+        "pricefinal", "pricemin", "pricemax", "canbuyfinal", "cansellfinal", "left"]
     @test table.name == [case.name for case in small[1:8]]
+    @test table.q == fill(20 / 225, 8)
     @test table.traders == [256, 256, 256, 256, 1024, 1024, 1024, 1024]
     @test all(table.volatility .> 0.0) && all(table.pricemin .> 0.0)
     @test all(table.left .== 0)                       # in the closed market no player leaves
@@ -710,7 +731,7 @@ include(joinpath(@__DIR__, "..", "pilots", "pilot3-size.jl"))
     savecase(joinpath(handfolder, hand.name), hand, result, "handmade")
     row = pilot3summary(handfolder, [hand])[1, :]
     @test row.name == "closed-J0-s16-preferential-r1"
-    @test row.exit == "closed" && row.J == 0.0 && row.side == 16 && row.traders == 256
+    @test row.exit == "closed" && row.q == 20 / 225 && row.J == 0.0 && row.side == 16 && row.traders == 256
     @test row.kind == "preferential" && row.r == 1
     @test row.volatility ≈ sqrt(0.8) * log(1.02)      # 40 rates of size log(1.02) and 10 of 0.0, mean 0
     @test row.volatilityearly ≈ log(1.1) * sqrt(624 / 625)    # mean -log(1.1) / 25
@@ -729,24 +750,40 @@ include(joinpath(@__DIR__, "..", "pilots", "pilot3-size.jl"))
     @test row.cansellfinal == 0.125
     @test row.left == 150
 
-    # a summary of a case whose saved run has other settings stops with an error
+    # the same record saved for the first small case with no price-sensitive players: the row carries q = 0 and the
+    # name with q0, and every one of the 256 traders is a social player at step 100
+    hand0 = small[193]
+    @test hand0.name == "closed-q0-J0-s16-preferential-r1"
+    record0 = copy(record)
+    record0.pricesensitive .= 0
+    savecase(joinpath(handfolder, hand0.name), hand0, merge(result, (record = record0,)), "handmade")
+    row0 = pilot3summary(handfolder, [hand0])[1, :]
+    @test row0.name == "closed-q0-J0-s16-preferential-r1"
+    @test row0.exit == "closed" && row0.q == 0.0 && row0.J == 0.0 && row0.traders == 256
+    @test row0.volatility == row.volatility && row0.netvariance == row.netvariance
+    @test row0.scaledvariance ≈ 0.04 * 256
+
+    # a summary of a case whose saved run has other settings stops with an error, a changed q included
     changed = merge(hand, (settings = merge(hand.settings, (conformity = 2.0,)),))
+    @test_throws ArgumentError pilot3summary(handfolder, [changed])
+    changed = merge(hand, (settings = merge(hand.settings, (pricesensitive = 0.0,)),))
     @test_throws ArgumentError pilot3summary(handfolder, [changed])
 
     # the verdict of the smoke run: the closed market at J = 0 on each graph, with two sizes each
     verdict = pilot3verdict(table)
     @test verdict isa DataFrame
     @test nrow(verdict) == 2
-    for column in ["exit", "J", "kind", "sizes", "slope", "volatility256", "varianceratio", "stops", "grows",
-        "unsettled", "zerosmax"]
-        @test column in names(verdict)
-    end
+    @test names(verdict) == ["exit", "q", "J", "kind", "sizes", "slope", "slopebase", "slopechange", "volatility256",
+        "varianceratio", "stops", "grows", "unsettled", "zerosmax"]
     @test verdict.exit == ["closed", "closed"] && verdict.J == [0.0, 0.0] && verdict.kind == ["preferential", "grid"]
+    @test verdict.q == [20 / 225, 20 / 225]
     @test verdict.sizes == [2, 2]
     @test all(ismissing.(verdict.volatility256))
     small1 = (table.volatility[1] + table.volatility[2]) / 2
     large1 = (table.volatility[5] + table.volatility[6]) / 2
     @test verdict.slope[1] ≈ loglogslope([256.0, 1024.0], [small1, large1])
+    @test verdict.slopebase == verdict.slope            # a row at J = 0 is its own base
+    @test verdict.slopechange == [0.0, 0.0]
     @test verdict.stops[1] === (verdict.slope[1] > -0.25)
     smallvariance = (table.scaledvariance[1] + table.scaledvariance[2]) / 2
     largevariance = (table.scaledvariance[5] + table.scaledvariance[6]) / 2
@@ -779,55 +816,73 @@ include(joinpath(@__DIR__, "..", "pilots", "pilot3-size.jl"))
     @test_throws InexactError pilot3logticks(0.0, 1.0)
     @test_throws DomainError pilot3logticks(-1.0, 1.0)
 
-    # the verdict arithmetic on a made-up summary
-    made = DataFrame(exit = String[], J = Float64[], kind = String[], traders = Int64[], r = Int64[],
+    # the verdict arithmetic on a made-up summary; Q is the chance q = 20/225 of the baseline settings
+    Q = 20 / 225
+    made = DataFrame(exit = String[], q = Float64[], J = Float64[], kind = String[], traders = Int64[], r = Int64[],
         volatility = Float64[], volatilityearly = Float64[], scaledvariance = Float64[], zeros = Float64[])
 
-    # closed, J = 0, preferential: the mean volatility over the replicates is traders^(-1/2), with the replicates at
-    # 0.5 and 1.5 times the mean at the smallest size and at 0.9 and 1.1 times the mean at the other sizes; the mean
-    # scaled variance grows from 1 to exactly 4; at the smallest size, the volatility of the second quarter is exactly
-    # twice the volatility of the second half, which is not unsettled
-    push!(made, ("closed", 0.0, "preferential", 4096, 1, 0.5 / 64, 2 * (0.5 / 64), 0.5, 0.1))
-    push!(made, ("closed", 0.0, "preferential", 4096, 2, 1.5 / 64, 1.5 / 64, 1.5, 0.1))
-    push!(made, ("closed", 0.0, "preferential", 16384, 1, 0.9 / 128, 0.9 / 128, 2.0, 0.1))
-    push!(made, ("closed", 0.0, "preferential", 16384, 2, 1.1 / 128, 1.1 / 128, 2.0, 0.3))
-    push!(made, ("closed", 0.0, "preferential", 65536, 1, 0.9 / 256, 0.9 / 256, 3.0, 0.1))
-    push!(made, ("closed", 0.0, "preferential", 65536, 2, 1.1 / 256, 1.1 / 256, 3.0, 0.1))
-    push!(made, ("closed", 0.0, "preferential", 262144, 1, 0.9 / 512, 0.9 / 512, 4.0, 0.1))
-    push!(made, ("closed", 0.0, "preferential", 262144, 2, 1.1 / 512, 1.1 / 512, 4.0, 0.2))
+    # closed, q = Q, J = 0, preferential: the mean volatility over the replicates is traders^(-1/2), with the
+    # replicates at 0.5 and 1.5 times the mean at the smallest size and at 0.9 and 1.1 times the mean at the other
+    # sizes; the mean scaled variance grows from 1 to exactly 4; at the smallest size, the volatility of the second
+    # quarter is exactly twice the volatility of the second half, which is not unsettled
+    push!(made, ("closed", Q, 0.0, "preferential", 4096, 1, 0.5 / 64, 2 * (0.5 / 64), 0.5, 0.1))
+    push!(made, ("closed", Q, 0.0, "preferential", 4096, 2, 1.5 / 64, 1.5 / 64, 1.5, 0.1))
+    push!(made, ("closed", Q, 0.0, "preferential", 16384, 1, 0.9 / 128, 0.9 / 128, 2.0, 0.1))
+    push!(made, ("closed", Q, 0.0, "preferential", 16384, 2, 1.1 / 128, 1.1 / 128, 2.0, 0.3))
+    push!(made, ("closed", Q, 0.0, "preferential", 65536, 1, 0.9 / 256, 0.9 / 256, 3.0, 0.1))
+    push!(made, ("closed", Q, 0.0, "preferential", 65536, 2, 1.1 / 256, 1.1 / 256, 3.0, 0.1))
+    push!(made, ("closed", Q, 0.0, "preferential", 262144, 1, 0.9 / 512, 0.9 / 512, 4.0, 0.1))
+    push!(made, ("closed", Q, 0.0, "preferential", 262144, 2, 1.1 / 512, 1.1 / 512, 4.0, 0.2))
 
-    # closed, J = 2, preferential: the same volatility at every size; the scaled variance grows from 1 to 4.5; one
-    # case has a volatility of the second quarter just above twice the volatility of the second half
-    push!(made, ("closed", 2.0, "preferential", 4096, 1, 0.01, 0.01, 1.0, 0.05))
-    push!(made, ("closed", 2.0, "preferential", 4096, 2, 0.01, 0.01, 1.0, 0.05))
-    push!(made, ("closed", 2.0, "preferential", 16384, 1, 0.01, 0.01, 2.0, 0.05))
-    push!(made, ("closed", 2.0, "preferential", 16384, 2, 0.01, 0.01, 2.0, 0.05))
-    push!(made, ("closed", 2.0, "preferential", 65536, 1, 0.01, 0.01, 3.0, 0.05))
-    push!(made, ("closed", 2.0, "preferential", 65536, 2, 0.01, 0.021, 3.0, 0.05))
-    push!(made, ("closed", 2.0, "preferential", 262144, 1, 0.01, 0.01, 4.0, 0.05))
-    push!(made, ("closed", 2.0, "preferential", 262144, 2, 0.01, 0.01, 5.0, 0.05))
+    # closed, q = Q, J = 2, preferential: the same volatility at every size; the scaled variance grows from 1 to 4.5;
+    # one case has a volatility of the second quarter just above twice the volatility of the second half
+    push!(made, ("closed", Q, 2.0, "preferential", 4096, 1, 0.01, 0.01, 1.0, 0.05))
+    push!(made, ("closed", Q, 2.0, "preferential", 4096, 2, 0.01, 0.01, 1.0, 0.05))
+    push!(made, ("closed", Q, 2.0, "preferential", 16384, 1, 0.01, 0.01, 2.0, 0.05))
+    push!(made, ("closed", Q, 2.0, "preferential", 16384, 2, 0.01, 0.01, 2.0, 0.05))
+    push!(made, ("closed", Q, 2.0, "preferential", 65536, 1, 0.01, 0.01, 3.0, 0.05))
+    push!(made, ("closed", Q, 2.0, "preferential", 65536, 2, 0.01, 0.021, 3.0, 0.05))
+    push!(made, ("closed", Q, 2.0, "preferential", 262144, 1, 0.01, 0.01, 4.0, 0.05))
+    push!(made, ("closed", Q, 2.0, "preferential", 262144, 2, 0.01, 0.01, 5.0, 0.05))
 
-    # empty, J = 0, grid: one size only
-    push!(made, ("empty", 0.0, "grid", 4096, 1, 0.02, 0.02, 1.0, 0.0))
-    push!(made, ("empty", 0.0, "grid", 4096, 2, 0.03, 0.03, 2.0, 0.4))
+    # empty, q = Q, J = 0, grid: one size only
+    push!(made, ("empty", Q, 0.0, "grid", 4096, 1, 0.02, 0.02, 1.0, 0.0))
+    push!(made, ("empty", Q, 0.0, "grid", 4096, 2, 0.03, 0.03, 2.0, 0.4))
 
-    # turnover, J = 2, grid: the price does not move at 16,384 traders, the scaled variance is 0 at the smallest
-    # size, and replicate 2 is absent at 65,536 traders
-    push!(made, ("turnover", 2.0, "grid", 4096, 1, 0.02, 0.02, 0.0, 0.1))
-    push!(made, ("turnover", 2.0, "grid", 4096, 2, 0.02, 0.02, 0.0, 0.1))
-    push!(made, ("turnover", 2.0, "grid", 16384, 1, 0.0, 0.0, 1.0, 1.0))
-    push!(made, ("turnover", 2.0, "grid", 16384, 2, 0.0, 0.0, 1.0, 1.0))
-    push!(made, ("turnover", 2.0, "grid", 65536, 1, 0.005, 0.005, 3.0, 0.2))
+    # turnover, q = Q, J = 2, grid: the price does not move at 16,384 traders, the scaled variance is 0 at the
+    # smallest size, and replicate 2 is absent at 65,536 traders
+    push!(made, ("turnover", Q, 2.0, "grid", 4096, 1, 0.02, 0.02, 0.0, 0.1))
+    push!(made, ("turnover", Q, 2.0, "grid", 4096, 2, 0.02, 0.02, 0.0, 0.1))
+    push!(made, ("turnover", Q, 2.0, "grid", 16384, 1, 0.0, 0.0, 1.0, 1.0))
+    push!(made, ("turnover", Q, 2.0, "grid", 16384, 2, 0.0, 0.0, 1.0, 1.0))
+    push!(made, ("turnover", Q, 2.0, "grid", 65536, 1, 0.005, 0.005, 3.0, 0.2))
+
+    # closed, q = Q, J = 4, preferential: the mean volatility is proportional to traders^(-0.1), so that the slope
+    # -0.1 sits 0.4 above the slope -1/2 of the row at J = 0 with the same q
+    push!(made, ("closed", Q, 4.0, "preferential", 4096, 1, 0.01, 0.01, 1.0, 0.0))
+    push!(made, ("closed", Q, 4.0, "preferential", 4096, 2, 0.01, 0.01, 1.0, 0.0))
+    push!(made, ("closed", Q, 4.0, "preferential", 16384, 1, 0.01 * 4.0^(-0.1), 0.01, 1.0, 0.0))
+    push!(made, ("closed", Q, 4.0, "preferential", 16384, 2, 0.01 * 4.0^(-0.1), 0.01, 1.0, 0.0))
+
+    # closed, q = 0, J = 4, preferential: the slope is -0.3, and the summary holds no row at q = 0 and J = 0, so the
+    # row at J = 0 with q = Q does not serve as its base
+    push!(made, ("closed", 0.0, 4.0, "preferential", 4096, 1, 0.01, 0.01, 1.0, 0.0))
+    push!(made, ("closed", 0.0, 4.0, "preferential", 4096, 2, 0.01, 0.01, 1.0, 0.0))
+    push!(made, ("closed", 0.0, 4.0, "preferential", 16384, 1, 0.01 * 4.0^(-0.3), 0.01, 1.0, 0.0))
+    push!(made, ("closed", 0.0, 4.0, "preferential", 16384, 2, 0.01 * 4.0^(-0.3), 0.01, 1.0, 0.0))
 
     v = pilot3verdict(made)
-    @test nrow(v) == 4
-    @test v.exit == ["closed", "closed", "empty", "turnover"]
-    @test v.J == [0.0, 2.0, 0.0, 2.0]
-    @test v.kind == ["preferential", "preferential", "grid", "grid"]
-    @test v.sizes == [4, 4, 1, 3]
+    @test nrow(v) == 6
+    @test v.exit == ["closed", "closed", "empty", "turnover", "closed", "closed"]
+    @test v.q == [Q, Q, Q, Q, Q, 0.0]
+    @test v.J == [0.0, 2.0, 0.0, 2.0, 4.0, 4.0]
+    @test v.kind == ["preferential", "preferential", "grid", "grid", "preferential", "preferential"]
+    @test v.sizes == [4, 4, 1, 3, 2, 2]
 
-    # volatility proportional to traders^(-1/2): the slope is -1/2, and the volatility still falls
+    # volatility proportional to traders^(-1/2): the slope is -1/2, and the volatility still falls; the row at J = 0
+    # is its own base
     @test v.slope[1] ≈ -0.5
+    @test v.slopebase[1] == v.slope[1] && v.slopechange[1] == 0.0
     @test v.stops[1] === false
     @test v.volatility256[1] ≈ 1 / 256
     @test v.varianceratio[1] == 4.0
@@ -835,8 +890,11 @@ include(joinpath(@__DIR__, "..", "pilots", "pilot3-size.jl"))
     @test v.unsettled[1] === false                    # exactly twice is not more than twice
     @test v.zerosmax[1] == 0.3
 
-    # the same volatility at every size: the slope is 0, and the volatility stops falling
+    # the same volatility at every size: the slope is 0, 1/2 above the slope of the row at J = 0, and the volatility
+    # stops falling
     @test isapprox(v.slope[2], 0.0; atol = 1e-12)
+    @test v.slopebase[2] ≈ -0.5
+    @test v.slopechange[2] ≈ 0.5
     @test v.stops[2] === true
     @test v.volatility256[2] == 0.01
     @test v.varianceratio[2] == 4.5
@@ -844,8 +902,9 @@ include(joinpath(@__DIR__, "..", "pilots", "pilot3-size.jl"))
     @test v.unsettled[2] === true
     @test v.zerosmax[2] == 0.05
 
-    # one size: no slope, no ratio, and no case at 65,536 traders
+    # one size: no slope, no base, no change, no ratio, and no case at 65,536 traders
     @test ismissing(v.slope[3]) && ismissing(v.stops[3])
+    @test ismissing(v.slopebase[3]) && ismissing(v.slopechange[3])
     @test ismissing(v.varianceratio[3]) && ismissing(v.grows[3])
     @test ismissing(v.volatility256[3])
     @test v.unsettled[3] === false
@@ -859,12 +918,46 @@ include(joinpath(@__DIR__, "..", "pilots", "pilot3-size.jl"))
     @test v.unsettled[4] === false
     @test v.zerosmax[4] == 1.0
 
-    # the means over the replicates: one row for each exit rule, J, graph, and number of traders
+    # the summary holds no row of turnover at J = 0 on the grid: no base and no change
+    @test ismissing(v.slopebase[4]) && ismissing(v.slopechange[4])
+
+    # the slope -0.1 against the base -1/2 of the row at J = 0 with the same q: a change of 0.4
+    @test v.slope[5] ≈ -0.1
+    @test v.slopebase[5] ≈ -0.5
+    @test v.slopechange[5] ≈ 0.4
+    @test v.stops[5] === true
+    @test v.varianceratio[5] == 1.0 && v.grows[5] === false
+
+    # no row at q = 0 and J = 0: no base and no change, although a row at J = 0 with q = Q exists
+    @test v.slope[6] ≈ -0.3
+    @test ismissing(v.slopebase[6]) && ismissing(v.slopechange[6])
+    @test v.stops[6] === false
+
+    # the means over the replicates: one row for each exit rule, q, J, graph, and number of traders
     means = pilot3means(made)
-    @test nrow(means) == 12
+    @test nrow(means) == 16
+    @test names(means) == ["exit", "q", "J", "kind", "traders", "volatility", "scaledvariance"]
     @test means.traders[1:4] == [4096, 16384, 65536, 262144]
     @test means.volatility[1] ≈ 1 / 64 && means.scaledvariance[1] == 1.0
     @test means.volatility[12] == 0.005 && means.scaledvariance[12] == 3.0
+    @test means.q[15] == 0.0 && means.J[15] == 4.0 && means.volatility[15] == 0.01
+
+    # the sizes of one combination, smallest first, and an absent combination with no sizes
+    sizes = pilot3sizes(means, "closed", Q, 0.0, "preferential")
+    @test sizes.traders == [4096, 16384, 65536, 262144]
+    @test sizes.volatility ≈ [1 / 64, 1 / 128, 1 / 256, 1 / 512]
+    @test sizes.scaledvariance == [1.0, 2.0, 3.0, 4.0]
+    @test isempty(pilot3sizes(means, "closed", 0.0, 0.0, "preferential").traders)
+
+    # the slope of the sizes: -1/2 for a volatility proportional to traders^(-1/2), and missing with one size or a
+    # volatility of 0
+    @test pilot3slope((traders = [256, 1024], volatility = [0.02, 0.01])) ≈ -0.5
+    @test ismissing(pilot3slope((traders = [256], volatility = [0.02])))
+    @test ismissing(pilot3slope((traders = [256, 1024], volatility = [0.02, 0.0])))
+
+    # the words of the chance q in a plot title
+    @test pilot3qwords(0.0) == "no price-sensitive players"
+    @test pilot3qwords(Q) == "each player is price-sensitive with the chance 20/225"
 
     # the same verdict from the made-up summary read back from a CSV file
     csvpath = joinpath(mktempdir(), "made.csv")
@@ -882,6 +975,12 @@ include(joinpath(@__DIR__, "..", "pilots", "pilot3-size.jl"))
     @test isfile(joinpath(plotfolder, "variance-preferential.png"))
     @test isfile(joinpath(plotfolder, "variance-grid.png")) == false
     @test pilot3volatilityplot(made[1:0, :], "grid", joinpath(plotfolder, "none.png")) == false
+
+    # three markets on the grid: the volatility plot fills the fourth place with an empty frame
+    three = vcat(made, DataFrame(exit = ["closed"], q = [Q], J = [0.0], kind = ["grid"], traders = [4096], r = [1],
+        volatility = [0.01], volatilityearly = [0.01], scaledvariance = [1.0], zeros = [0.0]))
+    @test pilot3volatilityplot(three, "grid", joinpath(plotfolder, "volatility-three.png")) == true
+    @test isfile(joinpath(plotfolder, "volatility-three.png"))
 
     # two rows with the same factors are rejected
     @test_throws ArgumentError pilot3verdict(vcat(made, made[1:1, :]))
