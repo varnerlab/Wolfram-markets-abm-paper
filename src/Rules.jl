@@ -15,7 +15,7 @@
 #   rulesignals(rule)       the nine signals of a base rule, for bins -4 to 4
 #   rulenumber(signals)     the rule number of nine signals (the inverse of rulesignals)
 #   rulesignal(rule, b)     one signal of a base rule, read from a table built once at load
-#   ruletraits(rule)        the lean, conformity, hold share, and rest signal of a base rule
+#   ruletraits(rule)        the mean signal, signal slope, Hold share, and resting signal of a base rule
 #   policy(s, b)            the signal of a MyTraderPolicyModel for own color s and bin b
 #   policytraits(policy)    the mean of each field of ruletraits over the base rules of a policy
 #   drawrule(rng, mix, s)   one base rule for middle color s, drawn from an entry mix
@@ -187,23 +187,26 @@ end
 """
     ruletraits(rule::Int64) -> NamedTuple
 
-Return four summaries of the base rule with rule number `rule`. Write `a_b` for the signal at
-bin `b`.
+Return the four traits of the base rule with rule number `rule`. Write `a_b` for the signal at
+bin `b`. The mean signal of a base rule is the mean of its nine signals `a_b`. The signal slope
+of a base rule is the least-squares slope of its nine signals `a_b` against the bin `b`, which is
+the sum of `b * a_b` over the nine bins divided by `60`, the sum of `b^2` over the nine bins. The
+Hold share of a base rule is the share of its nine signals that are Hold (`0`), and its resting
+signal is the signal `a_0` at bin `0`.
 
 ### Arguments
 - `rule::Int64`: the rule number, from `0` to `19682`.
 
 ### Returns
-- `NamedTuple`: the fields `lean`, the mean of the nine signals `a_b`; `conformity`, the sum of
-  `b * a_b` over the nine bins, divided by `60`; `hold`, the share of the nine signals that are
-  Hold (`0`); and `rest`, the signal `a_0` at bin `0`.
+- `NamedTuple`: the fields `meansignal`, the mean signal; `slope`, the signal slope; `holdshare`,
+  the Hold share; and `rest`, the resting signal.
 
 ### Throws
 - `ArgumentError`: `rule` is outside `0` to `19682`.
 
 ### Example
 ```julia
-ruletraits(19305).conformity   # 0.3
+ruletraits(19305).slope   # 0.3
 ```
 """
 function ruletraits(rule::Int64)::NamedTuple
@@ -224,18 +227,20 @@ function ruletraits(rule::Int64)::NamedTuple
         end
     end
 
-    return (lean = total / 9, conformity = weighted / 60, hold = holds / 9, rest = signals[5])
+    return (meansignal = total / 9, slope = weighted / 60, holdshare = holds / 9, rest = signals[5])
 end
 
 """
     _buildtraittable() -> Matrix{Float64}
 
 Build the table of the four traits of every base rule. Row `R + 1` holds the traits of the rule
-with rule number `R`, in the order of the fields of `ruletraits(R)`: column `1` holds the lean,
-column `2` the conformity, column `3` the Hold share, and column `4` the resting signal. The traits
-of a rule never change, so the module builds the table once when it loads. The market code reads
-the traits of a rule from this table, which does not allocate, where a call to `ruletraits(...)`
-would allocate a vector of nine signals. This helper is private to the rule code.
+with rule number `R`, in the order of the fields of `ruletraits(R)`. Column `1` holds the mean
+signal, the mean of the nine signals of the rule. Column `2` holds the signal slope, the
+least-squares slope of the nine signals against the bin `b`. Column `3` holds the Hold share, the
+share of the nine signals that are Hold, and column `4` holds the resting signal, the signal at bin
+`0`. The traits of a rule never change, so the module builds the table once when it loads. The
+market code reads the traits of a rule from this table, which does not allocate, where a call to
+`ruletraits(...)` would allocate a vector of nine signals. This helper is private to the rule code.
 
 ### Arguments
 - None.
@@ -246,7 +251,7 @@ would allocate a vector of nine signals. This helper is private to the rule code
 ### Example
 ```julia
 table = SocialGraphMarkets._buildtraittable();
-table[19306, 2]   # 0.3, the conformity of rule 19305
+table[19306, 2]   # 0.3, the signal slope of rule 19305
 ```
 """
 function _buildtraittable()::Matrix{Float64}
@@ -257,9 +262,9 @@ function _buildtraittable()::Matrix{Float64}
     # go through the rule numbers, and store the four traits of each rule -
     for rule in 0:(_NRULES - 1)
         traits = ruletraits(rule)
-        table[rule + 1, 1] = traits.lean
-        table[rule + 1, 2] = traits.conformity
-        table[rule + 1, 3] = traits.hold
+        table[rule + 1, 1] = traits.meansignal
+        table[rule + 1, 2] = traits.slope
+        table[rule + 1, 3] = traits.holdshare
         table[rule + 1, 4] = traits.rest
     end
 
@@ -314,41 +319,44 @@ end
 """
     policytraits(policy::MyTraderPolicyModel) -> NamedTuple
 
-Return the mean of each field of `ruletraits(...)` over the base rules of a policy, one base rule
-for each middle color.
+Return the four traits of a policy: the mean of each field of `ruletraits(...)` over the base rules
+of the policy, one base rule for each middle color. The mean signal of a base rule is the mean of its
+nine signals, the signal slope of a base rule is the least-squares slope of its nine signals against
+the bin `b`, the Hold share of a base rule is the share of its nine signals that are Hold, and the
+resting signal of a base rule is its signal at bin `0`.
 
 ### Arguments
 - `policy::MyTraderPolicyModel`: the policy.
 
 ### Returns
-- `NamedTuple`: the fields `lean`, `conformity`, `hold`, and `rest`, each the mean over the base
-  rules of the policy.
+- `NamedTuple`: the fields `meansignal`, the mean signal; `slope`, the signal slope; `holdshare`, the
+  Hold share; and `rest`, the resting signal; each the mean over the base rules of the policy.
 
 ### Example
 ```julia
 policy = build(MyTraderPolicyModel, (colors = 5, rules = Dict(-1 => 6426, 0 => 6426, 1 => 6426)));
-policytraits(policy).conformity   # 11 / 60
+policytraits(policy).slope   # 11 / 60
 ```
 """
 function policytraits(policy::MyTraderPolicyModel)::NamedTuple
 
     # add up the traits of the base rules, one middle color at a time -
     K = div(policy.colors - 1, 2) # the colors run from -K to K
-    lean = 0.0
-    conformity = 0.0
-    hold = 0.0
-    rest = 0.0
+    meansignal = 0.0 # the sum of the mean signals of the base rules
+    slope = 0.0 # the sum of the signal slopes of the base rules
+    holdshare = 0.0 # the sum of the Hold shares of the base rules
+    rest = 0.0 # the sum of the resting signals of the base rules
     for s in (-K + 1):(K - 1)
         traits = ruletraits(policy.rules[s])
-        lean += traits.lean
-        conformity += traits.conformity
-        hold += traits.hold
+        meansignal += traits.meansignal
+        slope += traits.slope
+        holdshare += traits.holdshare
         rest += traits.rest
     end
 
     # divide by the number of base rules, to get the means -
     number = policy.colors - 2
-    return (lean = lean / number, conformity = conformity / number, hold = hold / number, rest = rest / number)
+    return (meansignal = meansignal / number, slope = slope / number, holdshare = holdshare / number, rest = rest / number)
 end
 
 """

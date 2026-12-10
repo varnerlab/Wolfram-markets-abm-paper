@@ -24,7 +24,7 @@
 #   _dealerfill!(market)                            the dealer fills the orders that are left
 #   _dropseatorders!(queue, leaving)                removes the orders of the players who leave
 #   _leavers!(rule, market, t, leaving)             marks the players who leave at the end of step t
-#   _seattraits(market, i)                          the mean lean, conformity, Hold share, and rest of seat i
+#   _seattraits(market, i)                          the four traits of the policy of the player in seat i
 #   _leaverlog()                                    an empty leaver log: ten typed columns
 #   _logleaver!(leaverlog, market, i, t)            adds the player who leaves seat i at step t to the log
 #   _countcolors!(colorcount, market)               the number of social players at each color
@@ -963,8 +963,11 @@ end
 """
     _seattraits(market::MySocialMarketModel, i::Int64) -> NamedTuple
 
-Return the four traits of the policy of the player in seat `i`: the lean, the conformity, the Hold share,
-and the resting signal (the signal at bin `0`). Each trait is the mean, over the base rules in row `i` of
+Return the four traits of the policy of the player in seat `i`: the mean signal, the signal slope, the
+Hold share, and the resting signal. The mean signal of a base rule is the mean of its nine signals, the
+signal slope of a base rule is the least-squares slope of its nine signals against the bin `b`, the Hold
+share of a base rule is the share of its nine signals that are Hold, and the resting signal of a base rule
+is its signal at bin `0`. Each trait of the policy is the mean, over the base rules in row `i` of
 `market.rules`, of the trait that `ruletraits(...)` returns for each base rule, the same mean that
 `policytraits(...)` takes over the base rules of a policy. The function reads the traits of each base rule
 from the table `_TRAITTABLE`, which the module builds once when it loads, so the function does not
@@ -977,35 +980,36 @@ seat from this helper, which is private to the market code.
 - `i::Int64`: the seat, from `1` to the number of seats.
 
 ### Returns
-- `NamedTuple`: the fields `lean`, `conformity`, `hold`, and `rest`, each a `Float64`.
+- `NamedTuple`: the fields `meansignal`, the mean signal; `slope`, the signal slope; `holdshare`, the Hold
+  share; and `rest`, the resting signal; each a `Float64`.
 
 ### Example
 ```julia
 # market comes from build(MySocialMarketModel, ...)
 traits = SocialGraphMarkets._seattraits(market, 7);
-traits.lean   # the mean lean of the base rules of the player in seat 7
+traits.meansignal   # the mean signal of the policy of the player in seat 7
 ```
 """
 function _seattraits(market::MySocialMarketModel, i::Int64)::NamedTuple
 
     # initialize -
     number = size(market.rules, 2) # the number of base rules, one for each middle color
-    lean = 0.0
-    conformity = 0.0
-    hold = 0.0
-    rest = 0.0
+    meansignal = 0.0 # the sum of the mean signals of the base rules
+    slope = 0.0 # the sum of the signal slopes of the base rules
+    holdshare = 0.0 # the sum of the Hold shares of the base rules
+    rest = 0.0 # the sum of the resting signals of the base rules
 
     # add up the traits of the base rules in row i; row R + 1 of the table holds the traits of rule R -
     for c in 1:number
         row = market.rules[i, c] + 1
-        lean += _TRAITTABLE[row, 1]
-        conformity += _TRAITTABLE[row, 2]
-        hold += _TRAITTABLE[row, 3]
+        meansignal += _TRAITTABLE[row, 1]
+        slope += _TRAITTABLE[row, 2]
+        holdshare += _TRAITTABLE[row, 3]
         rest += _TRAITTABLE[row, 4]
     end
 
     # divide by the number of base rules, to get the means -
-    return (lean = lean / number, conformity = conformity / number, hold = hold / number, rest = rest / number)
+    return (meansignal = meansignal / number, slope = slope / number, holdshare = holdshare / number, rest = rest / number)
 end
 
 """
@@ -1013,17 +1017,19 @@ end
 
 Return an empty leaver log: a NamedTuple of ten empty column vectors, one per column of the leavers table,
 each with a fixed element type. The columns are `step`, `seat`, and `age` (`Vector{Int64}`);
-`pricesensitive` (`Vector{Bool}`); `lean`, `conformity`, `hold`, `rest`, and `cash` (`Vector{Float64}`);
-and `holdings` (`Vector{Int64}`). The function `step!(...)` adds one entry to each column for each player who
-leaves (`_logleaver!(...)`), and `simulate(...)` turns the log into the leavers table without a copy. This
-helper is private to the market code.
+`pricesensitive` (`Vector{Bool}`); `meansignal`, `slope`, `holdshare`, `rest`, and `cash`
+(`Vector{Float64}`); and `holdings` (`Vector{Int64}`). The columns `meansignal`, `slope`, `holdshare`, and
+`rest` hold the four traits of the policy of each player who leaves, the fields of `_seattraits(...)`: the
+mean signal, the signal slope, the Hold share, and the resting signal. The function `step!(...)` adds one
+entry to each column for each player who leaves (`_logleaver!(...)`), and `simulate(...)` turns the log into
+the leavers table without a copy. This helper is private to the market code.
 
 ### Arguments
 - None.
 
 ### Returns
-- `NamedTuple`: the fields `step`, `seat`, `age`, `pricesensitive`, `lean`, `conformity`, `hold`, `rest`,
-  `cash`, and `holdings`, each an empty vector.
+- `NamedTuple`: the fields `step`, `seat`, `age`, `pricesensitive`, `meansignal`, `slope`, `holdshare`,
+  `rest`, `cash`, and `holdings`, each an empty vector.
 
 ### Example
 ```julia
@@ -1036,8 +1042,8 @@ length(leaverlog.seat)   # the number of players who left in step 1
 function _leaverlog()::NamedTuple
 
     # one empty vector per column, each with the element type of its column -
-    return (step = Int64[], seat = Int64[], age = Int64[], pricesensitive = Bool[], lean = Float64[],
-        conformity = Float64[], hold = Float64[], rest = Float64[], cash = Float64[], holdings = Int64[])
+    return (step = Int64[], seat = Int64[], age = Int64[], pricesensitive = Bool[], meansignal = Float64[],
+        slope = Float64[], holdshare = Float64[], rest = Float64[], cash = Float64[], holdings = Int64[])
 end
 
 """
@@ -1045,8 +1051,10 @@ end
 
 Add the player who leaves seat `i` at the end of step `t` to the leaver log `leaverlog`, one entry in each
 of its ten columns. The function reads the player before the new player enters the seat: its step of
-leaving `t`, its seat `i`, its age `t - market.born[i]`, whether it is price-sensitive, the four mean traits
-of its policy from `_seattraits(market, i)`, and the cash and the shares that it takes out of the market.
+leaving `t`, its seat `i`, its age `t - market.born[i]`, whether it is price-sensitive, the four traits of
+its policy from `_seattraits(market, i)` (the mean signal, the signal slope, the Hold share, and the resting
+signal, each the mean over the base rules of the policy), and the cash and the shares that it takes out of
+the market.
 This helper is private to the market code; `step!(...)` calls it for each player who leaves, when a log is
 given.
 
@@ -1069,7 +1077,7 @@ SocialGraphMarkets._logleaver!(leaverlog, market, 7, 120);   # the player in sea
 """
 function _logleaver!(leaverlog::NamedTuple, market::MySocialMarketModel, i::Int64, t::Int64)::Nothing
 
-    # the four mean traits of the policy of the player in seat i -
+    # the four traits of the policy of the player in seat i -
     traits = _seattraits(market, i)
 
     # one entry in each column, in the order of the columns -
@@ -1077,9 +1085,9 @@ function _logleaver!(leaverlog::NamedTuple, market::MySocialMarketModel, i::Int6
     push!(leaverlog.seat, i)
     push!(leaverlog.age, t - market.born[i])
     push!(leaverlog.pricesensitive, market.pricesensitive[i])
-    push!(leaverlog.lean, traits.lean)
-    push!(leaverlog.conformity, traits.conformity)
-    push!(leaverlog.hold, traits.hold)
+    push!(leaverlog.meansignal, traits.meansignal)
+    push!(leaverlog.slope, traits.slope)
+    push!(leaverlog.holdshare, traits.holdshare)
     push!(leaverlog.rest, traits.rest)
     push!(leaverlog.cash, market.cash[i])
     push!(leaverlog.holdings, market.holdings[i])
@@ -1188,10 +1196,13 @@ the new player enters:
 - `seat`: the seat `i`.
 - `age`: the number of steps since the player entered, `t - market.born[i]`.
 - `pricesensitive`: whether the player is price-sensitive.
-- `lean`, `conformity`, `hold`, and `rest`: the lean, the conformity, the Hold share, and the resting signal
-  (the signal at bin `0`) of the policy of the player. Each is the mean, over the base rules in row `i` of
-  `market.rules`, of the trait that `ruletraits(...)` returns, as `_seattraits(market, i)` computes it. A
-  price-sensitive player has base rules too, which a step does not use.
+- `meansignal`, `slope`, `holdshare`, and `rest`: the mean signal, the signal slope, the Hold share, and the
+  resting signal of the policy of the player. The mean signal of a base rule is the mean of its nine
+  signals, the signal slope of a base rule is the least-squares slope of its nine signals against the bin
+  `b`, the Hold share of a base rule is the share of its nine signals that are Hold, and the resting signal
+  of a base rule is its signal at bin `0`. Each trait of the policy is the mean, over the base rules in row
+  `i` of `market.rules`, of the trait that `ruletraits(...)` returns, as `_seattraits(market, i)` computes
+  it. A price-sensitive player has base rules too, which a step does not use.
 - `cash` and `holdings`: the cash and the shares that the player takes out of the market.
 
 ### Arguments

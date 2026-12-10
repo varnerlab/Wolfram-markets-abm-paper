@@ -73,7 +73,7 @@ market = buildmarket(result.graph, 4096);
 """
 function buildmarket(graph::MySocialGraphModel, N::Int64)::MySocialMarketModel
 
-    # the entry mix: social players with no lean, conformity, or Hold share, and the price-sensitive chance -
+    # the entry mix: uniform entry, with the lean, the conformity, and the Hold preference at 0, and the price-sensitive chance -
     mix = build(MyEntryMixModel, (colors = 5, lean = 0.0, conformity = 0.0, hold = 0.0, pricesensitive = 20 / 225))
 
     # the dealer, with a limit per trader that scales with the number of traders -

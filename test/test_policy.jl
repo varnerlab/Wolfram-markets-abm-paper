@@ -6,7 +6,7 @@
     @test policy.table[3, 8] == 1                 # color 0, bin 3: Buy moves to color 1
     @test_throws ArgumentError policy(2, 0)       # an end has no signal
     @test_throws ArgumentError build(MyTraderPolicyModel, (colors = 4, rules = Dict(0 => 1)))
-    @test policytraits(policy).conformity ≈ 11 / 60
+    @test policytraits(policy).slope ≈ 11 / 60
 end
 
 @testset "entry mix" begin
@@ -23,7 +23,7 @@ end
     @test conformist[1:4] == fill(-1, 4) && conformist[6:9] == fill(1, 4)
     @test !any(isnan, build(MyEntryMixModel, (colors = 5, lean = 1000.0, conformity = -1000.0, hold = 1000.0, pricesensitive = 0.0)).chances)
     rules = [drawrule(Xoshiro(k), uniform, 0) for k in 1:20_000]
-    @test abs(sum(ruletraits(r).lean for r in rules) / 20_000) < 0.01
+    @test abs(sum(ruletraits(r).meansignal for r in rules) / 20_000) < 0.01
     @test_throws ArgumentError build(MyEntryMixModel, (colors = 5, lean = 0.0, conformity = 0.0, hold = 0.0, pricesensitive = 1.5))
 end
 

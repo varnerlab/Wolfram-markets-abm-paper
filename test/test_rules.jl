@@ -16,10 +16,10 @@ end
 
 @testset "rule traits" begin
     t = ruletraits(6426)
-    @test t.lean ≈ -1 / 9
-    @test t.conformity ≈ 11 / 60
-    @test t.hold ≈ 2 / 9
+    @test t.meansignal ≈ -1 / 9
+    @test t.slope ≈ 11 / 60
+    @test t.holdshare ≈ 2 / 9
     @test t.rest == 0
-    @test ruletraits(19305).conformity ≈ 0.3
-    @test ruletraits(377).conformity ≈ -0.3
+    @test ruletraits(19305).slope ≈ 0.3
+    @test ruletraits(377).slope ≈ -0.3
 end

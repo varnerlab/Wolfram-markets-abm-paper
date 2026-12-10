@@ -138,15 +138,15 @@ R = \sum_{b=-4}^{4} \left(a_b + 1\right) 3^{\,b + 4}
 The rule number ``R`` runs from ``0``, the base rule that signals Sell at every bin, to ``19{,}682``,
 the base rule that signals Buy at every bin, and the rule number ``9{,}841`` belongs to the base rule
 that signals Hold at every bin. The functions `rulesignals(R)` and `rulenumber(signals)` convert
-between a rule number ``R`` and its nine signals. Four traits summarize a base rule: its lean, its
-conformity, its Hold share, and its resting signal. The lean of a base rule is the mean of its nine
-signals ``a_b``, and the conformity of a base rule is the least-squares slope of its signals ``a_b``
-against the bin ``b``:
+between a rule number ``R`` and its nine signals. Four traits summarize a base rule: its mean signal,
+its signal slope, its Hold share, and its resting signal. The mean signal of a base rule is the mean of
+its nine signals ``a_b``, and the signal slope of a base rule is the least-squares slope of its nine
+signals ``a_b`` against the bin ``b``:
 
 ```math
-\text{lean} = \frac{1}{9} \sum_{b=-4}^{4} a_b,
+\text{mean signal} = \frac{1}{9} \sum_{b=-4}^{4} a_b,
 \qquad
-\text{conformity} = \frac{\sum_{b=-4}^{4} b\, a_b}{\sum_{b=-4}^{4} b^{2}} = \frac{1}{60} \sum_{b=-4}^{4} b\, a_b
+\text{signal slope} = \frac{\sum_{b=-4}^{4} b\, a_b}{\sum_{b=-4}^{4} b^{2}} = \frac{1}{60} \sum_{b=-4}^{4} b\, a_b
 ```
 
 The Hold share of a base rule is the share of its nine signals that are Hold, and its resting signal
@@ -205,7 +205,7 @@ middle color uses, or a `Dict` with one finite real number for each middle color
 ``h_s = J_s = \mu_s = 0``, each signal has the chance ``1/3`` at every bin, so every one of the 19,683
 base rules is equally likely; this case is uniform entry. For any conformity ``J_s`` and Hold
 preference ``\mu_s``, a positive lean ``h_s`` gives the base rules drawn for middle color ``s`` a
-positive expected lean, and a negative lean ``h_s`` gives them a negative expected lean.
+positive expected mean signal, and a negative lean ``h_s`` gives them a negative expected mean signal.
 
 The entry mix also holds the chance ``q`` (the setting `pricesensitive`) that a new player is
 price-sensitive. A price-sensitive player draws a policy too, which a step does not use, so that every
@@ -360,8 +360,9 @@ The function `simulate(market, number_of_steps)` returns four records of the run
   players, of orders that the dealer filled, of canceled orders, and of rejected intentions and orders,
   the dealer's net sale, the lengths of the two queues, the number of players who left, the share of
   players who can buy and the share of players who can sell, the number of price-sensitive players, the
-  number of social players in the seats of the panic group (see [A forced panic](@ref)), and the mean
-  lean, the mean conformity, and the mean Hold share of the policies of the social players.
+  number of social players in the seats of the panic group (see [A forced panic](@ref)), and the trait
+  means, the means over the social players of the mean signal, the signal slope, and the Hold share of
+  their policies.
 - The color counts, a matrix with one row per step and one column per color: the number of social
   players at each color.
 - The snapshots, taken at the end of the steps that the keyword `snapshots` of `simulate(...)` chooses,
@@ -383,8 +384,7 @@ share, the Sell share, the counts of social players at each color, and the numbe
 the seats of the panic group describe the players who held the seats during the step, counted before
 any player leaves, so a player who sells its last share and leaves at the end of the step still counts
 in that step. The shares of players who can buy and who can sell, the number of price-sensitive
-players, and the mean lean, conformity, and Hold share describe the market at the end of the step, after
-new players are seated.
+players, and the trait means describe the market at the end of the step, after new players are seated.
 
 In a panic step ``t``, every social player in the seats of the panic group is at the Sell end ``-K``.
 Let ``n(t)`` be the number of social players during step ``t``, the sum of the color counts of the step,

@@ -17,7 +17,7 @@
 # Private helpers:
 #
 #   _countseats(market)                             the price-sensitive players, and the players who can buy and sell
-#   _traitmeans(market)                             the mean lean, conformity, and Hold share of the social players
+#   _traitmeans(market)                             the means, over the social players, of three traits of their policies
 #   _snapshot(market, t)                            copies of the state of every seat at the end of step t
 # ------------------------------------------------------------------------------------------------ #
 
@@ -73,23 +73,27 @@ end
 """
     _traitmeans(market::MySocialMarketModel) -> NamedTuple
 
-Return the mean lean, the mean conformity, and the mean Hold share of the policies of the social players of
-the market, the players in the seats with `market.pricesensitive[i] == false`. The traits of the policy of
-the player in seat `i` come from `_seattraits(market, i)`: each trait is the mean, over the base rules of
-that player, of the trait that `ruletraits(...)` returns. In a market with no social player, the three means
-are `0.0`. The function makes one pass over the seats and does not allocate. This helper is private to
-`simulate(...)`.
+Return the trait means of the market: the means, over the social players of the market, of the mean
+signal, the signal slope, and the Hold share of the policy of each player. The social players are the
+players in the seats with `market.pricesensitive[i] == false`. The mean signal of a base rule is the mean of
+its nine signals, the signal slope of a base rule is the least-squares slope of its nine signals against the
+bin `b`, and the Hold share of a base rule is the share of its nine signals that are Hold. The traits of the
+policy of the player in seat `i` come from `_seattraits(market, i)`: each trait is the mean, over the base
+rules of that player, of the trait that `ruletraits(...)` returns. In a market with no social player, the
+three trait means are `0.0`. The function makes one pass over the seats and does not allocate. This helper
+is private to `simulate(...)`.
 
 ### Arguments
 - `market::MySocialMarketModel`: the market; the function does not change it.
 
 ### Returns
-- `NamedTuple`: the fields `lean`, `conformity`, and `hold`, each a `Float64`.
+- `NamedTuple`: the fields `meansignal`, the mean of the mean signal; `slope`, the mean of the signal slope;
+  and `holdshare`, the mean of the Hold share; each a `Float64` and each a mean over the social players.
 
 ### Example
 ```julia
 # market comes from build(MySocialMarketModel, ...)
-SocialGraphMarkets._traitmeans(market).lean   # the mean lean of the policies of the social players
+SocialGraphMarkets._traitmeans(market).meansignal   # the mean, over the social players, of the mean signal of each policy
 ```
 """
 function _traitmeans(market::MySocialMarketModel)::NamedTuple
@@ -97,28 +101,28 @@ function _traitmeans(market::MySocialMarketModel)::NamedTuple
     # initialize -
     N = length(market.cash) # the number of seats
     social = 0 # the social players
-    lean = 0.0 # the sum of the lean over the social players
-    conformity = 0.0 # the sum of the conformity over the social players
-    hold = 0.0 # the sum of the Hold share over the social players
+    meansignal = 0.0 # the sum of the mean signal over the social players
+    slope = 0.0 # the sum of the signal slope over the social players
+    holdshare = 0.0 # the sum of the Hold share over the social players
 
     # add up the traits of the policy of each social player, in seat order -
     for i in 1:N
         if (market.pricesensitive[i] == false)
             traits = _seattraits(market, i)
             social += 1
-            lean += traits.lean
-            conformity += traits.conformity
-            hold += traits.hold
+            meansignal += traits.meansignal
+            slope += traits.slope
+            holdshare += traits.holdshare
         end
     end
 
     # with no social player, every mean is 0.0 -
     if (social == 0)
-        return (lean = 0.0, conformity = 0.0, hold = 0.0)
+        return (meansignal = 0.0, slope = 0.0, holdshare = 0.0)
     end
 
     # divide by the number of social players, to get the means -
-    return (lean = lean / social, conformity = conformity / social, hold = hold / social)
+    return (meansignal = meansignal / social, slope = slope / social, holdshare = holdshare / social)
 end
 
 """
@@ -190,13 +194,17 @@ social players at each color, describe the players who held the seats during the
 at the end of the step before. The function counts `panicsocial` before it calls `step!(...)`, and the
 function `step!(...)` takes the color counts after it stores the intentions of the step and before any
 player leaves, so a player who sells its last share and then leaves in that step still counts. The trait
-means are the mean lean, the mean conformity, and the mean Hold share of the policies of
-the social players. The trait means, the share of the players who can buy, the share of the players who can
-sell, and the number of price-sensitive players describe the market at the end of the step, after new
-players have taken the seats of the players who left. The base rules in the seats change only when a new
-player takes the seat of a player who leaves, so the function computes the trait means at the first step of
-the run and in each step in which a player left, and keeps the means of the step before in every other
-step. A run stores nothing per seat in each step: the state of every seat is kept only in the snapshots.
+means are the means, over the social players, of the mean signal, the signal slope, and the Hold share of
+the policy of each player. The mean signal of a base rule is the mean of its nine signals, the signal slope
+of a base rule is the least-squares slope of its nine signals against the bin `b`, the Hold share of a base
+rule is the share of its nine signals that are Hold, and each trait of a policy is the mean of that trait
+over the base rules of the policy. The trait means, the share of the players who can buy, the share of the
+players who can sell, and the number of price-sensitive players describe the market at the end of the step,
+after new players have taken the seats of the players who left. The base rules in the seats change only
+when a new player takes the seat of a player who leaves, so the function computes the trait means at the
+first step of the run and in each step in which a player left, and keeps the means of the step before in
+every other step. A run stores nothing per seat in each step: the state of every seat is kept only in the
+snapshots.
 
 The leavers table holds one row of about 73 bytes for each player who leaves. Under the exit rule
 `ExitWhenEmpty()` with an entry mix that leans toward Buy, thousands of players can leave in each step, and
@@ -234,10 +242,10 @@ them.
         - `panicsocial`: the number of social players in the seats of the panic group during the step,
           counted before the step runs, in every step of the run, panic step or not; `0` with no panic
           group. In a panic step, every one of these players is at the Sell end of the ladder.
-        - `meanlean`, `meanconformity`, and `meanhold`: the trait means at the end of the step, the mean, over
-          the social players, of the lean, the conformity, and the Hold share of the policy of each player.
-          The traits of a policy are the means, over its base rules, of the traits that `ruletraits(...)`
-          returns.
+        - `meansignal`, `meanslope`, and `meanholdshare`: the trait means at the end of the step, the mean,
+          over the social players, of the mean signal, the signal slope, and the Hold share of the policy of
+          each player. The traits of a policy are the means, over its base rules, of the traits that
+          `ruletraits(...)` returns.
 
       With no social player, the two shares and the three trait means are `0.0`. The step, the counts,
       `pricesensitive`, and `panicsocial` are `Int64` columns, and the price, the shares, and the trait
@@ -250,9 +258,11 @@ them.
       since the player in each seat entered), `rules`, and `pricesensitive`. The arrays of a snapshot are new
       arrays, filled at the end of that step, so the later steps of the run do not change them.
     - `leavers::DataFrame`: one row per player who left during the run, with the columns of the leaver log of
-      `step!(...)`: `step`, `seat`, `age`, `pricesensitive`, `lean`, `conformity`, `hold`, `rest`, `cash`, and
-      `holdings`. A run in which no player leaves, or a run with `leavers = false`, gives an empty
-      DataFrame with the same ten typed columns.
+      `step!(...)`: `step`, `seat`, `age`, `pricesensitive`, `meansignal`, `slope`, `holdshare`, `rest`,
+      `cash`, and `holdings`. The columns `meansignal`, `slope`, `holdshare`, and `rest` hold the mean
+      signal, the signal slope, the Hold share, and the resting signal (the signal at bin `0`) of the policy
+      of the player who leaves. A run in which no player leaves, or a run with `leavers = false`, gives an
+      empty DataFrame with the same ten typed columns.
 
 ### Throws
 - `ArgumentError`: the number of steps `number_of_steps` is negative, or a seat of `panicgroup` is outside
@@ -325,13 +335,13 @@ function simulate(market::MySocialMarketModel, number_of_steps::Int64; panicgrou
         sellqueue = zeros(Int64, number_of_steps), left = zeros(Int64, number_of_steps),
         canbuy = zeros(Float64, number_of_steps), cansell = zeros(Float64, number_of_steps),
         pricesensitive = zeros(Int64, number_of_steps), panicsocial = zeros(Int64, number_of_steps),
-        meanlean = zeros(Float64, number_of_steps), meanconformity = zeros(Float64, number_of_steps),
-        meanhold = zeros(Float64, number_of_steps))
+        meansignal = zeros(Float64, number_of_steps), meanslope = zeros(Float64, number_of_steps),
+        meanholdshare = zeros(Float64, number_of_steps))
     colorcounts = zeros(Int64, number_of_steps, market.number_of_colors) # row k: the social players at each color
     colorcount = zeros(Int64, market.number_of_colors) # the buffer that step!(...) fills in each step
     taken = NamedTuple[] # the snapshots of the run
     leaverlog = _leaverlog() # ten typed columns; step!(...) adds one entry to each column for each player who leaves
-    means = (lean = 0.0, conformity = 0.0, hold = 0.0) # the trait means of the social players
+    means = (meansignal = 0.0, slope = 0.0, holdshare = 0.0) # the trait means of the social players
 
     # with leavers = false, step!(...) gets no log, and the leaver log stays empty -
     steplog = nothing
@@ -402,9 +412,9 @@ function simulate(market::MySocialMarketModel, number_of_steps::Int64; panicgrou
         if (k == 1 || result.left > 0)
             means = _traitmeans(market)
         end
-        columns.meanlean[k] = means.lean
-        columns.meanconformity[k] = means.conformity
-        columns.meanhold[k] = means.hold
+        columns.meansignal[k] = means.meansignal
+        columns.meanslope[k] = means.slope
+        columns.meanholdshare[k] = means.holdshare
 
         # 8. a snapshot of every seat at the chosen steps -
         if (takesnapshot[k] == true)
@@ -442,7 +452,7 @@ function between two runs of `simulate(...)`, to change the mix of the players w
 ```julia
 # market comes from build(MySocialMarketModel, ...) with 5 colors and an open exit rule
 mix = build(MyEntryMixModel, (colors = 5, lean = -1.0, conformity = 0.0, hold = 0.0, pricesensitive = 0.0));
-setentrymix!(market, mix);   # the players who enter from now on lean toward Sell
+setentrymix!(market, mix);   # the players who enter from now on draw base rules with the lean h_s = -1, which favors Sell
 ```
 """
 function setentrymix!(market::MySocialMarketModel, mix::MyEntryMixModel)::MySocialMarketModel
@@ -482,7 +492,7 @@ does not change the market.
 ```julia
 # market comes from build(MySocialMarketModel, ...) with 5 colors
 policy = traderpolicy(market, 7);
-policytraits(policy).lean   # the mean lean of the base rules of the player in seat 7
+policytraits(policy).meansignal   # the mean signal of the policy of the player in seat 7
 ```
 """
 function traderpolicy(market::MySocialMarketModel, i::Int64)::MyTraderPolicyModel

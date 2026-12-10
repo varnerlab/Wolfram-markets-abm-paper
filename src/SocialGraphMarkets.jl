@@ -35,7 +35,7 @@ export MyQueue; # a first-in-first-out queue that holds items of type T
 export rulesignals; # the nine signals of a base rule, from its rule number
 export rulenumber; # the rule number of nine signals
 export rulesignal; # one signal of a base rule, read from a table
-export ruletraits; # the lean, conformity, hold share, and rest signal of a base rule
+export ruletraits; # the mean signal, signal slope, Hold share, and resting signal of a base rule
 export MyTraderPolicyModel; # the policy of a trader: one base rule for each middle color
 export MyEntryMixModel; # the distribution from which a new trader draws its base rules
 export build; # builds a model from a type and a NamedTuple of settings

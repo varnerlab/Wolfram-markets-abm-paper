@@ -6,7 +6,7 @@
     @test neighborhoodbin(3, 8, RoundHalfTowardZero()) == 1               # 1.5 rounds toward 0
     @test neighborhoodbin(-3, 8, RoundHalfTowardZero()) == -1             # -1.5 rounds toward 0
     @test neighborhoodbin(3, 8, RoundHalfDown()) == 1
-    @test neighborhoodbin(-3, 8, RoundHalfDown()) == -2                   # the L16a rounding leans toward Sell
+    @test neighborhoodbin(-3, 8, RoundHalfDown()) == -2                   # the L16a rounding sends a half toward Sell
     @test neighborhoodbin(1, 2, RoundHalfTowardZero()) == 2
     @test neighborhoodbin(0, 0, RoundHalfTowardZero()) == 0               # a trader who follows no one
     for followed in 1:12, total in -followed:followed

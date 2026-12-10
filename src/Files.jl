@@ -106,14 +106,14 @@ function loadrun(folder::String)::NamedTuple
     for name in ["step", "buys", "sells", "matched", "dealer", "filled", "canceled", "rejected", "buyqueue", "sellqueue", "left", "pricesensitive", "panicsocial"]
         recordtypes[name] = Int64
     end
-    for name in ["price", "buyshare", "sellshare", "canbuy", "cansell", "meanlean", "meanconformity", "meanhold"]
+    for name in ["price", "buyshare", "sellshare", "canbuy", "cansell", "meansignal", "meanslope", "meanholdshare"]
         recordtypes[name] = Float64
     end
     leavertypes = Dict{String,DataType}()
     for name in ["step", "seat", "age", "holdings"]
         leavertypes[name] = Int64
     end
-    for name in ["lean", "conformity", "hold", "rest", "cash"]
+    for name in ["meansignal", "slope", "holdshare", "rest", "cash"]
         leavertypes[name] = Float64
     end
     leavertypes["pricesensitive"] = Bool
@@ -121,7 +121,7 @@ function loadrun(folder::String)::NamedTuple
     # read the two tables -
     record = CSV.read(recordpath, DataFrame; types = recordtypes)
     leavers = CSV.read(leaverspath, DataFrame; types = leavertypes)
-    select!(leavers, ["step", "seat", "age", "pricesensitive", "lean", "conformity", "hold", "rest", "cash", "holdings"])
+    select!(leavers, ["step", "seat", "age", "pricesensitive", "meansignal", "slope", "holdshare", "rest", "cash", "holdings"])
 
     # read the color counts and the snapshots from the .jld2 file -
     data = JLD2.load(snapshotspath)

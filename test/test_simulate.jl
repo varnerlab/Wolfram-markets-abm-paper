@@ -34,7 +34,7 @@ end
     before = simulate(market, 300)
     setentrymix!(market, build(MyEntryMixModel, (colors = 5, lean = -1.0, conformity = 0.0, hold = 0.0, pricesensitive = 0.0)))
     after = simulate(market, 600)
-    @test after.record.meanlean[end] < before.record.meanlean[end] - 0.2   # the market drifts toward the Sell lean
+    @test after.record.meansignal[end] < before.record.meansignal[end] - 0.2   # the mean signal of the market falls
     @test after.record.price[end] < before.record.price[end]
     @test traderpolicy(market, 1).rules[0] == market.rules[1, 2]
 end
@@ -43,7 +43,7 @@ end
     for q in (0.0, 1.0)
         run = simulate(smallmarket(mix = (lean = 0.0, conformity = 0.0, hold = 0.0, pricesensitive = q)), 100)
         @test all(==(round(Int64, q * 1024)), run.record.pricesensitive)
-        @test !any(isnan, run.record.meanlean) && !any(isnan, run.record.buyshare)   # a market with no social traders reports 0.0
+        @test !any(isnan, run.record.meansignal) && !any(isnan, run.record.buyshare)   # a market with no social traders reports 0.0
     end
     market = smallmarket(mix = (lean = 0.0, conformity = 0.0, hold = 0.0, pricesensitive = 1.0))
     run = simulate(market, 10; panicgroup = [1, 2, 3], panicsteps = 5:10)
@@ -116,7 +116,7 @@ end
 @testset "the number of social players in the panic group" begin
     run = simulate(smallmarket(), 10)
     @test names(run.record) == ["step", "price", "buyshare", "sellshare", "buys", "sells", "matched", "dealer", "filled", "canceled", "rejected",
-        "buyqueue", "sellqueue", "left", "canbuy", "cansell", "pricesensitive", "panicsocial", "meanlean", "meanconformity", "meanhold"]
+        "buyqueue", "sellqueue", "left", "canbuy", "cansell", "pricesensitive", "panicsocial", "meansignal", "meanslope", "meanholdshare"]
     @test eltype(run.record.panicsocial) == Int64 && all(==(0), run.record.panicsocial)   # no panic group
     group = [3, 3, 7, 12, 40, 41, 42, 99]                                     # seat 3 twice: the group holds 7 seats
     seats = unique(group)
@@ -179,9 +179,9 @@ end
             # the market at the end of the step, after new players are seated -
             price = dealerprice(twin.dealer)
             seated = .!twin.pricesensitive
-            lean = [sum(ruletraits(r).lean for r in twin.rules[i, :]) / 3 for i in 1:1024 if seated[i]]
-            conformity = [sum(ruletraits(r).conformity for r in twin.rules[i, :]) / 3 for i in 1:1024 if seated[i]]
-            hold = [sum(ruletraits(r).hold for r in twin.rules[i, :]) / 3 for i in 1:1024 if seated[i]]
+            meansignal = [sum(ruletraits(r).meansignal for r in twin.rules[i, :]) / 3 for i in 1:1024 if seated[i]]
+            slope = [sum(ruletraits(r).slope for r in twin.rules[i, :]) / 3 for i in 1:1024 if seated[i]]
+            holdshare = [sum(ruletraits(r).holdshare for r in twin.rules[i, :]) / 3 for i in 1:1024 if seated[i]]
 
             row = run.record[t, :]
             wrong["buyshare"] += row.buyshare != buyshare
@@ -191,8 +191,8 @@ end
             wrong["canbuy"] += row.canbuy != count(twin.cash .>= price) / 1024
             wrong["cansell"] += row.cansell != count(twin.holdings .>= 1) / 1024
             wrong["pricesensitive"] += row.pricesensitive != count(twin.pricesensitive)
-            wrong["traits"] += !(near(row.meanlean, sum(lean) / length(lean)) && near(row.meanconformity, sum(conformity) / length(conformity)) &&
-                near(row.meanhold, sum(hold) / length(hold)))
+            wrong["traits"] += !(near(row.meansignal, sum(meansignal) / length(meansignal)) && near(row.meanslope, sum(slope) / length(slope)) &&
+                near(row.meanholdshare, sum(holdshare) / length(holdshare)))
         end
         @test all(==(0), values(wrong))
         @test sum(run.record.left) > 0 && twin.cash == market.cash && twin.rules == market.rules   # the twin ran the same market

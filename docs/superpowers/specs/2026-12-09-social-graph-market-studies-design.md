@@ -288,9 +288,11 @@ Problems in the L16a example that the new design removes:
 - **Net intention:** the Buy share minus the Sell share.
 - **Growth rate:** the change in the logarithm of the price over one step.
 - **Volatility:** the standard deviation of the growth rate.
-- **Lean, conformity, and Hold share of a policy:** the mean signal, the slope of the signal
-  against the bin, and the share of Hold signals, each taken over the signals of the policy's base
-  rules. The **resting signal** is the signal at bin $0$.
+- **Mean signal, signal slope, and Hold share of a policy:** the mean signal of a base rule is the
+  mean of its nine signals, the signal slope of a base rule is the least-squares slope of its nine
+  signals against the bin $b$, and the Hold share of a base rule is the share of its nine signals
+  that are Hold. Each trait of a policy is the mean of that trait over the policy's base rules. The
+  **resting signal** is the signal at bin $0$.
 - **Excursion:** the largest distance of the price from its level before an event.
 - **Half-return time:** the number of steps after an event ends until the price has covered half
   of the distance back.
@@ -300,14 +302,15 @@ Problems in the L16a example that the new design removes:
 
 - One row per step. The Buy share, the Sell share, and the number of traders at each color are
   counted before any player leaves. The shares of traders who can buy and who can sell and the
-  mean lean, conformity, and Hold share are taken at the end of the step, after new players are
-  seated. The row holds: price, Buy share, Sell share, number of traders at each color, new orders,
-  orders traded between traders, orders filled by the dealer, canceled and rejected orders, queue
-  lengths, traders who left, share of traders who can buy and who can sell, and the mean lean,
-  conformity, and Hold share of the policies in the market.
+  means of the mean signal, the signal slope, and the Hold share are taken at the end of the step,
+  after new players are seated. The row holds: price, Buy share, Sell share, number of traders at
+  each color, new orders, orders traded between traders, orders filled by the dealer, canceled and
+  rejected orders, queue lengths, traders who left, share of traders who can buy and who can sell,
+  and the means of the mean signal, the signal slope, and the Hold share of the policies in the
+  market.
 - Snapshots at chosen steps: every trader's color, cash, shares, age, and policy.
-- One row per leaver: step, seat, age, and the lean, conformity, Hold share, and resting signal of
-  its policy.
+- One row per leaver: step, seat, age, and the mean signal, signal slope, Hold share, and resting
+  signal of its policy.
 - The graph: the follow set of every trader.
 
 These records are enough to draw any of the four network pictures of section 7.4.
@@ -317,10 +320,10 @@ These records are enough to draw any of the four network pictures of section 7.4
 | Fig. | Study | Design | Figure |
 |---|---|---|---|
 | 1 | **The model.** | No runs. | Schematic: graph, ladder, a rule drawn from the entry mix, queues and dealer, leaving and entering. |
-| 2 | **Closed market with drawn rules.** How do the lean and the conformity of the rules set the state of a market that no one enters or leaves? | Sweep $h$ and $J$ on four graphs at 256², about 5 seeds. | Maps of Buy share, Sell share, final price, and step-to-step correlation of net intentions. |
+| 2 | **Closed market with drawn rules.** How do the lean $h$ and the conformity $J$ of the entry mix set the state of a market that no one enters or leaves? | Sweep $h$ and $J$ on four graphs at 256², about 5 seeds. | Maps of Buy share, Sell share, final price, and step-to-step correlation of net intentions. |
 | 3 | **Open market with uniform entry.** Which traders survive? | Uniform entry with leaving when empty, against random turnover and against the closed market. Social and price-sensitive new players. | Policies of the traders who stay against the policies of new players; age at leaving; trading and budgets, closed beside open. |
 | 4 | **Growth rates beside SPY.** Does the baseline market of figure 3 produce realistic growth rates? | Long runs of the baseline market at 256² on each of the four kinds of graphs, beside SPY one-minute growth rates within each trading day. | A growth-rate trajectory of the market beside one of SPY; the distributions of growth rates; the correlation of growth rates, and of their absolute values, against the lag. |
-| 5 | **The entry mix leans toward Sell or Buy.** | Shift $h$ of the entry mix at one step, for several values of $h$ of both signs. | Price, mean lean of the market, and leavers over time; the rise and fall of the bubble. |
+| 5 | **The entry mix leans toward Sell or Buy.** | Shift $h$ of the entry mix at one step, for several values of $h$ of both signs. | Price, mean signal of the policies in the market, and leavers over time; the rise and fall of the bubble. |
 | 6 | **The social side.** How much of a crash or a bubble comes from traders following each other? | (a) The same shift of the entry mix with $J=0$ and $J>0$, on four graphs. (b) A forced panic (section 5.2, item 8) among the most-followed traders or among average traders, with $J=0$ and $J>0$. (c) Volatility against market size for $J=0$ and $J>0$. | Depth and speed of the crash, height of the bubble; volatility against the number of traders. |
 | 7 | **What brings the price back.** | A forced panic (section 5.2, item 8), in a closed market and in an open market. A temporary lean of the entry mix, which exists only in an open market. Varied: the share of price-sensitive traders, $J$, the cash per share that a new player brings. | Excursion, half-return time, and overshoot; closed beside open. |
 

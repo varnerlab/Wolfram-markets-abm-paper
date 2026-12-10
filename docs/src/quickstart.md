@@ -6,8 +6,8 @@ CurrentModule = SocialGraphMarkets
 
 This example builds an open market of ``64 \times 64 = 4{,}096`` traders on a preferential-attachment
 graph and runs it for 1,000 steps with uniform entry, the entry mix in which every base rule is equally
-likely. It then changes the entry mix so that the new players lean toward Sell, runs the market for
-1,000 more steps, and reads the records. The code runs when the site is built, so every output on this
+likely. It then changes the entry mix so that the new players draw base rules that favor Sell signals,
+runs the market for 1,000 more steps, and reads the records. The code runs when the site is built, so every output on this
 page comes from the package. To run the example yourself, install the package (see [Install](@ref)),
 start Julia with `julia --project=. --startup-file=no` in the folder of the project that holds the
 package, and run the code blocks in order. The page [The model](model.md) defines every term and
@@ -60,24 +60,29 @@ market = build(MySocialMarketModel, (graph = graph, dealer = dealer, entrymix = 
 The call `simulate(market, 1000)` runs steps 1 to 1,000 and returns the records of the run. The record
 `run1.record` is a table with one row per step. The rows of steps 1, 250, 500, 750, and 1,000 show the
 dealer's price after the fills, the Buy share and the Sell share of the social players, the number of
-players who left in the step, and the mean lean of the policies of the social players:
+players who left in the step, and the column `meansignal`. The mean signal of a base rule is the mean of
+its nine signals, from ``-1`` for a rule that signals Sell at every bin to ``1`` for a rule that signals
+Buy at every bin, and the column `meansignal` holds the mean, over the social players, of the mean
+signal of their policies:
 
 ```@example quickstart
 run1 = simulate(market, 1000);
-run1.record[[1, 250, 500, 750, 1000], [:step, :price, :buyshare, :sellshare, :left, :meanlean]]
+run1.record[[1, 250, 500, 750, 1000], [:step, :price, :buyshare, :sellshare, :left, :meansignal]]
 ```
 
-With uniform entry, the price stays near its starting value of 100, and the mean lean of the policies of
-the social players stays near 0, while players leave and new players take their seats. The column `left` counts the players
-who left in each step, and its sum counts the players who left during the whole run:
+With uniform entry, the price stays near its starting value of 100, and the column `meansignal` stays
+near 0, while players leave and new players take their seats. The column `left` counts the players who
+left in each step, and its sum counts the players who left during the whole run:
 
 ```@example quickstart
 sum(run1.record.left)
 ```
 
 The leavers table `run1.leavers` holds one row for each player who left during the run: the step at which
-the player left, its seat, its age, whether it was price-sensitive, the four traits of its policy, and
-the cash and the shares that it took out of the market. The first five rows are:
+the player left, its seat, its age, whether it was price-sensitive, the four traits of its policy (the
+mean signal, the signal slope, the Hold share, and the resting signal, defined in
+[The base rule, the rule number, and the policy](@ref)), and the cash and the shares that it took out
+of the market. The first five rows are:
 
 ```@example quickstart
 first(run1.leavers, 5)
@@ -85,22 +90,22 @@ first(run1.leavers, 5)
 
 ## Change the entry mix
 
-The new entry mix gives every middle color the lean ``h_s = -1``, so the base rules of the new players
-lean toward Sell. The function `setentrymix!(market, sell)` puts the new entry mix `sell` in the market.
-The players already in the seats keep their policies, and the second run continues from step 1,001,
-because the market keeps its step count:
+The new entry mix gives every middle color the lean ``h_s = -1``, so the new players draw base rules
+that favor Sell signals. The function `setentrymix!(market, sell)` puts the new entry mix `sell` in the
+market. The players already in the seats keep their policies, and the second run continues from step
+1,001, because the market keeps its step count:
 
 ```@example quickstart
 sell = build(MyEntryMixModel, (colors = 5, lean = -1.0, conformity = 0.0, hold = 0.0,
     pricesensitive = 20 / 225));
 setentrymix!(market, sell);
 run2 = simulate(market, 1000);
-run2.record[[1, 250, 500, 750, 1000], [:step, :price, :buyshare, :sellshare, :left, :meanlean]]
+run2.record[[1, 250, 500, 750, 1000], [:step, :price, :buyshare, :sellshare, :left, :meansignal]]
 ```
 
-As players leave and new players with Sell-leaning policies take their seats, the mean lean of the
-policies of the social players falls below 0, and the dealer's price falls from its value after step
-1,001, in the first row of the table, to its value after step 2,000, in the last row.
+As players leave and new players with policies that favor Sell signals take their seats, the column
+`meansignal` falls from near 0, and the dealer's price falls from its value after step 1,001, in the
+first row of the table, to its value after step 2,000, in the last row.
 
 ## Read the records
 
