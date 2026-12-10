@@ -323,15 +323,22 @@ The function `setstartingbudget!(market, cash, holdings)` changes the starting c
 between two runs: the players already in the seats keep their cash and their shares, and every player who
 enters later starts with the new values.
 
-Under the exit rule `ExitWhenEmpty()`, the starting cash also limits how far the dealer's price ``P``
-rises. A new player who takes a seat at the end of step ``t`` with starting cash below the price ``P``
-cannot back a Buy intention. The new player takes part in step ``t + 1``, its first full step, and leaves
-at the end of step ``t + 1`` when its cash is still below the price ``P`` after the fills, so it stays
-only if it sells a share in step ``t + 1`` or the price ``P`` falls to its cash or below. The cash of a
-player grows only when the player sells a share, so while the price ``P`` is above the starting cash,
-only the players who have sold shares can buy. When an entry mix that leans toward Buy pushes the price
-``P`` up to the starting cash of a new player, the price therefore stops rising at about that cash, and a
-large share of the players leave in each step.
+Under the exit rule `ExitWhenEmpty()`, the starting cash also sets an upper limit on how far an entry
+mix that leans toward Buy can raise the dealer's price ``P``. A new player who takes a seat at the end
+of step ``t`` with starting cash below the price ``P`` cannot back a Buy intention. The new player takes
+part in step ``t + 1``, its first full step, and leaves at the end of step ``t + 1`` when its cash is
+still below the price ``P`` after the fills, so it stays only if it sells a share in step ``t + 1`` or
+the price ``P`` falls to its cash or below. The cash of a player grows only when the player sells a
+share, so while the price ``P`` is above the starting cash, only the players who have sold shares can
+buy. In runs of 256 × 256 traders with the conformity ``J_s = 0`` and the Hold preference
+``\mu_s = 0`` at every middle color ``s``, the price leveled off below that limit, at one third to one
+half of the starting cash. With the starting cash `1000.0`, the starting shares `10`, and the chance
+``q = 20/225``, the lean ``h_s = 0.5`` held for 10,000 steps raised the price above 332 in four runs,
+to a peak between 338 and 341 about 5,000 to 6,500 steps into the lean, and the price then stayed near
+332, one third of the starting cash. With ``q = 0`` and new players who bring the starting cash
+`2000.0` and the starting shares `10`, the lean ``h_s = 0.5`` held for 2,000 steps raised the price to
+between 950 and 1,039, about half of that starting cash, and in three of four runs the price stayed in
+that range for the last 280 to 430 steps of the lean.
 
 ## The order of a step
 
