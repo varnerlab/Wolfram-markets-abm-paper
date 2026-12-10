@@ -103,7 +103,7 @@ function loadrun(folder::String)::NamedTuple
 
     # the column types of the two tables, so that an empty file still has typed columns -
     recordtypes = Dict{String,DataType}()
-    for name in ["step", "buys", "sells", "matched", "dealer", "filled", "canceled", "rejected", "buyqueue", "sellqueue", "left", "pricesensitive"]
+    for name in ["step", "buys", "sells", "matched", "dealer", "filled", "canceled", "rejected", "buyqueue", "sellqueue", "left", "pricesensitive", "panicsocial"]
         recordtypes[name] = Int64
     end
     for name in ["price", "buyshare", "sellshare", "canbuy", "cansell", "meanlean", "meanconformity", "meanhold"]

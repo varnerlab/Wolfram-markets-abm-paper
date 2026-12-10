@@ -8,8 +8,9 @@
 #
 # For each of the four kinds of social graph, and for 64^2, 128^2, and 256^2 traders, the script
 # builds an open market with the L16a settings, runs 200 steps to warm up, and times three runs of
-# 200 more steps, keeping the fastest. It then times one 512^2 market of the preferential-attachment
-# graph for 100 steps. The script prints a table and exits with status 1 when a check fails.
+# 200 more steps, keeping the fastest. It then warms up and times one 512^2 market of the
+# preferential-attachment graph in the same way. The script prints a table and exits with status 1
+# when a check fails.
 #
 # Functions:
 #
@@ -185,21 +186,25 @@ function main()::Nothing
         println(rpad(name, 14), lpad(string(round(ratio, sigdigits = 3)), 10), lpad("16", 14), lpad(verdict, 8))
     end
 
-    # the check that the 512^2 market finishes 100 steps -
+    # the 512^2 market of the preferential-attachment graph, warmed up and timed like the other rows; the check
+    # is that it runs without an error -
     println()
+    println("The 512^2 market (fastest of 3 runs of 200 steps after 200 warm-up steps, one thread)")
+    println(rpad("graph", 14), lpad("traders", 9), lpad("build (s)", 12), lpad("s / step", 14), lpad("s / step / trader", 20), lpad("check", 8))
     N = 512 * 512
     built = buildgraph(PreferentialSocialGraph(), N)
     market = buildmarket(built.graph, N)
     verdict = "PASS"
-    seconds = 0.0
+    perstep = 0.0
     try
-        seconds = @elapsed simulate(market, 100)
+        perstep = secondsperstep(market, 200, 3)
     catch err
         verdict = "FAIL"
         failed = true
         println("error: ", err)
     end
-    println("512^2 preferential, 100 steps: graph build ", round(built.seconds, sigdigits = 3), " s, run ", round(seconds, sigdigits = 4), " s, ", verdict)
+    println(rpad("preferential", 14), lpad(string(N), 9), lpad(string(round(built.seconds, sigdigits = 3)), 12),
+        lpad(string(round(perstep, sigdigits = 4)), 14), lpad(string(round(perstep / N, sigdigits = 4)), 20), lpad(verdict, 8))
 
     # exit with status 1 if a check failed -
     if (failed)

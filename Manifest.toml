@@ -2,7 +2,7 @@
 
 julia_version = "1.12.7"
 manifest_format = "2.0"
-project_hash = "5c93491ac65b2ae480217dc0841142a63970ffa1"
+project_hash = "e7d00917d5c9970360860cc3e3f4bcb5ffef1f4f"
 
 [[deps.ArgTools]]
 uuid = "0dad84c5-d112-42e6-8d28-ef12dabb789f"
@@ -383,7 +383,7 @@ uuid = "91c51154-3ec4-41a3-a24f-3f23e20d615c"
 version = "1.4.11"
 
 [[deps.SocialGraphMarkets]]
-deps = ["Random", "Statistics"]
+deps = ["CSV", "DataFrames", "JLD2", "Random"]
 path = "."
 uuid = "28fba4c4-c1c6-4791-9c25-85203530604a"
 version = "0.1.0"

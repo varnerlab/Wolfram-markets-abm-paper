@@ -7,14 +7,14 @@
 #
 # Public functions:
 #
-#   followercounts(graph)             the number of followers of each trader
-#   mostfollowed(graph, number)       the traders ranked by followers, from most to fewest
+#   followercounts(graph)                     the number of followers of each trader
+#   mostfollowed(graph, number; skip, seed)   the traders ranked by followers, from most to fewest
 #
 # Private helpers:
 #
-#   _poisson(rng, mean)               a Poisson random number
-#   _numberfollowed(rng, mean, most)  the number of traders that one trader follows
-#   _followlists(kind, data, rng)     the follow lists of one kind of graph (four methods)
+#   _poisson(rng, mean)                       a Poisson random number
+#   _numberfollowed(rng, mean, most)          the number of traders that one trader follows
+#   _followlists(kind, data, rng)             the follow lists of one kind of graph (four methods)
 # ------------------------------------------------------------------------------------------------ #
 
 """
@@ -145,11 +145,18 @@ proportion to the number of links.
 
 ### Arguments
 - `kind::RandomSocialGraph`: the kind of graph.
-- `data::NamedTuple`: the settings, with `number_of_traders` (at least `2`) and `mean_followed`.
+- `data::NamedTuple`: the settings, with `number_of_traders` (at least `2`) and `mean_followed`, a real
+  number from `1` to the smaller of `number_of_traders - 1` and `700`. The bound `700` keeps the limit
+  `exp(-mean_followed)` of `_poisson(...)` a positive `Float64`; above a mean of about `745` the limit is
+  `0.0`, and the loop of `_poisson(...)` would never end.
 - `rng::AbstractRNG`: the random number generator.
 
 ### Returns
 - `Vector{Vector{Int64}}`: entry `i` lists the traders that trader `i` follows.
+
+### Throws
+- `ArgumentError`: `mean_followed` is not between `1` and the smaller of `number_of_traders - 1` and
+  `700`.
 
 ### Example
 ```julia
@@ -160,11 +167,17 @@ function _followlists(kind::RandomSocialGraph, data::NamedTuple, rng::AbstractRN
 
     # initialize -
     N = data.number_of_traders # the number of traders
+    meanfollowed = data.mean_followed # the Poisson mean of the number of traders that a trader follows
     followed = Vector{Vector{Int64}}(undef, N) # trader i => the traders it follows
+
+    # check the mean: at least one trader, at most every other trader, and at most 700 for _poisson; NaN fails too -
+    if ((1.0 <= meanfollowed && meanfollowed <= N - 1 && meanfollowed <= 700.0) == false)
+        throw(ArgumentError("mean_followed must be between 1 and the smaller of number_of_traders - 1 = $(N - 1) and 700, but it is $(meanfollowed)"))
+    end
 
     # each trader in turn -
     for i in 1:N
-        number = _numberfollowed(rng, Float64(data.mean_followed), N - 1) # how many traders i follows
+        number = _numberfollowed(rng, Float64(meanfollowed), N - 1) # how many traders i follows
         followed[i] = Int64[]
 
         # draw targets until i follows the number it needs; a short list is quick to scan for repeats -
@@ -191,11 +204,18 @@ proportion to the number of links.
 
 ### Arguments
 - `kind::PreferentialSocialGraph`: the kind of graph.
-- `data::NamedTuple`: the settings, with `number_of_traders` (at least `2`) and `mean_followed`.
+- `data::NamedTuple`: the settings, with `number_of_traders` (at least `2`) and `mean_followed`, a real
+  number from `1` to the smaller of `number_of_traders - 1` and `700`. The bound `700` keeps the limit
+  `exp(-mean_followed)` of `_poisson(...)` a positive `Float64`; above a mean of about `745` the limit is
+  `0.0`, and the loop of `_poisson(...)` would never end.
 - `rng::AbstractRNG`: the random number generator.
 
 ### Returns
 - `Vector{Vector{Int64}}`: entry `i` lists the traders that trader `i` follows.
+
+### Throws
+- `ArgumentError`: `mean_followed` is not between `1` and the smaller of `number_of_traders - 1` and
+  `700`.
 
 ### Example
 ```julia
@@ -206,10 +226,17 @@ function _followlists(kind::PreferentialSocialGraph, data::NamedTuple, rng::Abst
 
     # initialize -
     N = data.number_of_traders # the number of traders
+    meanfollowed = data.mean_followed # the Poisson mean of the number of traders that a trader follows
+
+    # check the mean: at least one trader, at most every other trader, and at most 700 for _poisson; NaN fails too -
+    if ((1.0 <= meanfollowed && meanfollowed <= N - 1 && meanfollowed <= 700.0) == false)
+        throw(ArgumentError("mean_followed must be between 1 and the smaller of number_of_traders - 1 = $(N - 1) and 700, but it is $(meanfollowed)"))
+    end
+
     followed = Vector{Vector{Int64}}(undef, N) # trader i => the traders it follows
     order = shuffle(rng, collect(1:N)) # the order in which the traders join
     pool = Int64[] # each joined trader once, plus once for each of its followers
-    sizehint!(pool, N * (1 + data.mean_followed)) # room for the traders and their links
+    sizehint!(pool, N * (1 + meanfollowed)) # room for the traders and their links
 
     joined = 0 # the number of traders who have joined so far
 
@@ -217,7 +244,7 @@ function _followlists(kind::PreferentialSocialGraph, data::NamedTuple, rng::Abst
     for i in order
         followed[i] = Int64[]
         if (joined > 0) # the first trader to join follows no one
-            number = _numberfollowed(rng, Float64(data.mean_followed), joined) # how many traders i follows
+            number = _numberfollowed(rng, Float64(meanfollowed), joined) # how many traders i follows
 
             # draw targets from the pool until i follows the number it needs -
             while (length(followed[i]) < number)
@@ -246,15 +273,16 @@ number of links.
 
 ### Arguments
 - `kind::SmallWorldSocialGraph`: the kind of graph.
-- `data::NamedTuple`: the settings, with `number_of_traders`, `mean_followed`, and `rewire`.
+- `data::NamedTuple`: the settings, with `number_of_traders`, `mean_followed`, a whole number from `1` to
+  `number_of_traders - 1` (for example `4` or `4.0`), and `rewire`.
 - `rng::AbstractRNG`: the random number generator.
 
 ### Returns
 - `Vector{Vector{Int64}}`: entry `i` lists the traders that trader `i` follows.
 
 ### Throws
-- `ArgumentError`: `mean_followed` is not between `1` and `number_of_traders - 1`, or `rewire` is not
-  between `0` and `1`.
+- `ArgumentError`: `mean_followed` is not a whole number from `1` to `number_of_traders - 1`, or `rewire`
+  is not between `0` and `1`.
 
 ### Example
 ```julia
@@ -265,10 +293,12 @@ function _followlists(kind::SmallWorldSocialGraph, data::NamedTuple, rng::Abstra
 
     # initialize -
     N = data.number_of_traders # the number of traders
-    m = data.mean_followed # each trader follows its m nearest traders on the ring
-    if (m < 1 || m > N - 1)
-        throw(ArgumentError("mean_followed must be between 1 and number_of_traders - 1"))
+
+    # check the number followed: a whole number from 1 to N - 1; NaN fails too -
+    if ((1.0 <= data.mean_followed && data.mean_followed <= N - 1 && isinteger(data.mean_followed)) == false)
+        throw(ArgumentError("mean_followed must be a whole number from 1 to number_of_traders - 1 = $(N - 1) on the small-world graph, but it is $(data.mean_followed)"))
     end
+    m = Int64(data.mean_followed) # each trader follows its m nearest traders on the ring
     if (data.rewire < 0.0 || data.rewire > 1.0)
         throw(ArgumentError("rewire must be between 0 and 1"))
     end
@@ -336,16 +366,29 @@ function followercounts(graph::MySocialGraphModel)::Vector{Int64}
 end
 
 """
-    mostfollowed(graph::MySocialGraphModel, number::Int64; skip::Int64 = 0) -> Vector{Int64}
+    mostfollowed(graph::MySocialGraphModel, number::Int64; skip::Int64 = 0,
+        seed::Union{Nothing, Int64} = nothing) -> Vector{Int64}
 
-Rank the traders by their number of followers, from most to fewest, breaking ties by the smaller trader
-number, and return the traders ranked `skip + 1` to `skip + number`. With `skip = 0`, the result is the
-`number` traders with the most followers.
+Rank the traders by their number of followers, from most to fewest, and return the traders ranked
+`skip + 1` to `skip + number`. With `skip = 0`, the result is the `number` traders with the most followers.
+Traders with the same number of followers tie. With `seed = nothing`, the default, a tie goes to the
+smaller trader number. With a seed, the ties are broken at random: the traders are first put in a random
+order with a Fisher-Yates shuffle drawn from `Xoshiro(seed)`, the same shuffle that `_placeorders!(...)`
+uses, and a stable sort by followers then keeps the traders of a tie in that random order. The seed
+changes only the order within a tie, so the number of followers of each rank is the same with or without
+a seed.
+
+Ties matter on the grid and on the small-world graph. On the grid, every trader has 4 followers, and on
+the small-world graph with a small `rewire`, most traders have the same few numbers of followers. Ties
+broken by trader number then return a block of neighboring seats, and many of the followers of such a
+block are members of the block. A seed spreads the group over the graph.
 
 ### Arguments
 - `graph::MySocialGraphModel`: the social graph.
 - `number::Int64`: the number of traders to return.
 - `skip::Int64`: the number of top-ranked traders to leave out, `0` by default.
+- `seed::Union{Nothing, Int64}`: the seed that breaks the ties at random, or `nothing` (the default) to
+  break the ties by the smaller trader number.
 
 ### Returns
 - `Vector{Int64}`: the traders ranked `skip + 1` to `skip + number`, in rank order.
@@ -355,11 +398,13 @@ number, and return the traders ranked `skip + 1` to `skip + number`. With `skip 
 
 ### Example
 ```julia
-hubs = mostfollowed(graph, 40);              # the 40 traders with the most followers
-next = mostfollowed(graph, 40; skip = 40);   # the next 40
+hubs = mostfollowed(graph, 40);                        # the 40 traders with the most followers
+next = mostfollowed(graph, 40; skip = 40);             # the next 40
+spread = mostfollowed(graph, 40; skip = 40, seed = 1); # the next 40, with the ties broken at random
 ```
 """
-function mostfollowed(graph::MySocialGraphModel, number::Int64; skip::Int64 = 0)::Vector{Int64}
+function mostfollowed(graph::MySocialGraphModel, number::Int64; skip::Int64 = 0,
+    seed::Union{Nothing, Int64} = nothing)::Vector{Int64}
 
     # check the arguments -
     N = length(graph.followed) # the number of traders
@@ -367,9 +412,34 @@ function mostfollowed(graph::MySocialGraphModel, number::Int64; skip::Int64 = 0)
         throw(ArgumentError("number and skip must not be negative, and skip + number must not exceed the number of traders"))
     end
 
-    # rank the traders by followers, most first; a stable sort keeps the smaller trader number first in a tie -
+    # initialize: the followers of each trader, and the order in which the traders enter the sort -
     counts = followercounts(graph)
-    ranking = sortperm(counts; rev = true, alg = MergeSort)
+    order = collect(1:N) # trader number order: a tie goes to the smaller trader number
+
+    # with a seed, shuffle the order: for each position k from N down to 2, one uniform draw picks a position j
+    # from 1 to k, and the traders at positions j and k swap places -
+    if (seed !== nothing)
+        rng = Xoshiro(seed) # the generator of the shuffle
+        for k in N:-1:2
+            j = 1 + floor(Int64, rand(rng) * k) # a position from 1 to k, each with the chance 1 / k
+            trader = order[k]
+            order[k] = order[j]
+            order[j] = trader
+        end
+    end
+
+    # the followers of the trader at each position of the order -
+    ordercounts = zeros(Int64, N)
+    for k in 1:N
+        ordercounts[k] = counts[order[k]]
+    end
+
+    # rank by followers, most first; a stable sort keeps the traders of a tie in the order of order -
+    positions = sortperm(ordercounts; rev = true, alg = MergeSort)
+    ranking = zeros(Int64, N)
+    for k in 1:N
+        ranking[k] = order[positions[k]]
+    end
 
     return ranking[(skip + 1):(skip + number)]
 end

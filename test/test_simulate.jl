@@ -24,9 +24,9 @@ end
     group = mostfollowed(graph, 10)
     quiet = simulate(smallmarket(), 400)
     panic = simulate(smallmarket(), 400; panicgroup = group, panicsteps = 201:250)
-    @test quiet.record[1:200, :] == panic.record[1:200, :]
+    @test nopanicsocial(quiet.record)[1:200, :] == nopanicsocial(panic.record)[1:200, :]   # panicsocial counts the group in every step
     @test sum(panic.record.sellshare[201:250]) > sum(quiet.record.sellshare[201:250])
-    @test simulate(smallmarket(), 400; panicgroup = group, panicsteps = 900:950).record == quiet.record   # panic steps outside the run
+    @test nopanicsocial(simulate(smallmarket(), 400; panicgroup = group, panicsteps = 900:950).record) == nopanicsocial(quiet.record)   # panic steps outside the run
 end
 
 @testset "entry mix" begin
@@ -79,4 +79,58 @@ end
 @testset "an entry mix with another number of colors" begin
     market = smallmarket()
     @test_throws ArgumentError setentrymix!(market, build(MyEntryMixModel, (colors = 7, lean = 0.0, conformity = 0.0, hold = 0.0, pricesensitive = 0.0)))
+end
+
+@testset "step! keeps the step count" begin
+    market = smallmarket(exitrule = ExitWhenEmpty())
+    simulate(market, 5)
+    step!(market, 6)
+    step!(market, 7)
+    step!(market, 8)
+    @test market.steps == 8
+    more = simulate(market, 2)
+    @test more.record.step == [9, 10] && market.steps == 10
+end
+
+@testset "the leavers table can be turned off" begin
+    on = simulate(smallmarket(exitrule = ExitWhenEmpty()), 300)
+    off = simulate(smallmarket(exitrule = ExitWhenEmpty()), 300; leavers = false)
+    @test off.record == on.record && off.colorcounts == on.colorcounts
+    @test sum(off.record.left) > 0 && size(on.leavers, 1) == sum(on.record.left)   # the column left still counts the leavers
+    @test size(off.leavers) == (0, 10) && names(off.leavers) == names(on.leavers)
+    @test eltype.(eachcol(off.leavers)) == [Int64, Int64, Int64, Bool, Float64, Float64, Float64, Float64, Float64, Int64]
+    @test eltype.(eachcol(on.leavers)) == eltype.(eachcol(off.leavers))
+end
+
+@testset "the keywords take any vector of seats or steps" begin
+    vectors = simulate(smallmarket(), 20; panicgroup = collect(1:10), panicsteps = [3, 4, 5], snapshots = [5, 10, 15, 20])
+    ranges = simulate(smallmarket(), 20; panicgroup = 1:10, panicsteps = 3:5, snapshots = 5:5:20)
+    @test ranges.record == vectors.record && [s.step for s in ranges.snapshots] == [5, 10, 15, 20]
+    @test [s.step for s in simulate(smallmarket(), 20; snapshots = 10:10:16000).snapshots] == [10, 20]
+    @test simulate(smallmarket(), 20; panicgroup = [7], panicsteps = [3]).record == simulate(smallmarket(), 20; panicgroup = [7], panicsteps = 3:3).record
+    @test simulate(smallmarket(), 20; panicgroup = 1:10, panicsteps = 3:2:9).record == simulate(smallmarket(), 20; panicgroup = 1:10, panicsteps = [3, 5, 7, 9]).record
+    @test_throws ArgumentError simulate(smallmarket(), 5; panicgroup = 0:3, panicsteps = 1:5)
+    @test_throws ArgumentError simulate(smallmarket(), 5; panicgroup = [1025], panicsteps = 1:5)
+end
+
+@testset "the number of social players in the panic group" begin
+    run = simulate(smallmarket(), 10)
+    @test names(run.record) == ["step", "price", "buyshare", "sellshare", "buys", "sells", "matched", "dealer", "filled", "canceled", "rejected",
+        "buyqueue", "sellqueue", "left", "canbuy", "cansell", "pricesensitive", "panicsocial", "meanlean", "meanconformity", "meanhold"]
+    @test eltype(run.record.panicsocial) == Int64 && all(==(0), run.record.panicsocial)   # no panic group
+    group = [3, 3, 7, 12, 40, 41, 42, 99]                                     # seat 3 twice: the group holds 7 seats
+    seats = unique(group)
+    panic = falses(1024)
+    panic[seats] .= true
+    market = smallmarket(exitrule = RandomTurnover(0.05))
+    twin = smallmarket(exitrule = RandomTurnover(0.05))
+    run = simulate(market, 200; panicgroup = group, panicsteps = 101:150)
+    expected = zeros(Int64, 200)
+    for t in 1:200
+        expected[t] = count(i -> !twin.pricesensitive[i], seats)             # the players seated at the end of step t - 1
+        step!(twin, t; panic = (t in 101:150) ? panic : nothing)
+    end
+    @test run.record.panicsocial == expected
+    @test length(unique(expected)) > 1                                        # players leave, so the count changes
+    @test all(run.colorcounts[101:150, 1] .>= expected[101:150])            # every social player of the group is at the Sell end
 end

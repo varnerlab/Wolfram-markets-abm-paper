@@ -92,58 +92,61 @@ function build(modeltype::Type{MyTraderPolicyModel}, data::NamedTuple)::MyTrader
 end
 
 """
-    _percolor(value::Float64, colors::Int64) -> Dict{Int64, Float64}
+    _percolor(value::Real, colors::Int64) -> Dict{Int64, Float64}
 
 Turn one number into a setting for each middle color: every middle color `-K + 1` to `K - 1`, with
-`K = div(colors - 1, 2)`, gets `value`. This helper is private to `build(MyEntryMixModel, ...)`.
+`K = div(colors - 1, 2)`, gets `value`, converted to a `Float64`. The number can be any real number,
+for example `0` or `0.2`. This helper is private to `build(MyEntryMixModel, ...)`.
 
 ### Arguments
-- `value::Float64`: the number that every middle color uses.
+- `value::Real`: the number that every middle color uses.
 - `colors::Int64`: the number of colors, an odd number at least `3`.
 
 ### Returns
-- `Dict{Int64, Float64}`: middle color => `value`.
+- `Dict{Int64, Float64}`: middle color => `Float64(value)`.
 
 ### Example
 ```julia
 SocialGraphMarkets._percolor(0.2, 5)   # Dict(-1 => 0.2, 0 => 0.2, 1 => 0.2)
 ```
 """
-function _percolor(value::Float64, colors::Int64)::Dict{Int64, Float64}
+function _percolor(value::Real, colors::Int64)::Dict{Int64, Float64}
 
-    # give every middle color the same number -
+    # give every middle color the same number, as a Float64 -
     K = div(colors - 1, 2) # the colors run from -K to K
     result = Dict{Int64, Float64}()
     for s in (-K + 1):(K - 1)
-        result[s] = value
+        result[s] = Float64(value)
     end
 
     return result
 end
 
 """
-    _percolor(value::Dict{Int64, Float64}, colors::Int64) -> Dict{Int64, Float64}
+    _percolor(value::Dict{Int64, <:Real}, colors::Int64) -> Dict{Int64, Float64}
 
-Check a setting for each middle color and return a copy of it. The keys of `value` must be exactly
-the middle colors `-K + 1` to `K - 1`, with `K = div(colors - 1, 2)`. This helper is private to
-`build(MyEntryMixModel, ...)`.
+Check a setting for each middle color and return a copy of it, with each number converted to a
+`Float64`. The keys of `value` must be exactly the middle colors `-K + 1` to `K - 1`, with
+`K = div(colors - 1, 2)`. The values can be any real numbers: Julia types the `Dict` written as
+`Dict(-1 => -0.2, 0 => 0, 1 => 0.2)` as a `Dict{Int64, Real}`, and the helper accepts it. This helper is
+private to `build(MyEntryMixModel, ...)`.
 
 ### Arguments
-- `value::Dict{Int64, Float64}`: middle color => the number that color uses.
+- `value::Dict{Int64, <:Real}`: middle color => the number that color uses.
 - `colors::Int64`: the number of colors, an odd number at least `3`.
 
 ### Returns
-- `Dict{Int64, Float64}`: a copy of `value`.
+- `Dict{Int64, Float64}`: a copy of `value`, with `Float64` values.
 
 ### Throws
 - `ArgumentError`: the keys of `value` are not exactly the middle colors.
 
 ### Example
 ```julia
-SocialGraphMarkets._percolor(Dict(-1 => -0.2, 0 => 0.0, 1 => 0.2), 5)
+SocialGraphMarkets._percolor(Dict(-1 => -0.2, 0 => 0, 1 => 0.2), 5)   # Dict(-1 => -0.2, 0 => 0.0, 1 => 0.2)
 ```
 """
-function _percolor(value::Dict{Int64, Float64}, colors::Int64)::Dict{Int64, Float64}
+function _percolor(value::Dict{Int64, <:Real}, colors::Int64)::Dict{Int64, Float64}
 
     # check that the keys are exactly the middle colors -
     K = div(colors - 1, 2) # the colors run from -K to K
@@ -151,10 +154,10 @@ function _percolor(value::Dict{Int64, Float64}, colors::Int64)::Dict{Int64, Floa
         throw(ArgumentError("a setting for each color needs one number for each middle color $(-K + 1) to $(K - 1), and no other color"))
     end
 
-    # copy the numbers, so the mix does not share a Dict with the caller -
+    # copy the numbers as Float64 values, so the mix does not share a Dict with the caller -
     result = Dict{Int64, Float64}()
     for s in (-K + 1):(K - 1)
-        result[s] = value[s]
+        result[s] = Float64(value[s])
     end
 
     return result
@@ -173,8 +176,9 @@ before `exp`, so that large settings cannot overflow.
 - `modeltype::Type{MyEntryMixModel}`: the type of model to build.
 - `data::NamedTuple`: the settings, with the fields
     - `colors::Int64`: the number of colors, an odd number at least `3`.
-    - `lean`: the lean `h_s`, either one `Float64` that every middle color uses or a
-      `Dict{Int64, Float64}` with one number for each middle color.
+    - `lean`: the lean `h_s`, either one real number that every middle color uses, for example `0` or
+      `0.2`, or a `Dict` with `Int64` keys and real values, with one number for each middle color.
+      The builder stores every number as a `Float64`.
     - `conformity`: the conformity `J_s`, in the same two forms.
     - `hold`: the Hold preference `μ_s`, in the same two forms.
     - `pricesensitive::Float64`: the chance, from `0` to `1`, that a new trader is price-sensitive.
@@ -185,7 +189,8 @@ before `exp`, so that large settings cannot overflow.
 
 ### Throws
 - `ArgumentError`: `colors` is even or less than `3`, a `Dict` setting does not have exactly the
-  middle colors as its keys, or `pricesensitive` is outside `0` to `1`.
+  middle colors as its keys, a lean, conformity, or Hold preference is not finite (`NaN`, `Inf`, or
+  `-Inf`), or `pricesensitive` is outside `0` to `1`.
 
 ### Example
 ```julia
@@ -208,10 +213,19 @@ function build(modeltype::Type{MyEntryMixModel}, data::NamedTuple)::MyEntryMixMo
     end
     K = div(colors - 1, 2) # the colors run from -K to K
 
-    # turn each setting into one number for each middle color -
+    # turn each setting into one Float64 for each middle color -
     lean = _percolor(data.lean, colors)
     conformity = _percolor(data.conformity, colors)
     hold = _percolor(data.hold, colors)
+
+    # check that every number is finite: NaN, Inf, or -Inf would make the chances NaN -
+    for (name, setting) in (("lean", lean), ("conformity", conformity), ("hold", hold))
+        for s in (-K + 1):(K - 1)
+            if (isfinite(setting[s]) == false)
+                throw(ArgumentError("$(name) must be a finite number, but the $(name) of middle color $(s) is $(setting[s])"))
+            end
+        end
+    end
 
     # fill the chances: middle color s + K, bin b + 5, signal a + 2 -
     chances = zeros(Float64, colors - 2, 9, 3)
@@ -276,7 +290,11 @@ graph grows in proportion to its number of links.
 - `data::NamedTuple`: the settings, with the fields
     - `kind::AbstractSocialGraphKind`: the kind of graph.
     - `number_of_traders::Int64`: the number of traders. A grid needs a square number, at least `9`.
-    - `mean_followed::Int64`: the average number of traders a trader follows (not used by the grid).
+    - `mean_followed`: the number of traders a trader follows (not used by the grid). On the random and
+      the preferential-attachment graphs, it is the mean of the Poisson draw, before each draw is kept
+      between `1` and the number of traders available, a real number from `1` to the smaller of
+      `number_of_traders - 1` and `700`. On the small-world graph, every trader follows exactly
+      `mean_followed` traders, a whole number from `1` to `number_of_traders - 1`.
     - `attention::Tuple{Float64, Float64}`: the lowest and highest attention weight, from `0` to `1`.
     - `rewire::Float64`: the chance that a small-world link moves (used only by the small-world graph).
     - `seed::Int64`: the seed of the random number generator.
@@ -286,7 +304,8 @@ graph grows in proportion to its number of links.
 
 ### Throws
 - `ArgumentError`: the attention range does not satisfy `0 ≤ lowest ≤ highest ≤ 1`, or a kind rejects
-  its settings (for example, a grid whose number of traders is not a square).
+  its settings (for example, a grid whose number of traders is not a square, or a `mean_followed`
+  outside its range).
 
 ### Example
 ```julia
@@ -348,8 +367,9 @@ limit grows with the number of traders.
     - `limit_per_trader::Float64`: the most orders the dealer fills in one step, per trader, `0` or more.
 
 ### Returns
-- `MyDealerModel`: a dealer with `shares = depth ⋅ number_of_traders`, `cash = price ⋅ shares`, and
-  `limit = max(1, round(Int64, limit_per_trader ⋅ number_of_traders))`.
+- `MyDealerModel`: a dealer with `shares = depth ⋅ number_of_traders`, `cash = price ⋅ shares`,
+  `limit = max(1, round(Int64, limit_per_trader ⋅ number_of_traders))`, and the number of traders
+  `number_of_traders`, which the market builder checks against the number of seats of the market.
 
 ### Throws
 - `ArgumentError`: `price` or `depth` is not positive, `depth ⋅ number_of_traders` is less than `1`, or
@@ -391,6 +411,7 @@ function build(modeltype::Type{MyDealerModel}, data::NamedTuple)::MyDealerModel
     model.cash = cash # the cash W
     model.shares = shares # the shares Q
     model.limit = limit # the most orders filled in one step
+    model.number_of_traders = N # the number of traders the dealer was built for
 
     # return the populated model -
     return model
@@ -400,10 +421,13 @@ end
     build(modeltype::Type{MySocialMarketModel}, data::NamedTuple) -> MySocialMarketModel
 
 Build the market from its social graph, its dealer, and its entry mix, with one seat for each trader of
-the graph. Both queues start empty. The builder creates a master generator `Xoshiro(seed)`, and then seeds
-the five random streams `attentionrng`, `newsrng`, `pricerng`, `orderrng`, and `entryrng`, in that order,
-each with `Xoshiro(rand(master, UInt64))`. The graph was built from its own seed, and the market builder
-does not change the graph. The builder then puts a new player in each seat, in seat order, at step `0`.
+the graph. Both queues start empty. The builder creates a master generator `Xoshiro(seed)` and takes six
+numbers from it, each with `rand(master, UInt64)`, in this order: the seeds of the random streams
+`attentionrng`, `newsrng`, `pricerng`, and `orderrng`, the entry seed `entryseed`, and the seed of the
+random stream `turnoverrng`. The entry stream `entryrng` needs no seed of its own, because
+`_enter!(...)` reseeds it from the entry seed, the seat, and the step before every entry. The graph was
+built from its own seed, and the market builder does not change the graph. The builder then puts a new
+player in each seat, in seat order, at step `0`.
 Each new player draws whether it is price-sensitive and its base rules from the entry mix, and its
 averaging window and its band width from the ranges `windows` and `bands`. Each new player starts at color
 `0` with a Hold intention and the starting cash and shares. The moving average `m` of the price of each
@@ -414,8 +438,9 @@ new player starts at the dealer's price `P`, and the spread `σ`, the average di
 - `modeltype::Type{MySocialMarketModel}`: the type of model to build.
 - `data::NamedTuple`: the settings, with the fields
     - `graph::MySocialGraphModel`: the social graph.
-    - `dealer::MyDealerModel`: the dealer. The market changes the dealer, so build a new dealer for each
-      market.
+    - `dealer::MyDealerModel`: the dealer, built for as many traders as the graph has seats. The market
+      keeps its own copy of the dealer and changes only that copy, so two markets built from one dealer do
+      not share it, and the dealer itself does not change.
     - `entrymix::MyEntryMixModel`: the entry mix, with the same number of colors as the market.
     - `colors::Int64`: the number of hidden colors, an odd number at least `3`.
     - `news::Float64`: the chance of a random move of one color, from `0` to `1`.
@@ -423,7 +448,8 @@ new player starts at the dealer's price `P`, and the spread `σ`, the average di
     - `activity::Float64`: the chance that a price-sensitive player acts in a step, from `0` to `1`.
     - `windows::Tuple{Float64, Float64}`: the shortest and the longest averaging window, in steps, with
       `1 ≤ shortest ≤ longest`.
-    - `bands::Tuple{Float64, Float64}`: the narrowest and the widest band width `β`.
+    - `bands::Tuple{Float64, Float64}`: the narrowest and the widest band width `β`, with
+      `0 ≤ narrowest ≤ widest`.
     - `cash::Float64`: the starting cash of each player, `0` or more.
     - `holdings::Int64`: the starting shares of each player, `0` or more.
     - `exitrule::AbstractExitRule`: the exit rule, `NoExit()` for a closed market, or `ExitWhenEmpty()` or
@@ -437,8 +463,9 @@ new player starts at the dealer's price `P`, and the spread `σ`, the average di
 ### Throws
 - `ArgumentError`: `colors` is even or less than `3`, the entry mix has a different number of colors,
   `news` or `activity` is outside `0` to `1`, the chance of a `RandomTurnover` exit rule is outside `0`
-  to `1`, `patience` is less than `1`, `windows` does not satisfy `1 ≤ shortest ≤ longest`, or `cash` or
-  `holdings` is negative.
+  to `1`, the dealer was built for a number of traders other than the number of seats, `patience` is less
+  than `1`, `windows` does not satisfy `1 ≤ shortest ≤ longest`, `bands` does not satisfy
+  `0 ≤ narrowest ≤ widest`, or `cash` or `holdings` is negative.
 
 ### Example
 ```julia
@@ -481,12 +508,20 @@ function build(modeltype::Type{MySocialMarketModel}, data::NamedTuple)::MySocial
         end
     end
 
-    # check the patience, the windows, and the budget of a new player -
+    # check that the dealer was built for one trader in each seat of this market -
+    if (data.dealer.number_of_traders != N)
+        throw(ArgumentError("the dealer was built for $(data.dealer.number_of_traders) traders, but the graph has $(N) seats"))
+    end
+
+    # check the patience, the windows, the bands, and the budget of a new player -
     if (data.patience < 1) # an order waits at least one step
         throw(ArgumentError("patience must be at least 1"))
     end
-    if (data.windows[1] < 1.0 || data.windows[1] > data.windows[2]) # a window is at least one step
-        throw(ArgumentError("windows must satisfy 1 ≤ shortest ≤ longest"))
+    if ((1.0 <= data.windows[1] && data.windows[1] <= data.windows[2]) == false) # a window is at least one step; NaN fails too
+        throw(ArgumentError("windows must satisfy 1 ≤ shortest ≤ longest, but windows is $(data.windows)"))
+    end
+    if ((0.0 <= data.bands[1] && data.bands[1] <= data.bands[2]) == false) # a band width is not negative; NaN fails too
+        throw(ArgumentError("bands must satisfy 0 ≤ narrowest ≤ widest, but bands is $(data.bands)"))
     end
     if (data.cash < 0.0 || data.holdings < 0) # a player cannot start in debt
         throw(ArgumentError("cash and holdings must be zero or positive"))
@@ -498,12 +533,21 @@ function build(modeltype::Type{MySocialMarketModel}, data::NamedTuple)::MySocial
     newsrng = Xoshiro(rand(master, UInt64)) # the news
     pricerng = Xoshiro(rand(master, UInt64)) # whether a price-sensitive player acts
     orderrng = Xoshiro(rand(master, UInt64)) # the shuffle of the new orders
-    entryrng = Xoshiro(rand(master, UInt64)) # the draws of each new player
+    entryseed = rand(master, UInt64) # the entry seed; _enter! reseeds the entry stream from it before each entry
+    turnoverrng = Xoshiro(rand(master, UInt64)) # the draws of the exit rule RandomTurnover
+    entryrng = Xoshiro(0) # the entry stream; its starting state is never used, because _enter! reseeds it first
+
+    # the market's own copy of the dealer, so that two markets built from one dealer do not share it -
+    dealer = MyDealerModel() # an empty dealer
+    dealer.cash = data.dealer.cash # the cash W
+    dealer.shares = data.dealer.shares # the shares Q
+    dealer.limit = data.dealer.limit # the most orders filled in one step
+    dealer.number_of_traders = data.dealer.number_of_traders # the number of traders the dealer was built for
 
     # build and fill the model; the per-seat entries are placeholders until a player enters each seat -
     model = MySocialMarketModel() # an empty market
     model.graph = graph # the social graph
-    model.dealer = data.dealer # the dealer
+    model.dealer = dealer # the market's own copy of the dealer
     model.number_of_colors = colors # the number of hidden colors
     model.rules = zeros(Int64, N, colors - 2) # one row per seat, one column per middle color
     model.pricesensitive = fill(false, N) # whether the player in each seat is price-sensitive
@@ -533,7 +577,9 @@ function build(modeltype::Type{MySocialMarketModel}, data::NamedTuple)::MySocial
     model.newsrng = newsrng # the random stream of the news
     model.pricerng = pricerng # the random stream of the price-sensitive players
     model.orderrng = orderrng # the random stream of the order shuffle
+    model.entryseed = entryseed # the entry seed
     model.entryrng = entryrng # the random stream of the new players
+    model.turnoverrng = turnoverrng # the random stream of random turnover
 
     # put a new player in each seat, in seat order, at step 0 (_enter! is in Market.jl) -
     for i in 1:N

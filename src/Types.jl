@@ -198,6 +198,8 @@ cash and its shares fixed. The price of the dealer is its cash divided by its sh
 - `cash::Float64`: the dealer's cash `W`.
 - `shares::Float64`: the dealer's shares `Q`.
 - `limit::Int64`: the most orders the dealer fills in one step.
+- `number_of_traders::Int64`: the number of traders that the dealer was built for. The market builder
+  `build(MySocialMarketModel, ...)` checks that this number equals the number of seats of the market.
 
 ### How to create one
 Call `build(MyDealerModel, (price = 100.0, depth = 5.0, number_of_traders = 65536, limit_per_trader = 10 / 225))`,
@@ -209,6 +211,7 @@ mutable struct MyDealerModel
     cash::Float64 # the dealer's cash W
     shares::Float64 # the dealer's shares Q
     limit::Int64 # the most orders filled in one step
+    number_of_traders::Int64 # the number of traders the dealer was built for
 
     # empty constructor: new() makes a dealer with no fields set; build(...) in Factory.jl fills them in -
     MyDealerModel() = new()
@@ -253,10 +256,11 @@ struct ExitWhenEmpty <: AbstractExitRule end
 
 An exit rule for random turnover: at the end of each step, after the dealer's fills, the player in each
 seat leaves with the chance `chance`, whatever its cash and its shares, and a new player takes the seat.
-The check takes one uniform draw from the entry stream `entryrng` of the market for each seat, in seat
-order, in every step, and takes all of these draws before any new player of the step draws from the
-same stream. A player who leaves takes its cash and its shares out of the market, and its orders in the
-two queues are canceled.
+The check takes one uniform draw from the turnover stream `turnoverrng` of the market for each seat, in
+seat order, in every step, whatever player the seat holds. No other part of the market draws from the
+turnover stream, so two runs with the same seed and the same chance see the same seats leave at the same
+steps. A player who leaves takes its cash and its shares out of the market, and its orders in the two
+queues are canceled.
 
 ### Fields
 - `chance::Float64`: the chance, from `0` to `1`, that the player in a seat leaves in one step. The
@@ -329,7 +333,8 @@ agree.
 
 ### Fields
 - `graph::MySocialGraphModel`: the social graph: whom each seat follows, and its attention weights.
-- `dealer::MyDealerModel`: the dealer, which fills the orders that are left over and sets the price.
+- `dealer::MyDealerModel`: the dealer, which fills the orders that are left over and sets the price. The
+  market holds its own copy of the dealer that the builder was given, so two markets never share a dealer.
 - `number_of_colors::Int64`: the number of hidden colors, an odd number at least `3`.
 - `rules::Matrix{Int64}`: the base rules, of size `N × (number_of_colors - 2)`, where `N` is the number
   of seats. Row `i` and column `s + K` hold the rule number of the player in seat `i` for middle color
@@ -366,14 +371,18 @@ agree.
 - `startcash::Float64`: the cash of a new player.
 - `startholdings::Int64`: the shares of a new player.
 - `steps::Int64`: the number of steps the market has run.
-- `attentionrng::Xoshiro`: the random stream that decides whether a player looks at each trader it
+- `attentionrng::Xoshiro`: the attention stream, which decides whether a player looks at each trader it
   follows.
-- `newsrng::Xoshiro`: the random stream of the news.
-- `pricerng::Xoshiro`: the random stream that decides whether a price-sensitive player acts.
-- `orderrng::Xoshiro`: the random stream that shuffles the new orders of a step.
-- `entryrng::Xoshiro`: the random stream from which each new player draws whether it is price-sensitive,
-  its base rules, its window, and its band width. Under the exit rule `RandomTurnover(chance)`, the same
-  stream also gives the draw for each seat that decides whether its player leaves.
+- `newsrng::Xoshiro`: the news stream, which gives the news.
+- `pricerng::Xoshiro`: the activity stream, which decides whether a price-sensitive player acts.
+- `orderrng::Xoshiro`: the order stream, which shuffles the new orders of a step.
+- `entryseed::UInt64`: the entry seed. Before each entry, `_enter!(...)` reseeds the entry stream from the
+  entry seed, the seat, and the step of the entry.
+- `entryrng::Xoshiro`: the entry stream, from which each new player draws whether it is price-sensitive,
+  its base rules, its window, and its band width. The stream is reseeded before every entry, so the draws
+  of a new player depend only on the entry seed, its seat, and its step.
+- `turnoverrng::Xoshiro`: the turnover stream, which gives the draw for each seat that decides whether its
+  player leaves under the exit rule `RandomTurnover(chance)`. The other exit rules do not draw from it.
 
 The four fields `window`, `band`, `average`, and `spread` have one entry per seat, and a step uses an
 entry only where the player in the seat is price-sensitive.
@@ -422,13 +431,15 @@ mutable struct MySocialMarketModel
     startcash::Float64 # a new player's cash
     startholdings::Int64 # a new player's shares
 
-    # the step count, and one random stream per mechanism -
+    # the step count, one random stream per mechanism, and the entry seed -
     steps::Int64 # the number of steps the market has run
     attentionrng::Xoshiro # whether a player looks at each trader it follows
     newsrng::Xoshiro # the news
     pricerng::Xoshiro # whether a price-sensitive player acts
     orderrng::Xoshiro # the shuffle of the new orders
+    entryseed::UInt64 # the entry seed: each entry reseeds entryrng from it, its seat, and its step
     entryrng::Xoshiro # the draws of each new player
+    turnoverrng::Xoshiro # the draws of the exit rule RandomTurnover
 
     # empty constructor: new() makes a market with no fields set; build(...) in Factory.jl fills them in -
     MySocialMarketModel() = new()

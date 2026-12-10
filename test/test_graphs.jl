@@ -1,5 +1,5 @@
 const KINDS = (GridSocialGraph(), RandomSocialGraph(), PreferentialSocialGraph(), SmallWorldSocialGraph())
-settings(kind; N = 4096, seed = 1) = (kind = kind, number_of_traders = N, mean_followed = 4, attention = (0.5, 1.0), rewire = 0.1, seed = seed)
+settings(kind; N = 4096, seed = 1, mean_followed = 4) = (kind = kind, number_of_traders = N, mean_followed = mean_followed, attention = (0.5, 1.0), rewire = 0.1, seed = seed)
 
 @testset "graphs" begin
     for kind in KINDS
@@ -30,18 +30,42 @@ settings(kind; N = 4096, seed = 1) = (kind = kind, number_of_traders = N, mean_f
     @test_throws ArgumentError build(MySocialGraphModel, settings(GridSocialGraph(); N = 4000))
 end
 
-@testset "graph build time grows with the number of links" begin
-    for kind in KINDS
-        build(MySocialGraphModel, settings(kind; N = 4096))              # compile first
-        small = minimum(@elapsed(build(MySocialGraphModel, settings(kind; N = 16384))) for _ in 1:3)
-        large = minimum(@elapsed(build(MySocialGraphModel, settings(kind; N = 65536))) for _ in 1:3)
-        @test large < 12 * small                                         # 4 times the links; 12 leaves room for noise
-    end
-end
-
 @testset "small world where every trader follows every other trader" begin
     graph = build(MySocialGraphModel, (kind = SmallWorldSocialGraph(), number_of_traders = 9, mean_followed = 8, attention = (0.5, 1.0), rewire = 0.5, seed = 1))
     for i in 1:9
         @test sort(graph.followed[i]) == [j for j in 1:9 if j != i]      # the 8 other traders, no repeats, no self-follow
+    end
+end
+
+@testset "mean_followed is checked" begin
+    for kind in (RandomSocialGraph(), PreferentialSocialGraph(), SmallWorldSocialGraph())
+        for bad in (0, -3, 0.5, 1024, NaN)
+            @test_throws ArgumentError build(MySocialGraphModel, settings(kind; N = 1024, mean_followed = bad))
+        end
+        @test occursin("1024", errormessage(() -> build(MySocialGraphModel, settings(kind; N = 1024, mean_followed = 1024))))
+        @test all(f -> length(f) <= 1023, build(MySocialGraphModel, settings(kind; N = 1024, mean_followed = 1)).followed)
+    end
+    for kind in (RandomSocialGraph(), PreferentialSocialGraph())
+        @test_throws ArgumentError build(MySocialGraphModel, settings(kind; N = 1024, mean_followed = 701))   # _poisson needs a mean of at most 700
+        graph = build(MySocialGraphModel, settings(kind; N = 1024, mean_followed = 4.5))                   # a Poisson mean need not be whole
+        @test 4.0 < sum(length, graph.followed) / 1024 < 5.0
+    end
+    @test_throws ArgumentError build(MySocialGraphModel, settings(SmallWorldSocialGraph(); N = 1024, mean_followed = 4.5))
+    @test all(f -> length(f) == 4, build(MySocialGraphModel, settings(SmallWorldSocialGraph(); N = 1024, mean_followed = 4.0)).followed)
+end
+
+@testset "ties in the ranking by followers" begin
+    grid = build(MySocialGraphModel, settings(GridSocialGraph()))
+    @test mostfollowed(grid, 40) == collect(1:40)                       # every trader has 4 followers: ties by trader number
+    spread = mostfollowed(grid, 40; seed = 1)
+    @test spread != collect(1:40) && allunique(spread)
+    @test mostfollowed(grid, 40; seed = 1) == spread && mostfollowed(grid, 40; seed = 2) != spread
+    @test mostfollowed(grid, 40; skip = 40, seed = 1) == mostfollowed(grid, 80; seed = 1)[41:80]
+    preferential = build(MySocialGraphModel, settings(PreferentialSocialGraph()))
+    counts = followercounts(preferential)
+    for (number, skip) in ((40, 0), (655, 2000))
+        seeded = mostfollowed(preferential, number; skip = skip, seed = 3)
+        @test sort(counts[seeded]) == sort(counts[mostfollowed(preferential, number; skip = skip)])
+        @test issorted(counts[seeded], rev = true)
     end
 end

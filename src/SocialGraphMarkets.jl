@@ -16,7 +16,6 @@ module SocialGraphMarkets # everything up to the matching `end` belongs to this 
 # load external packages -
 # `using PackageName` loads a package and makes its exported names available in this file -
 using Random # seeded random numbers (Xoshiro), rand, and shuffle for the runs
-using Statistics # mean and other summaries of the recorded series
 using DataFrames # the DataFrame table type for run records
 using CSV # reads and writes comma-separated (.csv) files of run records
 using JLD2 # reads and writes .jld2 files, a Julia data format for snapshots

@@ -13,7 +13,7 @@ end
 
 @testset "leave when empty" begin
     market = smallmarket(exitrule = ExitWhenEmpty(), mix = (lean = 0.5, conformity = 0.0, hold = 0.0, pricesensitive = 0.0))
-    log = NamedTuple[]
+    log = SocialGraphMarkets._leaverlog()                                 # ten empty typed columns
     left = 0
     highest = 0.0
     for t in 1:1500
@@ -26,9 +26,10 @@ end
             end
         end
     end
-    @test left > 0 && length(log) == left
-    @test all(row -> row.age >= 1, log)
-    @test all(row -> row.holdings < 1 || row.cash < highest, log)   # every leaver was out of shares or short of cash
+    @test left > 0 && all(column -> length(column) == left, log)
+    @test log.step isa Vector{Int64} && log.pricesensitive isa Vector{Bool} && log.cash isa Vector{Float64}
+    @test all(>=(1), log.age)
+    @test all((log.holdings .< 1) .| (log.cash .< highest))             # every leaver was out of shares or short of cash
 end
 
 @testset "a new player who cannot pay stays one step" begin
@@ -61,4 +62,12 @@ end
         @test sum(colorcount) == length(social)
         @test colorcount == [count(==(s), market.colors[social]) for s in -K:K]
     end
+end
+
+@testset "a wrong color buffer stops the step before it changes the market" begin
+    market = smallmarket()
+    control = smallmarket()
+    @test_throws ArgumentError step!(market, 1; colorcount = zeros(Int64, 3))
+    @test market.attentionrng == control.attentionrng && market.newsrng == control.newsrng && market.orderrng == control.orderrng
+    @test market.colors == control.colors && market.lastorders == control.lastorders && market.steps == 0
 end

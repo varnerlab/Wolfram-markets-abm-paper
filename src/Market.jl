@@ -25,6 +25,8 @@
 #   _dropseatorders!(queue, leaving)                removes the orders of the players who leave
 #   _leavers!(rule, market, t, leaving)             marks the players who leave at the end of step t
 #   _seattraits(market, i)                          the mean lean, conformity, Hold share, and rest of seat i
+#   _leaverlog()                                    an empty leaver log: ten typed columns
+#   _logleaver!(leaverlog, market, i, t)            adds the player who leaves seat i at step t to the log
 #   _countcolors!(colorcount, market)               the number of social players at each color
 # ------------------------------------------------------------------------------------------------ #
 
@@ -55,7 +57,20 @@ end
     _enter!(market::MySocialMarketModel, i::Int64, t::Int64) -> Nothing
 
 Put a new player in seat `i` at step `t`. The new player keeps the place of the seat in the social graph,
-and draws the rest of its settings from the random stream `market.entryrng`, in a fixed order:
+and draws the rest of its settings from the entry stream `market.entryrng`. The function first reseeds the
+entry stream from three numbers, the entry seed `market.entryseed`, the seat `i`, and the step `t`. The
+three numbers make one 128-bit integer, with the entry seed in the top 64 bits, the seat in the next 32
+bits, and the step in the lowest 32 bits:
+
+```julia
+key = (UInt128(market.entryseed) << 64) + (UInt128(i) << 32) + UInt128(t)
+Random.seed!(market.entryrng, key)
+```
+
+Each seat and step below `2^32` gives its own integer `key`, and `Random.seed!(...)` turns each integer into
+its own starting state of the stream. The draws of a new player therefore depend only on the entry seed,
+its seat, and its step, and not on the entries that came before it. After the reseeding, the function
+takes its draws in a fixed order:
 
 1. One uniform draw `u`: the player is price-sensitive when `u < market.entrymix.pricesensitive`, and
    social otherwise.
@@ -66,8 +81,9 @@ and draws the rest of its settings from the random stream `market.entryrng`, in 
 4. One uniform draw for the band width, scaled into the range `market.bands`.
 
 Draws 2 to 4 happen for every player, price-sensitive or social, so that every entry uses the same number
-of random numbers. A step uses the base rules only of a social player, and the window and the band width
-only of a price-sensitive player. The new player starts with the cash `market.startcash`, the shares
+of random numbers, `1 + 9 ⋅ (market.number_of_colors - 2) + 2`. The function draws from no other stream.
+A step uses the base rules only of a social player, and the window and the band width only of a
+price-sensitive player. The new player starts with the cash `market.startcash`, the shares
 `market.startholdings`, color `0`, and a Hold intention: the entry `market.lastorders[i]` becomes `0`, so
 the followers of seat `i` read Hold in the next step, and never the last intention of a player who left
 the seat. The entry `market.born[i]` records the step `t`. The moving average `market.average[i]` of the
@@ -77,12 +93,18 @@ helper is private to the market code; the market builder `build(MySocialMarketMo
 every seat at step `0`.
 
 ### Arguments
-- `market::MySocialMarketModel`: the market; the function changes the entries of seat `i`.
+- `market::MySocialMarketModel`: the market; the function changes the entries of seat `i` and the entry
+  stream `market.entryrng`.
 - `i::Int64`: the seat, from `1` to the number of seats.
-- `t::Int64`: the step at which the player enters, `0` for the players who start the market.
+- `t::Int64`: the step at which the player enters, from `0`, for the players who start the market, to
+  `2^32 - 1`.
 
 ### Returns
 - `nothing`.
+
+### Throws
+- `ArgumentError`: the step `t` is outside `0` to `2^32 - 1`, so it does not fit in the lowest 32 bits of
+  the integer `key`.
 
 ### Example
 ```julia
@@ -92,8 +114,17 @@ SocialGraphMarkets._enter!(market, 7, 120);   # a new player takes seat 7 at ste
 """
 function _enter!(market::MySocialMarketModel, i::Int64, t::Int64)::Nothing
 
+    # check that the step fits in the lowest 32 bits of the key -
+    if (t < 0 || t > typemax(UInt32))
+        throw(ArgumentError("the step of an entry must be from 0 to 2^32 - 1, but it is $(t)"))
+    end
+
     # initialize -
     K = div(market.number_of_colors - 1, 2) # the colors run from -K to K
+
+    # reseed the entry stream from the entry seed (top 64 bits), the seat (next 32 bits), and the step (lowest 32 bits) -
+    key = (UInt128(market.entryseed) << 64) + (UInt128(i) << 32) + UInt128(t)
+    Random.seed!(market.entryrng, key)
 
     # 1. price-sensitive or social: one uniform draw, compared with the chance in the entry mix -
     if (rand(market.entryrng) < market.entrymix.pricesensitive)
@@ -880,18 +911,17 @@ end
     _leavers!(rule::RandomTurnover, market::MySocialMarketModel, t::Int64, leaving::BitVector) -> Int64
 
 Mark the seats whose players leave at the end of step `t` under the exit rule `RandomTurnover(chance)`.
-The function goes through the seats in seat order and takes one uniform draw `u = rand(market.entryrng)`
+The function goes through the seats in seat order and takes one uniform draw `u = rand(market.turnoverrng)`
 for each seat, whatever player the seat holds. The player in seat `i` leaves when `u < rule.chance`, which
 happens with the chance `rule.chance`, whatever its cash and its shares. The check takes `N` draws from the
-entry stream `market.entryrng` in every step, where `N` is the number of seats. The function `step!(...)`
-calls this helper after the dealer's fills of step `t` and before any new player enters, so the draws of
-the check come before the draws of the new players in the entry stream. The function sets every entry of
-`leaving`, `true` for a player who leaves and `false` for every other player. This helper is private to
-the market code.
+turnover stream `market.turnoverrng` in every step, where `N` is the number of seats, and no other part of
+the market draws from that stream. The function `step!(...)` calls this helper after the dealer's fills of
+step `t` and before any new player enters. The function sets every entry of `leaving`, `true` for a player
+who leaves and `false` for every other player. This helper is private to the market code.
 
 ### Arguments
 - `rule::RandomTurnover`: the exit rule, with the chance `rule.chance` that the player in a seat leaves.
-- `market::MySocialMarketModel`: the market; the function changes the random stream `market.entryrng`.
+- `market::MySocialMarketModel`: the market; the function changes the random stream `market.turnoverrng`.
 - `t::Int64`: the step.
 - `leaving::BitVector`: one entry per seat; the function sets every entry.
 
@@ -911,10 +941,10 @@ function _leavers!(rule::RandomTurnover, market::MySocialMarketModel, t::Int64, 
     N = length(market.cash) # the number of seats
     left = 0 # the players who leave
 
-    # go through the seats in seat order: one draw from the entry stream for each seat, and the player
+    # go through the seats in seat order: one draw from the turnover stream for each seat, and the player
     # leaves when the draw is below the chance of the rule -
     for i in 1:N
-        u = rand(market.entryrng)
+        u = rand(market.turnoverrng)
         if (u < rule.chance)
             leaving[i] = true
             left += 1
@@ -976,6 +1006,86 @@ function _seattraits(market::MySocialMarketModel, i::Int64)::NamedTuple
 end
 
 """
+    _leaverlog() -> NamedTuple
+
+Return an empty leaver log: a NamedTuple of ten empty column vectors, one per column of the leavers table,
+each with a fixed element type. The columns are `step`, `seat`, and `age` (`Vector{Int64}`);
+`pricesensitive` (`Vector{Bool}`); `lean`, `conformity`, `hold`, `rest`, and `cash` (`Vector{Float64}`);
+and `holdings` (`Vector{Int64}`). The function `step!(...)` adds one entry to each column for each player who
+leaves (`_logleaver!(...)`), and `simulate(...)` turns the log into the leavers table without a copy. This
+helper is private to the market code.
+
+### Arguments
+- None.
+
+### Returns
+- `NamedTuple`: the fields `step`, `seat`, `age`, `pricesensitive`, `lean`, `conformity`, `hold`, `rest`,
+  `cash`, and `holdings`, each an empty vector.
+
+### Example
+```julia
+# market comes from build(MySocialMarketModel, ...) with exitrule = ExitWhenEmpty()
+leaverlog = SocialGraphMarkets._leaverlog();
+step!(market, 1; leaverlog = leaverlog);
+length(leaverlog.seat)   # the number of players who left in step 1
+```
+"""
+function _leaverlog()::NamedTuple
+
+    # one empty vector per column, each with the element type of its column -
+    return (step = Int64[], seat = Int64[], age = Int64[], pricesensitive = Bool[], lean = Float64[],
+        conformity = Float64[], hold = Float64[], rest = Float64[], cash = Float64[], holdings = Int64[])
+end
+
+"""
+    _logleaver!(leaverlog::NamedTuple, market::MySocialMarketModel, i::Int64, t::Int64) -> Nothing
+
+Add the player who leaves seat `i` at the end of step `t` to the leaver log `leaverlog`, one entry in each
+of its ten columns. The function reads the player before the new player enters the seat: its step of
+leaving `t`, its seat `i`, its age `t - market.born[i]`, whether it is price-sensitive, the four mean traits
+of its policy from `_seattraits(market, i)`, and the cash and the shares that it takes out of the market.
+This helper is private to the market code; `step!(...)` calls it for each player who leaves, when a log is
+given.
+
+### Arguments
+- `leaverlog::NamedTuple`: the leaver log, the ten columns that `_leaverlog()` returns; the function adds
+  one entry to each column.
+- `market::MySocialMarketModel`: the market; the function does not change it.
+- `i::Int64`: the seat of the player who leaves.
+- `t::Int64`: the step at whose end the player leaves.
+
+### Returns
+- `nothing`.
+
+### Example
+```julia
+# market comes from build(MySocialMarketModel, ...)
+leaverlog = SocialGraphMarkets._leaverlog();
+SocialGraphMarkets._logleaver!(leaverlog, market, 7, 120);   # the player in seat 7, as it leaves at step 120
+```
+"""
+function _logleaver!(leaverlog::NamedTuple, market::MySocialMarketModel, i::Int64, t::Int64)::Nothing
+
+    # the four mean traits of the policy of the player in seat i -
+    traits = _seattraits(market, i)
+
+    # one entry in each column, in the order of the columns -
+    push!(leaverlog.step, t)
+    push!(leaverlog.seat, i)
+    push!(leaverlog.age, t - market.born[i])
+    push!(leaverlog.pricesensitive, market.pricesensitive[i])
+    push!(leaverlog.lean, traits.lean)
+    push!(leaverlog.conformity, traits.conformity)
+    push!(leaverlog.hold, traits.hold)
+    push!(leaverlog.rest, traits.rest)
+    push!(leaverlog.cash, market.cash[i])
+    push!(leaverlog.holdings, market.holdings[i])
+
+    # return nothing: the function changes the log in place -
+    return nothing
+end
+
+"""
     _countcolors!(colorcount::Vector{Int64}, market::MySocialMarketModel) -> Nothing
 
 Count the social players of the market at each color, with one pass over the seats in seat order, and write
@@ -1031,7 +1141,7 @@ end
 
 """
     step!(market::MySocialMarketModel, t::Int64; panic::Union{Nothing, BitVector} = nothing,
-        leaverlog::Union{Nothing, Vector{NamedTuple}} = nothing,
+        leaverlog::Union{Nothing, NamedTuple} = nothing,
         colorcount::Union{Nothing, Vector{Int64}} = nothing) -> NamedTuple
 
 Run step `t` of the market. A step has eight parts, in this order:
@@ -1055,20 +1165,22 @@ Run step `t` of the market. A step has eight parts, in this order:
    (`_leavers!(...)`): under `NoExit()`, no player; under `ExitWhenEmpty()`, each player who entered before
    step `t` and owns no share or has cash below the dealer's price after the fills of step `t`; under
    `RandomTurnover(chance)`, the player in each seat with the chance `chance`. Then the function goes
-   through the players who leave in seat order: it appends a row for the player in seat `i` to
-   `leaverlog`, when a log is given, and then puts a new player in seat `i` with `_enter!(market, i, t)`,
-   which sets `market.lastorders[i]` to Hold (`0`).
+   through the players who leave in seat order: it adds an entry for the player in seat `i` to each column
+   of `leaverlog` (`_logleaver!(...)`), when a log is given, and then puts a new player in seat `i` with
+   `_enter!(market, i, t)`, which sets `market.lastorders[i]` to Hold (`0`).
    Last, the orders of the players who left are removed from the two queues (`_dropseatorders!(...)`).
 
 A player in the panic group, the seats with `panic[i] == true`, intends to sell in this step, social or
 price-sensitive. A player who leaves takes its cash and its shares out of the market, and a new player
 brings the starting cash and the starting shares in, so the total cash and the total shares of the players
 and the dealer stay fixed only in a closed market. A new player starts with a Hold intention in
-`market.lastorders`, which the followers of its seat read in the next step. The function does not change
-the step count `market.steps`, which the caller keeps.
+`market.lastorders`, which the followers of its seat read in the next step. At its end, the function sets
+the step count `market.steps` to `t`, so a later call of `simulate(...)` continues from step `t + 1`, even
+after a run that stopped early or a loop of `step!(...)` calls written by hand.
 
-Each row of `leaverlog` is a NamedTuple that describes the player who leaves seat `i` at step `t`, read
-before the new player enters, with the fields
+The leaver log `leaverlog` is a NamedTuple of ten typed column vectors, which `_leaverlog()` returns empty.
+For each player who leaves seat `i` at step `t`, the function adds one entry to each column, read before
+the new player enters:
 - `step`: the step `t`.
 - `seat`: the seat `i`.
 - `age`: the number of steps since the player entered, `t - market.born[i]`.
@@ -1080,12 +1192,13 @@ before the new player enters, with the fields
 - `cash` and `holdings`: the cash and the shares that the player takes out of the market.
 
 ### Arguments
-- `market::MySocialMarketModel`: the market; the step changes it.
+- `market::MySocialMarketModel`: the market; the step changes it, and sets `market.steps` to `t`.
 - `t::Int64`: the number of this step. Each new order and each new player records it.
 - `panic::Union{Nothing, BitVector}`: the panic group (keyword argument), one entry per seat, `true` for a
   player who is forced to sell in this step. The default `nothing` means no panic.
-- `leaverlog::Union{Nothing, Vector{NamedTuple}}`: the log of the players who leave (keyword argument); the
-  function appends one row for each player who leaves. The default `nothing` means no log.
+- `leaverlog::Union{Nothing, NamedTuple}`: the log of the players who leave (keyword argument), the ten
+  columns that `_leaverlog()` returns; the function adds one entry to each column for each player who
+  leaves. The default `nothing` means no log and no extra work.
 - `colorcount::Union{Nothing, Vector{Int64}}`: a buffer with one entry per color (keyword argument), which
   the function overwrites with the number of social players at each color during the step: entry
   `s + K + 1` counts the social players at color `s`, with `K = div(market.number_of_colors - 1, 2)`. The
@@ -1108,18 +1221,26 @@ before the new player enters, with the fields
 
 ### Throws
 - `ArgumentError`: a buffer `colorcount` is given that does not have `market.number_of_colors` entries.
+  The function checks the buffer first, so the market is unchanged when it throws.
 
 ### Example
 ```julia
 # market comes from build(MySocialMarketModel, ...) with exitrule = ExitWhenEmpty() and 5 colors
-leavers = NamedTuple[];   # the rows of the players who leave
+leavers = SocialGraphMarkets._leaverlog();   # ten empty columns for the players who leave
 colorcount = zeros(Int64, 5);   # the social players at each color during the step
 result = step!(market, 1; leaverlog = leavers, colorcount = colorcount);
 result.price   # the dealer's price after step 1
 ```
 """
 function step!(market::MySocialMarketModel, t::Int64; panic::Union{Nothing, BitVector} = nothing,
-    leaverlog::Union{Nothing, Vector{NamedTuple}} = nothing, colorcount::Union{Nothing, Vector{Int64}} = nothing)::NamedTuple
+    leaverlog::Union{Nothing, NamedTuple} = nothing, colorcount::Union{Nothing, Vector{Int64}} = nothing)::NamedTuple
+
+    # check the buffer of the color counts before the step changes the market -
+    if (colorcount !== nothing)
+        if (length(colorcount) != market.number_of_colors)
+            throw(ArgumentError("colorcount needs $(market.number_of_colors) entries, one for each color, but it has $(length(colorcount))"))
+        end
+    end
 
     # initialize -
     N = length(market.cash) # the number of seats
@@ -1162,12 +1283,9 @@ function step!(market::MySocialMarketModel, t::Int64; panic::Union{Nothing, BitV
         for i in 1:N
             if (leaving[i] == true)
 
-                # log the player who leaves: its age, its budget, and the mean traits of its base rules -
+                # log the player who leaves, before the new player enters: one entry in each column of the log -
                 if (leaverlog !== nothing)
-                    traits = _seattraits(market, i) # the four mean traits, read before the new player enters
-                    push!(leaverlog, (step = t, seat = i, age = t - market.born[i], pricesensitive = market.pricesensitive[i],
-                        lean = traits.lean, conformity = traits.conformity, hold = traits.hold, rest = traits.rest,
-                        cash = market.cash[i], holdings = market.holdings[i]))
+                    _logleaver!(leaverlog, market, i, t)
                 end
 
                 # a new player takes seat i, with the starting cash and the starting shares -
@@ -1179,6 +1297,9 @@ function step!(market::MySocialMarketModel, t::Int64; panic::Union{Nothing, BitV
         dropped += _dropseatorders!(market.buyqueue, leaving)
         dropped += _dropseatorders!(market.sellqueue, leaving)
     end
+
+    # the market has now run step t -
+    market.steps = t
 
     # return what happened in this step -
     return (price = price, buys = placed.buys, sells = placed.sells, matched = matches.matched, dealer = fills.net,

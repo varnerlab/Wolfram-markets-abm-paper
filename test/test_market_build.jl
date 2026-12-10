@@ -18,3 +18,35 @@ end
     @test_throws ArgumentError smallmarket(exitrule = RandomTurnover(1.5))
     @test_throws ArgumentError smallmarket(mix = (colors = 3, lean = 0.0, conformity = 0.0, hold = 0.0, pricesensitive = 0.0))   # the market has 5 colors
 end
+
+@testset "the market keeps its own copy of the dealer" begin
+    @test build(MyDealerModel, (price = 100.0, depth = 5.0, number_of_traders = 225, limit_per_trader = 10 / 225)).number_of_traders == 225
+    graph = build(MySocialGraphModel, (kind = PreferentialSocialGraph(), number_of_traders = 1024, mean_followed = 4, attention = (0.5, 1.0), rewire = 0.1, seed = 1))
+    mix = build(MyEntryMixModel, (colors = 5, lean = 0.0, conformity = 0.0, hold = 0.0, pricesensitive = 20 / 225))
+    marketsettings(dealer) = (graph = graph, dealer = dealer, entrymix = mix, colors = 5, news = 0.01, patience = 5, activity = 0.1,
+        windows = (10.0, 40.0), bands = (1.0, 2.0), cash = 1000.0, holdings = 10, exitrule = NoExit(), rounding = RoundHalfTowardZero(), seed = 1)
+    small = build(MyDealerModel, (price = 100.0, depth = 5.0, number_of_traders = 225, limit_per_trader = 10 / 225))
+    @test_throws ArgumentError build(MySocialMarketModel, marketsettings(small))         # a dealer for 225 traders, a graph of 1,024
+    @test occursin("225", errormessage(() -> build(MySocialMarketModel, marketsettings(small))))
+    dealer = build(MyDealerModel, (price = 100.0, depth = 5.0, number_of_traders = 1024, limit_per_trader = 10 / 225))
+    m1 = build(MySocialMarketModel, marketsettings(dealer))
+    m2 = build(MySocialMarketModel, marketsettings(dealer))
+    @test m1.dealer !== dealer && m2.dealer !== m1.dealer
+    simulate(m1, 50; panicgroup = mostfollowed(graph, 50), panicsteps = 1:50)
+    @test dealerprice(m1.dealer) < 100.0
+    @test dealerprice(m2.dealer) == 100.0 && dealerprice(dealer) == 100.0                # the second market and the dealer are unchanged
+    @test (m2.dealer.cash, m2.dealer.shares, m2.dealer.limit, m2.dealer.number_of_traders) == (dealer.cash, dealer.shares, dealer.limit, 1024)
+end
+
+@testset "bands and windows" begin
+    for bands in ((2.0, 1.0), (-1.0, -0.5), (-0.5, 1.0), (NaN, 1.0))
+        @test_throws ArgumentError smallmarket(bands = bands)
+    end
+    @test occursin("(2.0, 1.0)", errormessage(() -> smallmarket(bands = (2.0, 1.0))))
+    @test all(==(0.0), smallmarket(bands = (0.0, 0.0)).band)                              # a band width of 0 is allowed
+    @test all(b -> 1.0 <= b <= 2.0, smallmarket(bands = (1, 2)).band)                   # whole numbers work
+    for windows in ((40.0, 10.0), (0.5, 10.0), (NaN, 10.0))
+        @test_throws ArgumentError smallmarket(windows = windows)
+    end
+    @test occursin("(40.0, 10.0)", errormessage(() -> smallmarket(windows = (40.0, 10.0))))
+end

@@ -40,3 +40,19 @@ end
     three = build(MyEntryMixModel, (colors = 3, lean = 0.3, conformity = 0.0, hold = 0.0, pricesensitive = 0.0))
     @test size(three.chances) == (1, 9, 3)                             # three colors: one middle color
 end
+
+@testset "entry-mix settings: any real number, and only finite numbers" begin
+    base = (colors = 5, lean = 0.0, conformity = 0.0, hold = 0.0, pricesensitive = 0.0)
+    for name in (:lean, :conformity, :hold), bad in (NaN, Inf, -Inf)
+        @test_throws ArgumentError build(MyEntryMixModel, merge(base, NamedTuple{(name,)}((bad,))))
+        @test_throws ArgumentError build(MyEntryMixModel, merge(base, NamedTuple{(name,)}((Dict(-1 => 0.0, 0 => bad, 1 => 0.0),))))
+    end
+    message = errormessage(() -> build(MyEntryMixModel, merge(base, (conformity = NaN,))))
+    @test occursin("conformity", message) && occursin("NaN", message)
+    whole = build(MyEntryMixModel, merge(base, (lean = 0, conformity = 1, hold = 0)))   # whole numbers
+    @test whole.lean == Dict(-1 => 0.0, 0 => 0.0, 1 => 0.0) && whole.conformity isa Dict{Int64, Float64}
+    @test whole.chances == build(MyEntryMixModel, merge(base, (conformity = 1.0,))).chances
+    mixed = build(MyEntryMixModel, merge(base, (lean = Dict(-1 => -0.2, 0 => 0, 1 => 0.2),)))   # Julia types this Dict as Dict{Int64, Real}
+    @test mixed.lean == Dict(-1 => -0.2, 0 => 0.0, 1 => 0.2) && mixed.lean isa Dict{Int64, Float64}
+    @test build(MyEntryMixModel, merge(base, (hold = Dict(-1 => 1, 0 => 0, 1 => 1),))).hold[1] === 1.0
+end
