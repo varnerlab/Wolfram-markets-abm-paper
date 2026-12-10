@@ -54,6 +54,21 @@ end
     @test all(f -> length(f) == 4, build(MySocialGraphModel, settings(SmallWorldSocialGraph(); N = 1024, mean_followed = 4.0)).followed)
 end
 
+@testset "attention and rewire reject NaN, Inf, and -Inf" begin
+    for kind in KINDS
+        for attention in ((NaN, 1.0), (0.5, NaN), (-Inf, 1.0), (0.5, Inf), (-0.1, 1.0), (0.5, 1.5), (0.8, 0.5))
+            @test_throws ArgumentError build(MySocialGraphModel, merge(settings(kind; N = 256), (attention = attention,)))
+        end
+        @test occursin("NaN", errormessage(() -> build(MySocialGraphModel, merge(settings(kind; N = 256), (attention = (NaN, 1.0),)))))
+        @test all(w -> w == 0.0, reduce(vcat, build(MySocialGraphModel, merge(settings(kind; N = 256), (attention = (0.0, 0.0),))).attention))
+    end
+    for bad in (NaN, Inf, -Inf, -0.1, 1.5)
+        @test_throws ArgumentError build(MySocialGraphModel, merge(settings(SmallWorldSocialGraph(); N = 256), (rewire = bad,)))
+    end
+    @test occursin("NaN", errormessage(() -> build(MySocialGraphModel, merge(settings(SmallWorldSocialGraph(); N = 256), (rewire = NaN,)))))
+    @test length(build(MySocialGraphModel, merge(settings(SmallWorldSocialGraph(); N = 256), (rewire = 1.0,))).followed) == 256
+end
+
 @testset "ties in the ranking by followers are broken at random" begin
     grid = build(MySocialGraphModel, settings(GridSocialGraph()))
     spread = mostfollowed(grid, 40)                                     # every trader has 4 followers: every rank is a tie

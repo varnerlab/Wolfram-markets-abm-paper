@@ -54,6 +54,48 @@ end
     @test market.news == 0.0 && market.activity == 1.0
 end
 
+@testset "the market builder rejects NaN, Inf, and -Inf" begin
+    graph = build(MySocialGraphModel, (kind = GridSocialGraph(), number_of_traders = 16, mean_followed = 4, attention = (0.5, 1.0), rewire = 0.1, seed = 1))
+    dealer = build(MyDealerModel, (price = 100.0, depth = 5.0, number_of_traders = 16, limit_per_trader = 10 / 225))
+    mix = build(MyEntryMixModel, (colors = 5, lean = 0.0, conformity = 0.0, hold = 0.0, pricesensitive = 0.0))
+    base = (graph = graph, dealer = dealer, entrymix = mix, colors = 5, news = 0.01, patience = 5, activity = 0.1, windows = (10.0, 40.0),
+        bands = (1.0, 2.0), cash = 1000.0, holdings = 10, exitrule = NoExit(), rounding = RoundHalfTowardZero(), seed = 1)
+    for bad in (NaN, Inf, -Inf)
+        @test_throws ArgumentError build(MySocialMarketModel, merge(base, (exitrule = RandomTurnover(bad),)))
+        @test_throws ArgumentError build(MySocialMarketModel, merge(base, (cash = bad,)))
+        @test_throws ArgumentError build(MySocialMarketModel, merge(base, (holdings = bad,)))
+        @test_throws ArgumentError build(MySocialMarketModel, merge(base, (patience = bad,)))
+        @test_throws ArgumentError build(MySocialMarketModel, merge(base, (windows = (10.0, bad),)))
+        @test_throws ArgumentError build(MySocialMarketModel, merge(base, (windows = (bad, 40.0),)))
+        @test_throws ArgumentError build(MySocialMarketModel, merge(base, (bands = (1.0, bad),)))
+        @test_throws ArgumentError build(MySocialMarketModel, merge(base, (bands = (bad, 2.0),)))
+    end
+    @test occursin("NaN", errormessage(() -> build(MySocialMarketModel, merge(base, (exitrule = RandomTurnover(NaN),)))))
+    @test occursin("NaN", errormessage(() -> build(MySocialMarketModel, merge(base, (cash = NaN,)))))
+    @test occursin("Inf", errormessage(() -> build(MySocialMarketModel, merge(base, (windows = (10.0, Inf),)))))
+    @test_throws ArgumentError build(MySocialMarketModel, merge(base, (cash = -1.0,)))
+    @test_throws ArgumentError build(MySocialMarketModel, merge(base, (holdings = -1,)))
+    @test_throws ArgumentError build(MySocialMarketModel, merge(base, (patience = 0,)))
+    market = build(MySocialMarketModel, merge(base, (exitrule = RandomTurnover(1.0), cash = 0.0, holdings = 0, patience = 1)))   # the ends of each range are allowed
+    @test market.exitrule.chance == 1.0 && market.startcash == 0.0 && market.startholdings == 0 && market.patience == 1
+end
+
+@testset "the dealer builder rejects NaN, Inf, and -Inf" begin
+    base = (price = 100.0, depth = 5.0, number_of_traders = 225, limit_per_trader = 10 / 225)
+    for bad in (NaN, Inf, -Inf)
+        @test_throws ArgumentError build(MyDealerModel, merge(base, (price = bad,)))
+        @test_throws ArgumentError build(MyDealerModel, merge(base, (depth = bad,)))
+        @test_throws ArgumentError build(MyDealerModel, merge(base, (limit_per_trader = bad,)))
+    end
+    for name in (:price, :depth, :limit_per_trader)
+        @test occursin("NaN", errormessage(() -> build(MyDealerModel, merge(base, NamedTuple{(name,)}((NaN,))))))
+    end
+    @test_throws ArgumentError build(MyDealerModel, merge(base, (price = 0.0,)))
+    @test_throws ArgumentError build(MyDealerModel, merge(base, (depth = 0.001,)))    # fewer than one share for the dealer
+    @test_throws ArgumentError build(MyDealerModel, merge(base, (limit_per_trader = -0.1,)))
+    @test build(MyDealerModel, merge(base, (limit_per_trader = 0.0,))).limit == 1      # a limit of 0 per trader still fills one order
+end
+
 @testset "bands and windows" begin
     for bands in ((2.0, 1.0), (-1.0, -0.5), (-0.5, 1.0), (NaN, 1.0))
         @test_throws ArgumentError smallmarket(bands = bands)

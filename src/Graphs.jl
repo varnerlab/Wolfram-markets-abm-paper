@@ -286,7 +286,7 @@ number of links.
 
 ### Throws
 - `ArgumentError`: `mean_followed` is not a whole number from `1` to `number_of_traders - 1`, or `rewire`
-  is not between `0` and `1`.
+  is not a number from `0` to `1` (for example `NaN` or `Inf`).
 
 ### Example
 ```julia
@@ -303,8 +303,8 @@ function _followlists(kind::SmallWorldSocialGraph, data::NamedTuple, rng::Abstra
         throw(ArgumentError("mean_followed must be a whole number from 1 to number_of_traders - 1 = $(N - 1) on the small-world graph, but it is $(data.mean_followed)"))
     end
     m = Int64(data.mean_followed) # each trader follows its m nearest traders on the ring
-    if (data.rewire < 0.0 || data.rewire > 1.0)
-        throw(ArgumentError("rewire must be between 0 and 1"))
+    if ((0.0 <= data.rewire && data.rewire <= 1.0) == false) # a chance from 0 to 1; NaN fails too
+        throw(ArgumentError("rewire must be between 0 and 1, but it is $(data.rewire)"))
     end
     left = cld(m, 2) # the nearest traders on the left; the extra one is on the left when m is odd
     right = m - left # the nearest traders on the right

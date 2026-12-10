@@ -303,9 +303,10 @@ graph grows in proportion to its number of links.
 - `MySocialGraphModel`: a graph with its `kind`, `followed`, and `attention` set.
 
 ### Throws
-- `ArgumentError`: the attention range does not satisfy `0 ≤ lowest ≤ highest ≤ 1`, or a kind rejects
-  its settings (for example, a grid whose number of traders is not a square, or a `mean_followed`
-  outside its range).
+- `ArgumentError`: the attention range does not satisfy `0 ≤ lowest ≤ highest ≤ 1` (for example
+  `(NaN, 1.0)`), or a kind rejects its settings (for example, a grid whose number of traders is not a
+  square, a `mean_followed` outside its range, or a small-world `rewire` that is not a number from `0`
+  to `1`).
 
 ### Example
 ```julia
@@ -321,9 +322,9 @@ function build(modeltype::Type{MySocialGraphModel}, data::NamedTuple)::MySocialG
     (lowest, highest) = data.attention # the range of the attention weights
     rng = Xoshiro(data.seed) # a seeded random number generator, so the same seed gives the same graph
 
-    # check the attention range: a weight is a chance -
-    if (lowest < 0.0 || highest > 1.0 || lowest > highest)
-        throw(ArgumentError("the attention range must satisfy 0 ≤ lowest ≤ highest ≤ 1"))
+    # check the attention range: a weight is a chance; NaN, Inf, and -Inf fail too -
+    if ((0.0 <= lowest && lowest <= highest && highest <= 1.0) == false)
+        throw(ArgumentError("the attention range must satisfy 0 ≤ lowest ≤ highest ≤ 1, but attention is $(data.attention)"))
     end
 
     # whom each trader follows; Julia picks the _followlists method from the type of kind (Graphs.jl) -
@@ -360,11 +361,12 @@ limit grows with the number of traders.
 ### Arguments
 - `modeltype::Type{MyDealerModel}`: the type of model to build.
 - `data::NamedTuple`: the settings, with the fields
-    - `price::Float64`: the starting price `P₀`, greater than `0`.
-    - `depth::Float64`: the shares per trader `d`, greater than `0`, so the dealer starts with
-      `Q₀ = d ⋅ number_of_traders` shares.
+    - `price::Float64`: the starting price `P₀`, a finite number greater than `0`.
+    - `depth::Float64`: the shares per trader `d`, a finite number greater than `0`, so the dealer starts
+      with `Q₀ = d ⋅ number_of_traders` shares.
     - `number_of_traders::Int64`: the number of traders in the market.
-    - `limit_per_trader::Float64`: the most orders the dealer fills in one step, per trader, `0` or more.
+    - `limit_per_trader::Float64`: the most orders the dealer fills in one step, per trader, a finite number
+      `0` or more.
 
 ### Returns
 - `MyDealerModel`: a dealer with `shares = depth ⋅ number_of_traders`, `cash = price ⋅ shares`,
@@ -372,8 +374,8 @@ limit grows with the number of traders.
   `number_of_traders`, which the market builder checks against the number of seats of the market.
 
 ### Throws
-- `ArgumentError`: `price` or `depth` is not positive, `depth ⋅ number_of_traders` is less than `1`, or
-  `limit_per_trader` is negative.
+- `ArgumentError`: `price` or `depth` is not a positive, finite number (for example `NaN` or `Inf`),
+  `depth ⋅ number_of_traders` is less than `1`, or `limit_per_trader` is not a finite number `0` or more.
 
 ### Example
 ```julia
@@ -390,17 +392,17 @@ function build(modeltype::Type{MyDealerModel}, data::NamedTuple)::MyDealerModel
     shares = depth * N # the starting shares Q₀ = d ⋅ N
     cash = price * shares # the starting cash W₀ = P₀ ⋅ Q₀
 
-    # check the price and the depth: a positive price, and at least one share -
-    if (price <= 0.0)
-        throw(ArgumentError("price must be positive"))
+    # check the price and the depth: a positive, finite price, and at least one share; NaN, Inf, and -Inf fail -
+    if ((0.0 < price && price < Inf) == false)
+        throw(ArgumentError("price must be a positive, finite number, but it is $(price)"))
     end
-    if (depth <= 0.0 || shares < 1.0)
-        throw(ArgumentError("depth must be positive, and depth ⋅ number_of_traders must be at least 1"))
+    if ((0.0 < depth && depth < Inf && 1.0 <= shares) == false)
+        throw(ArgumentError("depth must be a positive, finite number, and depth ⋅ number_of_traders must be at least 1, but depth is $(depth)"))
     end
 
-    # check the fill limit per trader: a negative limit has no meaning -
-    if (data.limit_per_trader < 0.0)
-        throw(ArgumentError("limit_per_trader must be zero or positive"))
+    # check the fill limit per trader: a negative limit has no meaning; NaN, Inf, and -Inf fail too -
+    if ((0.0 <= data.limit_per_trader && data.limit_per_trader < Inf) == false)
+        throw(ArgumentError("limit_per_trader must be a finite number, zero or positive, but it is $(data.limit_per_trader)"))
     end
 
     # the most orders filled in one step: the limit per trader times the number of traders, at least one -
@@ -447,10 +449,10 @@ new player starts at the dealer's price `P`, and the spread `σ`, the average di
     - `patience::Int64`: the steps an order waits before it is canceled, at least `1`.
     - `activity::Float64`: the chance that a price-sensitive player acts in a step, from `0` to `1`.
     - `windows::Tuple{Float64, Float64}`: the shortest and the longest averaging window, in steps, with
-      `1 ≤ shortest ≤ longest`.
+      `1 ≤ shortest ≤ longest < Inf`.
     - `bands::Tuple{Float64, Float64}`: the narrowest and the widest band width `β`, with
-      `0 ≤ narrowest ≤ widest`.
-    - `cash::Float64`: the starting cash of each player, `0` or more.
+      `0 ≤ narrowest ≤ widest < Inf`.
+    - `cash::Float64`: the starting cash of each player, a finite number `0` or more.
     - `holdings::Int64`: the starting shares of each player, `0` or more.
     - `exitrule::AbstractExitRule`: the exit rule, `NoExit()` for a closed market, or `ExitWhenEmpty()` or
       `RandomTurnover(chance)` for an open market.
@@ -462,11 +464,11 @@ new player starts at the dealer's price `P`, and the spread `σ`, the average di
 
 ### Throws
 - `ArgumentError`: `colors` is even or less than `3`, the entry mix has a different number of colors,
-  `news` or `activity` is not a number from `0` to `1` (for example `NaN` or `1.5`), the chance of a
-  `RandomTurnover` exit rule is outside `0` to `1`, the dealer was built for a number of traders other
-  than the number of seats, `patience` is less than `1`, `windows` does not satisfy
-  `1 ≤ shortest ≤ longest`, `bands` does not satisfy `0 ≤ narrowest ≤ widest`, or `cash` or `holdings`
-  is negative.
+  `news`, `activity`, or the chance of a `RandomTurnover` exit rule is not a number from `0` to `1`
+  (for example `NaN` or `1.5`), the dealer was built for a number of traders other than the number of
+  seats, `patience` is not a finite number at least `1`, `windows` does not satisfy
+  `1 ≤ shortest ≤ longest < Inf`, `bands` does not satisfy `0 ≤ narrowest ≤ widest < Inf`, or `cash` or
+  `holdings` is not a finite number `0` or more. The check of each number setting also rejects `NaN`.
 
 ### Example
 ```julia
@@ -507,8 +509,8 @@ function build(modeltype::Type{MySocialMarketModel}, data::NamedTuple)::MySocial
         throw(ArgumentError("activity must be between 0 and 1, but it is $(data.activity)"))
     end
     if (exitrule isa RandomTurnover)
-        if (exitrule.chance < 0.0 || exitrule.chance > 1.0)
-            throw(ArgumentError("the chance of RandomTurnover must be between 0 and 1"))
+        if ((0.0 <= exitrule.chance && exitrule.chance <= 1.0) == false) # NaN fails too
+            throw(ArgumentError("the chance of RandomTurnover must be between 0 and 1, but it is $(exitrule.chance)"))
         end
     end
 
@@ -518,17 +520,20 @@ function build(modeltype::Type{MySocialMarketModel}, data::NamedTuple)::MySocial
     end
 
     # check the patience, the windows, the bands, and the budget of a new player -
-    if (data.patience < 1) # an order waits at least one step
-        throw(ArgumentError("patience must be at least 1"))
+    if ((1 <= data.patience && data.patience < Inf) == false) # an order waits at least one step; NaN and Inf fail too
+        throw(ArgumentError("patience must be at least 1, but it is $(data.patience)"))
     end
-    if ((1.0 <= data.windows[1] && data.windows[1] <= data.windows[2]) == false) # a window is at least one step; NaN fails too
-        throw(ArgumentError("windows must satisfy 1 ≤ shortest ≤ longest, but windows is $(data.windows)"))
+    if ((1.0 <= data.windows[1] && data.windows[1] <= data.windows[2] && data.windows[2] < Inf) == false) # a window is at least one step; NaN and Inf fail too
+        throw(ArgumentError("windows must satisfy 1 ≤ shortest ≤ longest < Inf, but windows is $(data.windows)"))
     end
-    if ((0.0 <= data.bands[1] && data.bands[1] <= data.bands[2]) == false) # a band width is not negative; NaN fails too
-        throw(ArgumentError("bands must satisfy 0 ≤ narrowest ≤ widest, but bands is $(data.bands)"))
+    if ((0.0 <= data.bands[1] && data.bands[1] <= data.bands[2] && data.bands[2] < Inf) == false) # a band width is not negative; NaN and Inf fail too
+        throw(ArgumentError("bands must satisfy 0 ≤ narrowest ≤ widest < Inf, but bands is $(data.bands)"))
     end
-    if (data.cash < 0.0 || data.holdings < 0) # a player cannot start in debt
-        throw(ArgumentError("cash and holdings must be zero or positive"))
+    if ((0.0 <= data.cash && data.cash < Inf) == false) # a player cannot start in debt; NaN and Inf fail too
+        throw(ArgumentError("cash must be a finite number, zero or positive, but it is $(data.cash)"))
+    end
+    if ((0 <= data.holdings && data.holdings < Inf) == false) # a player cannot start short of shares; NaN and Inf fail too
+        throw(ArgumentError("holdings must be zero or positive, but it is $(data.holdings)"))
     end
 
     # one random stream per mechanism, each seeded from a master generator, so the same seed gives the same run -
