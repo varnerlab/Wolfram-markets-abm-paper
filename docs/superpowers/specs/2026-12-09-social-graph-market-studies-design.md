@@ -287,56 +287,79 @@ Problems in the L16a example that the new design removes:
 The four pilots of section 7.5 ran the new code with the baseline settings of the pilot plan
 (`docs/superpowers/plans/2026-12-10-pilots-256.md`): 256 × 256 = 65,536 traders, a starting budget of
 1,000 USD and 10 shares for every trader, the chance $q=20/225$ that a new player is price-sensitive,
-the news chance $\nu=0.01$, an entry mix with $h=J=\mu=0$, and leaving when empty. Each paragraph names
-the settings that its pilot changed. The case counts include the replicates: each combination of
-settings ran with replicates 1 and 2, except the 14 scanned cases of pilot 4, which ran replicate 1
+the news chance $\nu=0.01$, an entry mix with the lean $h=0$, the conformity $J=0$, and the Hold
+preference $\mu=0$, and leaving when empty. The paragraphs of each pilot name the settings that the
+pilot changed. The case counts include the replicates: each combination of settings ran with replicates
+1 and 2, except the 14 cases of pilot 4 that moved one setting from the baseline, which ran replicate 1
 only, and replicate $r$ uses graph seed $r$ and market seed $r$. The growth rate is the change in the
 logarithm of the price over one step, and the volatility is the standard deviation of the growth rates.
 Each pilot wrote a summary table with the measures of each case and a verdict table, which applies the
 rule of the pilot plan to the summary table. Every number in section 6.1 comes from those tables or from
-the saved runs, and the report of each pilot (`task-6-report.md` to `task-9-report.md` in
-`.superpowers/sdd/2026-12-10-pilots-256/`) holds the detail.
+the saved runs. The report of each pilot (`task-6-report.md` to `task-9-report.md` in
+`.superpowers/sdd/2026-12-10-pilots-256/`) holds the detail, and where a report differs from section
+6.1, the numbers of section 6.1 are the confirmed ones.
 
 **Pilot 1: the social effect when traders leave when empty.** Pilot 1 asked whether the conformity $J$
-changes the crash or the bubble that a lean $h$ causes when traders leave when empty, as $J$ does under
-random turnover in the check of section 6. Its 144 cases ran 10,000 steps with $h=0$ and then 10,000
-steps with a Sell lean $h=-0.5$ or a Buy lean $h=0.5$, on the preferential-attachment graph and on the
-grid. The first block ran leaving when empty and random turnover at $J=0$, 2, and 4. The second block
-kept leaving when empty and moved one setting at $J=0$ and 2: the Hold preference $\mu=-1$ or 1, the
-news chance $\nu=0.05$ or 0.2, or a starting budget of 300 USD and 3 shares or of 10,000 USD and 100
-shares. The effect of $J$ is the change in the logarithm of the price over the lean, from the median
-price of the last 1,000 steps before the lean to the median price of the last 1,000 steps of the lean,
-at $J$ minus the same change at $J=0$ in the same replicate. The table of pilot 1 gives the effect of
-$J$ in the first block, as the mean of the two replicates. Under random turnover, $J$ deepened the crash
-and raised the bubble on both graphs. When traders leave when empty, the effect of $J$ lay between −0.16
-and +0.15 for every setting except the budget of 10,000 USD and 100 shares. With that budget and a Sell
-lean, the verdict rule marks a social effect, because both replicate effects exceed 0.2 in size with one
-sign, but the effect is +0.36 on the preferential-attachment graph and −0.42 on the grid: in 7 of the 8
-cases the price was still falling fast at step 20,000 (the median price of the last 1,000 steps lay 18%
-to 29% below that of the 1,000 steps before), so the effect measures how far each fall had gone by then.
-The difference between the exit rules matches the number of social traders who cannot back their
-intention: a trader at the Buy end of the ladder (color $K$) whose cash is below the price, or a trader
-at the Sell end who owns no share. Under random turnover such a trader stays in the market until it
-leaves by chance, and its followers read the same intention each time the trader reaches that end again.
-At step 10,000, 3,063 to 3,995 social traders sat at each end, and 81% to 87% of them could not back
-their intention. When traders leave when empty, 103 to 359 social traders sat at each end at step
-10,000, and every one of them could back its intention. Leaving when empty keeps the preference for
-agreement that $J$ puts into the policies: the mean over the traders in the market of the signal slope,
-the least-squares slope of the nine signals of a base rule against the bin, differed between the two
-exit rules by at most 0.002. The missing effect does not come from social traders who read too few
-intentions, within the range that leaving when empty reached. Over the last 1,000 steps before the lean,
-the news chance $\nu=0.2$ raised the share of social traders who read a bin other than 0 from between
-0.017 and 0.038 to between 0.096 and 0.145, against 0.26 to 0.38 under random turnover, and the effect
-of $J$ stayed between +0.03 and +0.06. Under a Buy lean at the baseline budget with leaving when empty,
-the price rose above 332 USD, peaked at 336 to 369 USD, and then stayed near 332 USD in 34 of 44 cases
-(the median of the last 1,000 steps lay between 331.6 and 332.8 USD). In the other 10 cases, at $\mu=1$
-and at $J=4$ on the preferential-attachment graph, the price was still rising at step 20,000, at 262 to
-301 USD. In every case in which the price reached 332 USD at $J>0$, the price at $J=0$ reached 332 USD
-as well, so in those cases the effect of $J$ measures only small differences around 332 USD. The pilot
-does not settle whether the traders who cannot back their intention cause the effect of $J$, because no
-case removes them under random turnover, or how large the effect becomes with a longer lean, because the
-Sell-lean prices under random turnover at $J=2$ and 4 were still falling at step 20,000. The tables are
-`studies/pilots/results/pilot1-summary.csv` and `studies/pilots/results/pilot1-verdict.csv`.
+changes the crash or the bubble that a lean $h$ of the entry mix causes when traders leave when empty,
+as $J$ does under random turnover in the check of section 6. Its 144 cases ran 10,000 steps with the
+lean $h=0$ and then 10,000 steps with a Sell lean $h=-0.5$ or a Buy lean $h=0.5$, on the
+preferential-attachment graph and on the grid. The first set of cases ran leaving when empty and random
+turnover at $J=0$, 2, and 4. The second set kept leaving when empty and changed one setting at $J=0$ and
+2: the Hold preference $\mu=-1$ or 1, the news chance $\nu=0.05$ or 0.2, or a starting budget of 300 USD
+and 3 shares or of 10,000 USD and 100 shares. The effect of $J$ in a replicate is the change in the
+logarithm of the price over the lean, from the median price of the last 1,000 steps before the lean to
+the median price of the last 1,000 steps of the lean, at $J$ minus the same change at $J=0$. The verdict
+rule marks an effect of $J$ when the effects of both replicates are at least 0.2 in size and have one
+sign. The table of pilot 1 gives the mean of the two replicate effects in the first set of cases.
+
+Under random turnover, the verdict rule marks the effect of the conformity $J$ on the crash at $J=2$ and
+4 on both graphs, with replicate effects of −1.08 to −2.13, and on the bubble at $J=4$ on both graphs,
+with +0.51 to +0.82. At $J=2$ the effects on the bubble had one sign, but one replicate on each graph
+lay below 0.2 (+0.19 and +0.31 on the preferential-attachment graph, +0.25 and +0.11 on the grid). When
+traders leave when empty, the verdict rule marks an effect only at the budget of 10,000 USD and 100
+shares. At every other setting the mean of the two replicate effects lay between −0.16 and +0.15 and the
+replicate effects between −0.17 and +0.16, and the largest effects with one sign in both replicates were
+−0.13 to −0.17 at $J=2$ with the budget of 300 USD and 3 shares after a Buy lean, with the price at
+$J=0$ still rising at step 20,000, and +0.14 and +0.16 at $J=4$ on the preferential-attachment graph
+after a Sell lean. Under a Buy lean at the baseline budget with leaving when empty, the price rose above
+332 USD, peaked at 336 to 369 USD, and settled near 332 USD in 34 of 44 cases (the median price of the
+last 1,000 steps lay between 331.6 and 332.8 USD), and in the other 10 cases, at the Hold preference
+$\mu=1$ and at $J=4$ on the preferential-attachment graph, the price was still rising at 262 to 301 USD
+at step 20,000. Wherever the price settled near 332 USD at $J>0$, the price settled there at $J=0$ as
+well, so in those cases the effect of $J$ measures only small differences around 332 USD. With the
+budget of 10,000 USD and 100 shares and a Sell lean, the mean effect is +0.36 on the
+preferential-attachment graph and −0.42 on the grid, and in 7 of the 8 cases the price was still falling
+fast at step 20,000 (the median price of the last 1,000 steps lay 18% to 29% below that of the 1,000
+steps before), so the effect measures how far each fall had gone by then. With the same budget and a Buy
+lean, the replicate effects were +0.61 and +0.02 on the preferential-attachment graph and +0.10 and
++0.01 on the grid, while the price at $J=0$ was still rising fast (the median price of the last 1,000
+steps lay 28% to 113% above that of the 1,000 steps before).
+
+The two exit rules differ in the number of social traders who show an intention that they cannot back: a
+trader at the Buy end of the ladder (color $K$) whose cash is below the price, or a trader at the Sell
+end who owns no share. A trader shows the intention of its color to its followers in every step in which
+its color reaches an end, whether or not the trader can place the order. Under random turnover such a
+trader stays in the market until it leaves by chance, after 1,000 steps on average, and while its cash
+stays below the price, or while it owns no share, its followers read an intention from it that does not
+become an order each time its color reaches that end. At step 10,000, 3,063 to 3,995 social traders sat
+at each end under random turnover, and 81% to 87% of them could not back their intention. When traders
+leave when empty, a trader whose cash is below the price or who owns no share leaves at the end of the
+step, and at step 10,000, 103 to 359 social traders sat at each end, every one of whom could back its
+intention. The mean signal slope of the policies in the market (section 7.1) differed between the two
+exit rules by at most 0.002, so leaving when empty keeps the preference for agreement that the
+conformity $J$ puts into the policies. When traders leave when empty, the news chance $\nu=0.2$ raised
+the share of social traders who read a bin other than 0 over the last 1,000 steps before the lean from
+between 0.017 and 0.038 to between 0.096 and 0.145, and the effect of $J$ stayed between +0.03 and
++0.06.
+
+Pilot 1 does not settle whether the social traders who cannot back their intention cause the effect of
+the conformity $J$, because no case removes them under random turnover. Pilot 1 also does not settle
+whether the effect of $J$ appears when traders leave when empty and as many social traders read a bin
+other than 0 as under random turnover, where that share was 0.26 to 0.38, because the news chance
+$\nu=0.2$ reached only 0.096 to 0.145. Nor does pilot 1 settle how large the effect becomes with a
+longer lean, because the Sell-lean prices under random turnover at $J=2$ and 4 were still falling at
+step 20,000. The tables are `studies/pilots/results/pilot1-summary.csv` and
+`studies/pilots/results/pilot1-verdict.csv`.
 
 | Exit rule | Lean $h$ | $J=2$, preferential attachment | $J=2$, grid | $J=4$, preferential attachment | $J=4$, grid |
 |---|---|---|---|---|---|
@@ -347,28 +370,39 @@ Sell-lean prices under random turnover at $J=2$ and 4 were still falling at step
 
 **Pilot 2: the level that the price returns to.** Pilot 2 asked whether the level that the price returns
 to after a temporary lean moves with the cash per share of a new player, the starting cash of a new
-player divided by its starting shares. Its 144 cases ran 5,000 steps with $h=0$, 2,000 steps with
-$h=-0.5$, 0, or 0.5, and 18,000 steps with $h=0$, with $J=0$ and with $q=20/225$ or $q=0$, on the
-preferential-attachment graph and on the grid. Six budgets set the cash per share (table of pilot 2). In
-four budgets, every trader starts with the cash and the shares of the table. In the other two, the
-traders who enter before step 5,000 start with 1,000 USD and 10 shares, and the new players who enter
-after step 5,000 bring 2,000 USD or 500 USD with 10 shares. The end level is the median price over the
-last 1,800 steps, the ratio is the end level divided by the cash per share of a new player, and each
-range of the table covers the three leans, the two graphs, and the two replicates. The price ended near
-the cash per share of a new player in every case: the ratio lay between 0.897 and 1.057, and 135 of the
-144 ratios lay at or below 1. The level follows the cash per share, not the cash. With 2,000 USD and 20
+player divided by its starting shares. Its 144 cases ran 5,000 steps with the lean $h=0$, 2,000 steps
+with $h=-0.5$, 0, or 0.5, and 18,000 steps with $h=0$, with the conformity $J=0$ and with the chance
+$q=20/225$ or $q=0$ that a new player is price-sensitive, on the preferential-attachment graph and on
+the grid. Six budgets set the cash per share (table of pilot 2). In four budgets, every trader starts
+with the cash and the shares of the table. In the other two, the traders who enter before step 5,000
+start with 1,000 USD and 10 shares, and the new players who enter after step 5,000 bring 2,000 USD or
+500 USD with 10 shares. The end level is the median price over the last 1,800 steps, the ratio is the
+end level divided by the cash per share of a new player, and each range of the table covers the three
+leans, the two graphs, and the two replicates. The verdict rule passes a row when the ratios after a
+Sell lean, no lean, and a Buy lean all lie between 0.8 and 1.25.
+
+The price ended near the cash per share of a new player in every case: the ratio lay between 0.897 and
+1.057, and 135 of the 144 ratios lay at or below 1. The verdict rule passes every row, so the ratio, not
+the rule, carries the result. The level follows the cash per share, not the cash: with 2,000 USD and 20
 shares for every trader, the price ended at 95.0 to 100.2 USD, against 182.3 to 199.9 USD with 2,000 USD
 and 10 shares. When only the new players brought 2,000 or 500 USD, the price left its level of 97.6 to
-100.1 USD before step 5,000 and ended at 182.9 to 198.5 USD or at 46.7 to 52.8 USD. The verdict rule
-(the ratios after a Sell lean, no lean, and a Buy lean all between 0.8 and 1.25) passes every row, so
-the ratio, not the rule, carries the result. The return was faster after a Buy lean. In the four budgets
-in which every trader starts with the cash and the shares of the table, with $q=0$, the price covered
-half of the distance from its price at the end of the lean to its end level in 324 to 1,355 steps after
-a Buy lean and in 2,530 to 4,296 steps after a Sell lean. The pilot does not settle the end level of two
-groups whose price still drifted toward the cash per share at the end of the run, both with $q=20/225$:
-every trader with 500 USD and 10 shares after a Sell lean, and new players with 500 USD and 10 shares
-after no lean or a Buy lean. Pilot 2 held $J$ at 0, so it says nothing about the effect of $J$ on the
-return. The tables are `studies/pilots/results/pilot2-summary.csv` and
+100.1 USD before step 5,000 and ended at 182.9 to 198.5 USD or at 46.7 to 52.8 USD. In the four budgets
+in which every trader starts with the cash and the shares of the table, with the chance $q=0$ that a new
+player is price-sensitive, the return was faster after a Buy lean: the price covered half of the
+distance from its price at the end of the lean to its end level in 324 to 1,355 steps after a Buy lean
+and in 2,530 to 4,296 steps after a Sell lean.
+
+The verdict table marks a row as not settled when the change in the logarithm of the median price
+between the last two tenths of the last phase (1,800 steps each), averaged over the two replicates,
+exceeds 0.01 in size. Pilot 2 does not settle the end level of two groups whose price still drifted
+toward the cash per share at the end of the run, both with the chance $q=20/225$: every trader with 500
+USD and 10 shares after a Sell lean, and new players with 500 USD and 10 shares after no lean or a Buy
+lean. The verdict table also marks two rows with $q=0$ on the grid: 2,000 USD and 10 shares for every
+trader after a Buy lean, and new players with 2,000 USD after a Sell lean. In those two rows the medians
+of the last four tenths stayed between 190.0 and 199.9 USD, within 5% of the cash per share, but one
+replicate of the first row rose by 2.4% in the last tenth, and in the second row replicate 1 rose by 4%
+and fell again while replicate 2 fell by 3%. Pilot 2 held the conformity $J$ at 0, so it says nothing
+about the effect of $J$ on the return. The tables are `studies/pilots/results/pilot2-summary.csv` and
 `studies/pilots/results/pilot2-verdict.csv`.
 
 | Budget | Cash per share of a new player (USD) | Ratio, $q=20/225$ | Ratio, $q=0$ |
@@ -381,40 +415,48 @@ return. The tables are `studies/pilots/results/pilot2-summary.csv` and
 | New players 500 USD and 10 shares | 50 | 0.934 to 1.057 | 0.988 to 1.000 |
 
 **Pilot 3: volatility against market size.** Pilot 3 asked whether the volatility stops falling as the
-market grows when $J>0$. Its 240 cases ran 10,000 steps with $h=0$ at 64², 128², 256², and 512² traders
-(4,096 to 262,144 traders), on the preferential-attachment graph and on the grid, and every statistic
-uses steps 5,001 to 10,000. The closed market ran at $q=20/225$ with $J=0$, 1, 2, 3, 4, and 6 and at
-$q=0$ with $J=0$, 2, and 4, and leaving when empty and random turnover ran at $q=20/225$ with $J=0$, 2,
-and 4. The slope is the least-squares slope of the logarithm of the mean volatility against the
-logarithm of the number of traders, and traders who decide independently give the slope −1/2. The net
-intention is the Buy share minus the Sell share of the social traders in a step, and the scaled variance
-is the variance of the net intention times the number of social traders. The growth of the scaled
-variance is its mean at 262,144 traders divided by its mean at 4,096 traders, and social traders who
-decide independently give a growth of 1. With price-sensitive traders, the volatility hardly fell with
-size, under every exit rule and at every $J$, $J=0$ included: the 24 slopes at $q=20/225$ lay between
-−0.133 and +0.027. The price-sensitive traders all read the same price, so their orders do not average
-out. In the closed market at $J=0$, the part of the volatility that they add (the square root of the
-difference between the variances of the growth rates at $q=20/225$ and at $q=0$, with the same seeds)
-was 0.00139 to 0.00155 at every size, and their part of the variance was 99.5% to 99.6% at 262,144
-traders. The verdict rule that the volatility stops falling (a slope above −0.25) is therefore true in
-every row with $q=20/225$, the rows at $J=0$ included, and the scaled variance and the cases with $q=0$
-carry the result (table of pilot 3). Without price-sensitive traders, the slope at $J=0$ was −0.488 on
-the preferential-attachment graph and −0.499 on the grid, and $J$ moved the slope only on the
-preferential-attachment graph. On that graph the scaled variance grew at every $J>0$ under every exit
-rule. On the grid its growth stayed between 0.91 and 1.52 in the closed market and under random
-turnover, and it reached 7.18 and 19.56 when traders leave when empty, where the net intention followed
-the growth rate of the step before (a correlation of 0.88 and 0.91 at $J=2$ and 4 and 262,144 traders).
-The pilot does not settle whether the growth of the scaled variance on the preferential-attachment graph
-starts at a value of $J$ between 0 and 1, or whether the growth comes from the most-followed traders of
-that graph. On that graph with $q=0$, the two replicates at 262,144 traders differ by 4.3 and 5.0 times
-in the scaled variance at $J=2$ and 4, more than the growth of its mean from 65,536 to 262,144 traders
-(3.3 and 4.3 times). The pilot also does not settle whether the net intention at $J\ge 1$ stays on one
-side: in 34 of the 112 closed-market cases with $J\ge 1$, the net intention kept one sign in at least
-95% of steps 5,001 to 10,000, and in one case ($q=20/225$, $J=6$, 262,144 traders,
-preferential-attachment graph) the price fell to 45 USD with $h=0$. Under random turnover at $J=4$ on
-the preferential-attachment graph, the price swung between 32 and 180 USD with $h=0$, and in one case
-the volatility over steps 2,501 to 5,000 was 2.1 times the volatility over steps 5,001 to 10,000. The
-tables are `studies/pilots/results/pilot3-summary.csv` and `studies/pilots/results/pilot3-verdict.csv`.
+market grows when the conformity $J>0$. Its 240 cases ran 10,000 steps with the lean $h=0$ at 64², 128²,
+256², and 512² traders (4,096 to 262,144 traders), on the preferential-attachment graph and on the grid.
+The closed market ran with the chance $q=20/225$ that a player is price-sensitive at $J=0$, 1, 2, 3, 4,
+and 6 and with $q=0$ at $J=0$, 2, and 4, and leaving when empty and random turnover ran with $q=20/225$
+at $J=0$, 2, and 4. Unless a sentence names other steps, every statistic uses steps 5,001 to 10,000. The
+slope is the least-squares slope of the logarithm of the mean volatility against the logarithm of the
+number of traders, and traders who decide independently give the slope −1/2. The net intention is the
+Buy share minus the Sell share of the social traders in a step, and the scaled variance is the variance
+of the net intention times the number of social traders. The growth of the scaled variance is its mean
+at 262,144 traders divided by its mean at 4,096 traders, and social traders who decide independently
+give a growth of 1. The verdict rule says that the volatility stops falling when the slope lies above
+−0.25.
+
+With price-sensitive traders, the volatility hardly fell with size under every exit rule and at every
+conformity $J$, $J=0$ included: the 24 slopes with the chance $q=20/225$ that a player is
+price-sensitive lay between −0.133 and +0.027. In the closed market at $J=0$, the part of the volatility
+that the price-sensitive traders add (the square root of the difference between the variances of the
+growth rates with $q=20/225$ and with $q=0$, with the same seeds) was 0.00139 to 0.00155 at every size,
+and their part of the variance was 99.5% to 99.6% at 262,144 traders. The orders of the price-sensitive
+traders do not average out: in 16% of the steps of the baseline market, nearly all of the
+price-sensitive traders who act in the step trade on the same side (pilot 4). The verdict rule that the
+volatility stops falling is therefore true in every row with $q=20/225$, the rows at $J=0$ included, and
+the scaled variance and the cases with $q=0$ carry the result (table of pilot 3). Without
+price-sensitive traders, $J$ moved the slope only on the preferential-attachment graph. On the
+preferential-attachment graph the scaled variance grew at every $J>0$ under every exit rule. On the grid
+the scaled variance grew several times over only when traders leave when empty, where the net intention
+followed the growth rate of the step before (a correlation of 0.88 and 0.91 at $J=2$ and 4 and 262,144
+traders).
+
+Pilot 3 does not settle whether the growth of the scaled variance on the preferential-attachment graph
+starts at a value of the conformity $J$ between 0 and 1, or whether the growth comes from the
+most-followed traders of that graph. On that graph with the chance $q=0$, the two replicates at 262,144
+traders differ by 4.3 and 5.0 times in the scaled variance at $J=2$ and 4, more than the growth of its
+mean from 65,536 to 262,144 traders (3.3 and 4.3 times), so two replicates cannot show whether the
+scaled variance still grows between those two sizes. Pilot 3 also does not settle whether the net
+intention at $J\ge 1$ stays on one side: in 34 of the 112 closed-market cases with $J\ge 1$, the net
+intention kept one sign in at least 95% of the steps, and in one case ($q=20/225$, $J=6$, 262,144
+traders, preferential-attachment graph) the price fell to 45 USD with the lean $h=0$. Under random
+turnover at $J=4$ on the preferential-attachment graph, the price swung between 41 and 177 USD with
+$h=0$, and in one case the volatility over steps 2,501 to 5,000 was 2.1 times the volatility over steps
+5,001 to 10,000, so 10,000 steps do not settle the volatility of that market. The tables are
+`studies/pilots/results/pilot3-summary.csv` and `studies/pilots/results/pilot3-verdict.csv`.
 
 | Market | $J$ | Slope, preferential attachment | Slope, grid | Growth of the scaled variance, preferential attachment | Growth of the scaled variance, grid |
 |---|---|---|---|---|---|
@@ -431,37 +473,53 @@ tables are `studies/pilots/results/pilot3-summary.csv` and `studies/pilots/resul
 produces growth rates that are qualitatively like the one-minute growth rates of SPY, an exchange-traded
 fund that tracks the S&P 500 index, with one step set beside one minute. Each of its 22 cases ran 30,000
 steps, and every statistic uses steps 10,001 to 30,000. Eight cases ran the baseline market on the four
-graphs, and 14 cases moved one setting on the preferential-attachment graph: $\mu=-1$, 1, or 2; $J=1$,
-2, or 4; a dealer that starts with 1 or 20 shares per trader in place of 5; $\nu=0.001$ or 0.05; random
-turnover or the closed market; or $q=0$ or $5/225$. The realism test of the pilot plan calls a run
-realistic when five statistics pass the limits of the table of pilot 4. No case passed. Every baseline
-case failed the largest autocorrelation of the growth rates at lags 2 to 20 and the autocorrelation of
-the absolute growth rates at lag 50. The best scanned cases passed 3 of the 5 conditions, and no case
-passed the condition on the largest autocorrelation. The growth rates of the baseline alternate in sign
-from one step to the next, and the price-sensitive traders cause the alternation. The price-sensitive
-traders all read the same price, and the dealer fills their orders in the step in which they place them
-(the queues were empty at the end of every step). In 16% of the steps, those whose absolute growth rate
-exceeds half of its 99th percentile, nearly all of the price-sensitive traders who act in the step trade
-on the same side: the size of the net new orders of such a step is 0.93 times the expected number of
-acting price-sensitive traders, against a mean size of about 25 orders in the other steps. The orders of
-the next step then go the other way: the net new orders of a step correlate with the growth rate of the
-step before at −0.955 to −0.956. With $q=0$ the alternation disappears, the growth rates have nearly
-normal tails, and the volatility does not cluster. The realism test has no condition on the lag-1
-autocorrelation, and its kurtosis condition passes the baseline because the growth rates mix quiet steps
-with the steps in which the price-sensitive traders trade together, not because of fat tails: no
-baseline growth rate lies more than 5 standard deviations from the mean, against 0.33% of the SPY growth
-rates. The four graphs gave the same verdict. The means of the four graphs differ by less than the two
-replicates of one graph in the excess kurtosis (0.063 against 0.110), the largest autocorrelation at
-lags 2 to 20 (0.0019 against 0.0025), and the autocorrelation of the absolute growth rates at lag 50
-(0.012 against 0.022), and by more in the autocorrelation of the absolute growth rates at lag 10 (0.014
-against 0.008) and the share of steps with no price change (0.00145 against 0.00085). The volatility
-differs by up to 9% between the graphs, in step with the share of the seats that price-sensitive traders
-hold (0.158 to 0.159 on the random and preferential-attachment graphs, 0.167 to 0.174 on the grid and
-the small-world graph). The pilot does not settle whether $J>0$ or a small $\nu$ gives fat tails or
-clustered volatility without price-sensitive traders, because no case crossed $q=0$ with another
-setting. The tables are `studies/pilots/results/pilot4-summary.csv` and
-`studies/pilots/results/pilot4-verdict.csv`, and the statistics of SPY are in
-`studies/pilots/results/spy-facts.csv`.
+graphs, and 14 cases moved one setting on the preferential-attachment graph: the Hold preference
+$\mu=-1$, 1, or 2; the conformity $J=1$, 2, or 4; a dealer that starts with 1 or 20 shares per trader in
+place of 5; the news chance $\nu=0.001$ or 0.05; random turnover or the closed market; or the chance
+$q=0$ or $5/225$ that a new player is price-sensitive. The realism test of the pilot plan calls a run
+realistic when five statistics pass the limits of the table of pilot 4. A price-sensitive trader acts in
+a step with the chance $\gamma=0.1$, so the expected number of acting price-sensitive traders in a step
+is 0.1 times the number of price-sensitive traders. The net new orders of a step are the new Buy orders
+minus the new Sell orders of the step.
+
+No case passed the realism test. Every baseline case failed the largest autocorrelation of the growth
+rates at lags 2 to 20 and the autocorrelation of the absolute growth rates at lag 50. The best cases
+that moved one setting passed 3 of the 5 conditions, and no case passed the condition on the largest
+autocorrelation. The growth rates of the baseline alternate in sign from one step to the next, and the
+alternation goes with the price-sensitive traders: it disappears with the chance $q=0$ that a new player
+is price-sensitive and remains with $q=5/225$ and at the conformity $J=1$, 2, and 4, where the lag-1
+autocorrelation is −0.94, −0.93, and −0.87. The dealer fills the orders of the price-sensitive traders
+in the step in which they place them (the queues were empty at the end of every step). In 16% of the
+steps of the baseline, those whose absolute growth rate exceeds half of its 99th percentile, nearly all
+of the acting price-sensitive traders trade on the same side: the size of the net new orders of such a
+step is 0.92 to 0.93 times the expected number of acting price-sensitive traders, against a mean size of
+about 25 orders in the other steps. The net new orders of a step correlate with the growth rate of the
+step before at −0.955 to −0.956. With $q=0$ the growth rates have nearly normal tails, and the
+volatility does not cluster. The realism test has no condition on the lag-1 autocorrelation, and its
+kurtosis condition passes the baseline because the growth rates mix the other steps with the steps in
+which the price-sensitive traders trade together, not because of fat tails: no baseline growth rate lies
+more than 5 standard deviations from the mean, against 0.33% of the SPY growth rates.
+
+The four graphs gave the same verdict. The means of the four graphs span less than the largest
+difference between the two replicates of one graph in the excess kurtosis (0.063 against 0.110), the
+largest autocorrelation at lags 2 to 20 (0.0019 against 0.0025), and the autocorrelation of the absolute
+growth rates at lag 50 (0.012 against 0.022), and more in the autocorrelation of the absolute growth
+rates at lag 10 (0.014 against 0.008) and the share of steps with no price change (0.00145 against
+0.00085). The volatility differs by up to 9% between the graphs, in step with the share of the seats
+that price-sensitive traders hold, averaged over steps 10,001 to 30,000: 0.158 to 0.159 on the random
+and preferential-attachment graphs, and 0.167 to 0.174 on the grid and the small-world graph. In the
+baseline, that share was 0.090 to 0.091 at step 1, close to the chance $q=20/225$ that a new player is
+price-sensitive, 0.179 to 0.197 at step 10,000, and 0.135 to 0.154 at step 30,000, and the share was
+still falling when the runs ended. With the news chance $\nu=0.001$ the share fell to 0.029 at step
+30,000, and in the closed market and under random turnover the share stayed at about $q$.
+
+Pilot 4 does not settle whether the conformity $J>0$ or a small news chance $\nu$ gives fat tails or
+clustered volatility without price-sensitive traders, because no case crossed the chance $q=0$ with
+another setting. Pilot 4 also does not settle what the realism test reads in a market whose volatility
+no longer drifts, because in every baseline case the volatility of steps 20,001 to 30,000 was 12% to 16%
+below the volatility of steps 10,001 to 20,000. The tables are
+`studies/pilots/results/pilot4-summary.csv` and `studies/pilots/results/pilot4-verdict.csv`, and the
+statistics of SPY are in `studies/pilots/results/spy-facts.csv`.
 
 | Statistic | Limit of the realism test | SPY | Baseline, 8 cases | $q=0$ |
 |---|---|---|---|---|
@@ -473,18 +531,16 @@ setting. The tables are `studies/pilots/results/pilot4-summary.csv` and
 | Autocorrelation of the growth rates at lag 1 | none | 0.009 | −0.956 to −0.955 | 0.000 |
 | Volatility per step (per minute for SPY) | none | 0.00041 | 0.0024 to 0.0026 | 0.00010 |
 
-Together, the four pilots show what the price-sensitive traders and the social traders each set at these
-settings. The price-sensitive traders, who all read the same price, keep the volatility from falling
-with size at every $J$ (pilot 3), and at $J=0$ they make the growth rates alternate in sign: in the
-closed market at $J=0$, the lag-1 autocorrelation of the growth rates (mean of the two replicates on
-each graph) is −0.68 to −0.72 at 4,096 traders and −0.96 at 262,144 traders. Leaving when empty keeps
-price-sensitive traders longer than social traders, so price-sensitive traders held 16% to 17% of the
-seats in the baseline of pilot 4, about twice $q=20/225$. The social settings act on the net intention
-of the social traders: $J$ makes the scaled variance grow with the size of the market on the
-preferential-attachment graph (pilot 3), and $J$ deepens a crash under random turnover, where social
-traders who cannot back their intention stay in the market and show the same intention each time they
-reach that end again (pilot 1). The level that the price returns to after a lean is set by the cash per
-share of a new player (pilot 2).
+Together, the four pilots show what the price-sensitive traders and the social traders each do at these
+settings. With price-sensitive traders, the volatility hardly falls with size at any conformity $J$
+(pilot 3), and the growth rates alternate in sign at every $J$ that pilot 4 ran. In the closed market of
+pilot 3 at $J=0$, the lag-1 autocorrelation of the growth rates (the mean of the two replicates on each
+graph) is −0.68 to −0.72 at 4,096 traders and −0.96 at 262,144 traders. With the chance $q=0$ that a
+player is price-sensitive, the alternation disappears. The conformity $J$ acts on the net intention of
+the social traders: $J$ makes the scaled variance grow with the size of the market on the
+preferential-attachment graph under every exit rule, and on the grid only when traders leave when empty
+(pilot 3), and $J$ deepens a crash under random turnover (pilot 1). The level that the price returns to
+after a lean follows the cash per share of a new player (pilot 2).
 
 ## 7. Studies and figures
 
@@ -562,38 +618,46 @@ all four.
 Four pilots at 256² tested whether figures 4, 6, and 7 can carry their claims. Section 6.1 gives the
 cases, the verdict, and the numbers of each pilot.
 
-1. **The social effect when traders leave when empty.** The check of section 6 found no effect of
-   $J$ once traders leave when empty, and a large effect under random turnover. Pilot 1 found the same
-   at 256² on the preferential-attachment graph and on the grid, and it found no settled effect under
-   leaving when empty at any Hold preference $\mu$, news chance $\nu$, or starting budget that it ran.
-   This design guessed that trading is too thin after traders leave for a trader to read any
-   intention, and the guess fails within the range that pilot 1 reached: the news chance $\nu=0.2$
-   raised the share of social traders who read a bin other than 0 to between 0.096 and 0.145 and did
-   not bring the effect back. The difference between the exit rules matches the number of social
-   traders who show an intention that they cannot back, which random turnover keeps and leaving when
-   empty removes.
-2. **The level that the price returns to.** New players bring 1,000 USD and 10 shares, which is
-   100 USD per share, and the price returns to about 100. Pilot 2 changed the cash and the shares of
-   new players and of every trader, and in every case the price ended at 0.897 to 1.057 times the
-   cash per share of a new player, from 50 to 200 USD per share.
-3. **Volatility against market size.** In pilot 3, in the closed market with $J=0$ and no
-   price-sensitive traders, the volatility fell with the slopes −0.488 and −0.499 on the two graphs,
-   close to the slope −1/2 of traders who decide independently. With price-sensitive traders, the
-   volatility hardly fell with size at any $J$, because the price-sensitive traders all read the same
-   price, and the effect of $J$ showed in the scaled variance of the net intention, which grew with
-   size on the preferential-attachment graph at every $J>0$.
+1. **The social effect when traders leave when empty.** The check of section 6 found no effect of the
+   conformity $J$ once traders leave when empty, and a large effect under random turnover. Pilot 1
+   found the same at 256² on the preferential-attachment graph and on the grid. Under random turnover,
+   the effects of $J$ on the crash at $J=2$ and 4 and on the bubble at $J=4$ were at least 0.2 in size
+   with one sign in both replicates and on both graphs. When traders leave when empty, only the budget
+   of 10,000 USD and 100 shares gave an effect of that size in both replicates, with opposite signs on
+   the two graphs and with the prices still moving fast at step 20,000. At every other setting, the
+   largest effects with one sign in both replicates were −0.13 to −0.17 at $J=2$ with a starting
+   budget of 300 USD and 3 shares after a Buy lean, with the price at $J=0$ still rising, and +0.14
+   and +0.16 at the baseline budget ($J=4$, preferential-attachment graph, Sell lean). This design
+   guessed that trading is too thin after traders leave for a trader to read any intention, and the
+   guess fails within the range that pilot 1 reached: the news chance $\nu=0.2$ raised the share of
+   social traders who read a bin other than 0 to between 0.096 and 0.145 and did not bring the effect
+   back. The two exit rules differ in the number of social traders who show an intention that they
+   cannot back, which random turnover keeps and leaving when empty removes; pilot 1 does not test
+   whether those traders cause the effect.
+2. **The level that the price returns to.** New players bring 1,000 USD and 10 shares, which is 100
+   USD per share, and the price returns to about 100. Pilot 2 changed the cash and the shares of new
+   players and of every trader, and in every case the price ended at 0.897 to 1.057 times the cash per
+   share of a new player, from 50 to 200 USD per share.
+3. **Volatility against market size.** In pilot 3, in the closed market with the conformity $J=0$ and
+   no price-sensitive traders, the volatility fell with the slopes −0.488 and −0.499 on the two
+   graphs, close to the slope −1/2 of traders who decide independently. With price-sensitive traders,
+   the volatility hardly fell with size at any $J$. The effect of $J$ showed in the scaled variance of
+   the net intention, which grew with size on the preferential-attachment graph at every $J>0$ under
+   every exit rule, and on the grid only when traders leave when empty.
 4. **Growth rates of the baseline market.** Pilot 4 compared the tails of the growth rates, the
-   correlation of growth rates, and the correlation of their absolute values with SPY. An earlier
-   test of a ladder market (November 19, 2026, 32 × 32 traders, Rule 19280) found fat tails and
-   persistent volatility, with 27% of steps showing no price change. At 256², no baseline case and
-   none of the 14 cases one setting away from the baseline was qualitatively realistic: the growth
-   rates of the baseline market alternate in sign from step to step, and 1.8% to 2.1% of its steps
-   show no price change.
+   correlation of growth rates, and the correlation of their absolute values with SPY. An earlier test
+   of a ladder market (November 19, 2026, 32 × 32 traders, Rule 19280) found fat tails and persistent
+   volatility, with 27% of steps showing no price change. At 256², no baseline case and none of the 14
+   cases that moved one setting from the baseline was qualitatively realistic. The growth rates of the
+   baseline market alternate in sign from step to step, so the largest autocorrelation of the growth
+   rates at lags 2 to 20 fails its limit. The share of steps with no price change, 1.8% to 2.1%, lies
+   below the limit of 10% of the realism test, while the earlier test had 27%.
 
 Before the pilots, this design planned to rebuild figure 6 around random turnover and the forced
 panic, and to have the author decide the title claim again, if pilot 1 found no social effect under
-any setting. Pilot 1 found a settled social effect only under random turnover, so the exit rule of
-figure 6 (a) and the title are open items of section 10.
+any setting. Pilot 1 found an effect of the conformity $J$ at least 0.2 in size with one sign in both
+replicates and on both graphs only under random turnover, so the exit rule of figure 6 (a) and the
+title are open items of section 10.
 
 ## 8. Order of work
 
@@ -625,66 +689,72 @@ figure 6 (a) and the title are open items of section 10.
 - Whether the paper takes the statistical-physics route as well (a mean-field theory, a version of the
   model in which a trader redraws its signals in every step, and a finite-size analysis). The route
   needs a sharp boundary in figure 2 that sharpens with market size. Without one, this route is
-  closed. Pilot 3 (section 6.1) swept $J$ in the closed market at $h=0$, the $J$ axis of figure 2, and
-  found no sharp boundary between $J=1$ and $J=6$: on the preferential-attachment graph the scaled
-  variance of the net intention grew with the number of traders at every $J$ from 1 to 6 that it ran,
-  and on the grid with $q=0$ it stayed flat up to $J=4$. Pilot 3 does not settle whether the growth
-  starts at a threshold between $J=0$ and $J=1$, or whether the net intention at $J\ge 1$ stays on one side. The pilot
-  3 author recommends not taking the route on the present data, and names the runs that would show
-  where the growth starts and whether it needs most-followed traders: the closed market with $q=0$ on
-  the preferential-attachment graph at $J=0.25$, 0.5, 0.75, 1, and 1.5, the same runs on the random
-  graph, in which no trader collects many followers, and at least six replicates at the two largest
-  sizes, with the graph seeds crossed with the market seeds.
-- The exit rule of figure 6 (a). Pilot 1 found a settled effect of $J$ on a crash only under random
-  turnover (section 6.1), and the pilot 1 author recommends random turnover for panel (a). The same
-  author recommends the Sell lean, or a higher starting cash for the Buy lean, because a Buy lean
-  under random turnover at $J=4$ raised the price to the 1,000 USD starting cash of a new player in 3
-  of 4 cases; $J=2$ or a longer first phase, because at $J=4$ on the preferential-attachment graph the
-  price swung between 63 and 179 USD before the lean; a depth of the crash read a fixed number of
-  steps after the lean starts, because the Sell-lean prices under random turnover at $J=2$ and 4 were
-  still falling at step 20,000; and all four graphs, because pilot 1 ran two.
-- The design of figure 6 (c). The pilot 3 author recommends the closed market with $q=0$, whose slopes
-  at $J=0$ (−0.488 and −0.499) are close to the slope −1/2 of traders who decide independently; the
-  scaled variance of the net intention beside the volatility; the market with $q=20/225$ beside the
-  market with $q=0$ or in the Supplemental Information, to show why the volatility of the baseline
-  market does not fall with size; at least six replicates at the two largest sizes on the
-  preferential-attachment graph, where two replicates differ by 4 to 5 times in the scaled variance;
-  and the change of the slope from $J=0$ beside the slope, in place of the verdict rule that the
-  volatility stops falling.
-- The design of figure 7. The pilot 2 author recommends that every trader start with 500, 1,000,
-  or 2,000 USD and 10 shares (50, 100, and 200 USD per share), with every trader at 2,000 USD and 20
+  closed. Pilot 3 (section 6.1) swept the conformity $J$ in the closed market at the lean $h=0$, the
+  $J$ axis of figure 2, and found no sharp boundary between $J=1$ and $J=6$: on the
+  preferential-attachment graph the scaled variance of the net intention grew with the number of
+  traders at every $J$ from 1 to 6 that it ran, and on the grid with the chance $q=0$ that a player is
+  price-sensitive it stayed flat up to $J=4$. Pilot 3 does not settle whether the growth starts at a
+  threshold between $J=0$ and $J=1$, or whether the net intention at $J\ge 1$ stays on one side. The
+  pilot 3 author recommends not taking the route on the present data, and names the runs that would
+  show where the growth starts and whether it needs most-followed traders: the closed market with
+  $q=0$ on the preferential-attachment graph at $J=0.25$, 0.5, 0.75, 1, and 1.5, the same runs on the
+  random graph, in which no trader collects many followers, and at least six replicates at the two
+  largest sizes, with the graph seeds crossed with the market seeds.
+- The exit rule of figure 6 (a). Pilot 1 found an effect of the conformity $J$ on a crash of at least
+  0.2 in size with one sign in both replicates and on both graphs only under random turnover (section
+  6.1), and the pilot 1 author recommends random turnover for panel (a). The same author recommends
+  the Sell lean, or a higher starting cash for the Buy lean, because a Buy lean under random turnover
+  at $J=4$ raised the price to the 1,000 USD starting cash of a new player in 3 of 4 cases; $J=2$ or a
+  longer first phase, because at $J=4$ on the preferential-attachment graph the price swung between 63
+  and 179 USD before the lean; a depth of the crash read a fixed number of steps after the lean
+  starts, because the Sell-lean prices under random turnover at $J=2$ and 4 were still falling at step
+  20,000; and all four graphs, because pilot 1 ran two.
+- The design of figure 6 (c). The pilot 3 author recommends the closed market with the chance $q=0$
+  that a player is price-sensitive, whose slopes at the conformity $J=0$ (−0.488 and −0.499) are close
+  to the slope −1/2 of traders who decide independently; the scaled variance of the net intention
+  beside the volatility; the market with $q=20/225$ beside the market with $q=0$ or in the
+  Supplemental Information, to show why the volatility of the baseline market does not fall with size;
+  at least six replicates at the two largest sizes on the preferential-attachment graph, where two
+  replicates differ by 4 to 5 times in the scaled variance; and the change of the slope from $J=0$
+  beside the slope, in place of the verdict rule that the volatility stops falling.
+- The design of figure 7. The pilot 2 author recommends that every trader start with 500, 1,000, or
+  2,000 USD and 10 shares (50, 100, and 200 USD per share), with every trader at 2,000 USD and 20
   shares as the control that separates the cash per share from the cash; both signs of the lean,
-  because with $q=0$ the price took 2,530 to 4,296 steps to cover half of the way back after a Sell
-  lean and 324 to 1,355 steps after a Buy lean; a first phase of 10,000 steps, because with 500 USD
-  per trader and $q=20/225$ the price still fell at step 5,000; and a last phase of 36,000 steps,
-  about five times the longest half-return time of 7,324 steps, so that the prices with $q=20/225$
-  after a Sell lean either reach the cash per share or level off below it. As the single number of
-  the figure, the same author recommends the ratio of the end level to the cash per share in the 32
-  runs with no lean of those four budgets, 0.911 to 1.002, beside the difference between the end
-  levels of two replicates (1.0% at the median), which is smaller than the shortfall of up to 9%.
-  Pilot 2 held $J$ at 0, so no pilot has tested the $J$ axis of figure 7.
-- Whether the model changes so that the price-sensitive traders do not all act on the same price
-  one step late. The pilot 4 author recommends this change as the smallest one that could remove the
-  alternation of the growth rates. Each price-sensitive trader could read the price with its own
-  delay or its own noise; the chance $\gamma=0.1$ that a price-sensitive trader acts in a step could
-  fall until the expected number of acting price-sensitive traders, about 1,000 in the baseline,
-  comes close to the mean size of the net new orders in the steps with small growth rates, about 25;
-  or the band decision could use a price that the trader's own order cannot reverse in one step. The
-  alternation disappears at $q=0$ and remains at $q=5/225$, where the largest autocorrelation of the
-  growth rates at lags 2 to 20 is 0.678. A pilot of $\gamma$, the averaging windows of the moving
-  averages, and the widths of the bands at $q=20/225$ would test the change.
+  because with the chance $q=0$ that a new player is price-sensitive the price took 2,530 to 4,296
+  steps to cover half of the way back after a Sell lean and 324 to 1,355 steps after a Buy lean; a
+  first phase of 10,000 steps, because with 500 USD per trader and $q=20/225$ the price still fell at
+  step 5,000; and a last phase of 36,000 steps, about five times the longest half-return time of 7,324
+  steps, so that the prices with $q=20/225$ after a Sell lean either reach the cash per share or level
+  off below it. As the single number of the figure, the same author recommends the ratio of the end
+  level to the cash per share in the 32 runs with no lean of those four budgets, 0.911 to 1.002,
+  beside the difference between the end levels of the two replicates of those runs (0.9% at the median
+  over the 16 pairs of replicates), which is smaller than the shortfall of up to 9%. Pilot 2 held the
+  conformity $J$ at 0, so no pilot has tested the $J$ axis of figure 7.
+- Whether the model changes so that the price-sensitive traders do not all act on the same price one
+  step late. The pilot 4 author recommends this change as the smallest one that could remove the
+  alternation of the growth rates. Each price-sensitive trader could read the price with its own delay
+  or its own noise; the chance $\gamma=0.1$ that a price-sensitive trader acts in a step could fall
+  until the expected number of acting price-sensitive traders, about 1,000 in the baseline, comes
+  close to about 17, the net order that would move the price by the volatility of the market with the
+  chance $q=0$ that a new player is price-sensitive (0.00010 per step); or the band decision could use
+  a price that the trader's own order cannot reverse in one step. The alternation disappears at $q=0$
+  and remains at $q=5/225$, where the largest autocorrelation of the growth rates at lags 2 to 20 is
+  0.678. A pilot of $\gamma$, the averaging windows of the moving averages, and the widths of the
+  bands at $q=20/225$ would test the change.
 - What the paper says about realism beside SPY. No case of pilot 4 passed the realism test (section
   6.1), so no case that pilot 4 ran meets the requirement of section 4, item 2, or provides the
-  reference settings matched to SPY that the Supplemental Information lists (section 7.3). The pilot
-  4 author recommends that figure 4 show the baseline market beside SPY with the answer that the
-  market is not realistic at these settings, and that the paper not claim fat tails, clustered
-  volatility, uncorrelated growth rates, a match of any scanned setting, one step as one minute, or a
+  reference settings matched to SPY that the Supplemental Information lists (section 7.3). The pilot 4
+  author recommends that figure 4 show the baseline market beside SPY with the answer that the market
+  is not realistic at these settings, and that the paper not claim fat tails, clustered volatility,
+  uncorrelated growth rates, a match of any setting that pilot 4 moved, one step as one minute, or a
   stationary market, because the volatility of steps 20,001 to 30,000 is 12% to 16% below that of
   steps 10,001 to 20,000 in every baseline case. The same author recommends a lag-1 condition and a
-  tail measure in the realism test; the share of price-sensitive traders beside $q$ in every result,
-  because leaving when empty set that share at 0.4 to 3.9 times $q$ across the scanned cases with
-  $q=20/225$; and a follow-up that crosses $q=0$ with $J=2$ and 4 and with $\nu=0.001$, to find out
-  whether the social traders alone give fat tails or clustered volatility.
+  tail measure in the realism test; the share of price-sensitive traders beside the chance $q$ that a
+  new player is price-sensitive in every result, because under leaving when empty that share, averaged
+  over steps 10,001 to 30,000, lay at 0.4 to 3.9 times $q$ across the cases of pilot 4 with
+  $q=20/225$; and a follow-up that crosses $q=0$ with the conformity $J=2$ and 4 and with the news
+  chance $\nu=0.001$, to find out whether the social traders alone give fat tails or clustered
+  volatility.
 - Whether the paper repository can include the SPY one-minute data
   (`lectures/week-13/L13b/advanced/one_minute/data/SPY-OHLCV-1-min-2025-2026.jld2` in
   `CHEME-5660-CourseRepository-Fall-2026`), or only statistics computed from it.

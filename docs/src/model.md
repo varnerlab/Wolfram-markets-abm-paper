@@ -330,15 +330,18 @@ part in step ``t + 1``, its first full step, and leaves at the end of step ``t +
 still below the price ``P`` after the fills, so it stays only if it sells a share in step ``t + 1`` or
 the price ``P`` falls to its cash or below. The cash of a player grows only when the player sells a
 share, so while the price ``P`` is above the starting cash, only the players who have sold shares can
-buy. In runs of 256 × 256 traders with the conformity ``J_s = 0`` and the Hold preference
-``\mu_s = 0`` at every middle color ``s``, the price leveled off below that limit, at one third to one
-half of the starting cash. With the starting cash `1000.0`, the starting shares `10`, and the chance
+buy. Two sets of runs of 256 × 256 traders, with the conformity ``J_s = 0`` and the Hold preference
+``\mu_s = 0`` at every middle color ``s`` and the news chance ``\nu = 0.01``, show the price leveling
+off below that limit. With the starting cash `1000.0`, the starting shares `10`, and the chance
 ``q = 20/225``, the lean ``h_s = 0.5`` held for 10,000 steps raised the price above 332 in four runs,
 to a peak between 338 and 341 about 5,000 to 6,500 steps into the lean, and the price then stayed near
 332, one third of the starting cash. With ``q = 0`` and new players who bring the starting cash
 `2000.0` and the starting shares `10`, the lean ``h_s = 0.5`` held for 2,000 steps raised the price to
 between 950 and 1,039, about half of that starting cash, and in three of four runs the price stayed in
-that range for the last 280 to 430 steps of the lean.
+that range for the last 280 to 430 steps of the lean. The price did not level off with every starting
+budget: with the starting cash `300.0`, the starting shares `3`, and ``q = 20/225``, the price in four
+runs was still rising when the lean ``h_s = 0.5`` of 10,000 steps ended, with a median over the last
+1,000 steps of 243.5 to 264.3, 81% to 88% of the starting cash.
 
 ## The order of a step
 
