@@ -468,9 +468,12 @@ include(joinpath(@__DIR__, "..", "pilots", "pilot2-return-level.jl"))
     @test verdict.trendsell[1] ≈ (table.trendend[1] + table.trendend[2]) / 2
     @test all(ismissing.(verdict.movebuy)) && all(ismissing.(verdict.trendnone)) && all(ismissing.(verdict.settled))
 
-    # the plots of the smoke run: the price plot for each chance q and the plot of the level against the target
+    # the plots of the smoke run: the price plot for each graph and each chance q, and the plot of the level against
+    # the target
     paths = pilot2plots(folder, table)
-    @test length(paths) == 3
+    @test length(paths) == 5
+    @test sort(basename.(paths)) == ["pilot2-level-target.png", "pilot2-price-grid-q0.png", "pilot2-price-grid-q20.png",
+        "pilot2-price-preferential-q0.png", "pilot2-price-preferential-q20.png"]
     @test all(isfile.(paths))
     @test all(endswith.(paths, ".png"))
 

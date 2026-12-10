@@ -17,10 +17,11 @@
 # The budget of a player is the cash and the shares that the player brings into the market, and the
 # cash per share of a new player is the starting cash of a new player divided by its starting
 # shares. The starting players are the players in the seats when the market starts. With the
-# baseline budget, a new player brings 1,000 USD and 10 shares, 100 USD per share, and the price
-# returns to about 100 USD per share after a temporary lean. The pilot changes the budget of the
-# starting players and the budget of new players, and checks whether the level that the price
-# returns to moves with the cash per share of a new player.
+# baseline budget, a new player brings 1,000 USD and 10 shares, 100 USD per share. An earlier check
+# on a market of 225 traders found that the price returned to between 84 and 107 USD per share
+# after a temporary lean. The pilot changes the budget of the starting players and the budget of new
+# players, and checks whether the level that the price returns to moves with the cash per share of
+# a new player.
 #
 # Each case runs three phases: 5,000 steps with the lean h = 0, then 2,000 steps with the lean h of
 # the case, h = -0.5 (a Sell lean), 0, or 0.5 (a Buy lean), then 18,000 steps with the lean h = 0.
@@ -60,13 +61,14 @@
 #   pilot2qcount(q)                               the price-sensitive players per 225 new players
 #   pilot2qwords(q)                               the words that a plot uses for the chance q
 #   pilot2leanwords(h)                            the words that a plot uses for the lean h
+#   pilot2graphwords(kind)                        the words that a plot uses for a graph
 #   pilot2cases(; side, shrink)                   the 144 cases of the pilot
 #   pilot2case(factors, budget, side, steps)      one case, built from its factors
 #   pilot2extreme(price, reference, window)       the price farthest from a reference, and its step
 #   pilot2row(case, loaded)                       the summary row of one saved case
 #   pilot2summary(folder, cases)                  the summary table, one row per case
 #   pilot2verdict(summary)                        the verdict table, one row per budget, chance q, and graph
-#   pilot2priceplot(folder, summary, q, figs)     the price plot of each budget, for one chance q
+#   pilot2priceplot(folder, summary, kind, q, figs)   the price plot of each budget, for one graph and chance q
 #   pilot2levelplot(summary, path)                the plot of the level at the end against the target
 #   pilot2plots(folder, summary)                  writes every plot and returns the paths of the files
 #   main()                                        runs the pilot and prints the verdict table
@@ -199,7 +201,7 @@ end
 
 Return the words that a plot legend uses for the lean h of phase 2. The lean h of the entry mix favors Buy signals
 when h > 0 and Sell signals when h < 0, and the entry mix is the distribution from which every new player draws its
-policy.
+policy, the rule that turns what a social player reads into a Buy, Hold, or Sell signal.
 
 ### Arguments
 - `h::Float64`: the lean h of phase 2.
@@ -235,11 +237,12 @@ end
 Return the 144 cases of pilot 2. Each case runs three phases: `div(5000, shrink)` steps with the lean h = 0, then
 `div(2000, shrink)` steps with the lean h of the case, then `div(18000, shrink)` steps with the lean h = 0. The lean h
 is the setting of the entry mix that favors Buy signals when h > 0 and Sell signals when h < 0, and the entry mix is
-the distribution from which every new player draws its policy. Every case uses the exit rule `"empty"`, the
-conformity J = 0, and a dealer that starts at the price of 100 USD per share. The chance q that a new player is
-price-sensitive holds for the whole run, so the settings of the case carry the chance q. The budget of a case sets the
-cash and the shares of the starting players in the settings, and the budgets `"new2000"` and `"new500"` also set the
-cash and the shares of the players who enter from the start of phase 2 on (see `pilot2budgets()`).
+the distribution from which every new player draws its policy, the rule that turns what a social player reads into a
+Buy, Hold, or Sell signal. Every case uses the exit rule `"empty"`, the conformity J = 0, and a dealer that starts at
+the price of 100 USD per share. The chance q that a new player is price-sensitive holds for the whole run, so the
+settings of the case carry the chance q. The budget of a case sets the cash and the shares of the starting players in
+the settings, and the budgets `"new2000"` and `"new500"` also set the cash and the shares of the players who enter
+from the start of phase 2 on (see `pilot2budgets()`).
 
 The loops run over the budget in the order of `pilot2budgets()`, then the lean h = -0.5, 0, and 0.5, the chance
 q = 20/225 and q = 0, the graph `"preferential"` and `"grid"`, and the replicate r = 1 and 2, with the replicate
@@ -709,29 +712,63 @@ function pilot2verdict(summary::DataFrame)::DataFrame
 end
 
 """
-    pilot2priceplot(folder::String, summary::DataFrame, q::Float64, figs::String) -> Vector{String}
+    pilot2graphwords(kind::String) -> String
 
-Write the price plot of one chance q, the chance that a new player is price-sensitive. The plot has one panel for each
-budget with a case in the summary table, stacked from top to bottom in the order of `pilot2budgets()`. The budget is
-the cash and the shares that a player brings into the market. Each panel draws the price against the step on the
-preferential-attachment graph, replicate 1, with one line for each lean h of -0.5, 0, and 0.5 that the summary table
-holds. A shaded band marks phase 2, the steps in which new players draw their policies with the lean h, and a dashed
-horizontal line marks the cash per share of a new player, the target of the budget.
+Return the words that a plot title uses for a graph of pilot 2.
+
+### Arguments
+- `kind::String`: the graph, `"preferential"` or `"grid"`.
+
+### Returns
+- `String`: the words of the graph, `"preferential-attachment graph"` or `"grid graph"`; any other graph comes back
+  unchanged.
+
+### Example
+```julia
+pilot2graphwords("grid")   # "grid graph"
+```
+"""
+function pilot2graphwords(kind::String)::String
+
+    # the words of each graph of the pilot -
+    if (kind == "preferential")
+        return "preferential-attachment graph"
+    elseif (kind == "grid")
+        return "grid graph"
+    end
+
+    # any other graph keeps its name -
+    return kind
+end
+
+"""
+    pilot2priceplot(folder::String, summary::DataFrame, kind::String, q::Float64, figs::String) -> Vector{String}
+
+Write the price plot of one graph and one chance q, the chance that a new player is price-sensitive. The plot has one
+panel for each budget with a case in the summary table, stacked from top to bottom in the order of `pilot2budgets()`.
+The budget is the cash and the shares that a player brings into the market. Each panel draws the price against the
+step on the graph `kind`, replicate 1, with one line for each lean h of -0.5, 0, and 0.5 that the summary table holds.
+A shaded band marks phase 2, the steps in which new players draw their policies with the lean h; the policy of a
+player is the rule that turns what a social player reads into a Buy, Hold, or Sell signal. A dashed horizontal line
+marks the cash per share of a new player, the starting cash of a new player divided by its starting shares. For the
+budgets `"new2000"` and `"new500"`, the dashed line starts at the first step of phase 2, because a new player who
+enters before that step brings 1,000 USD and 10 shares; for the other budgets, the dashed line spans the run.
 
 ### Arguments
 - `folder::String`: the folder that holds one folder per case.
 - `summary::DataFrame`: the summary table of `pilot2summary(...)`.
+- `kind::String`: the graph, `"preferential"` or `"grid"`.
 - `q::Float64`: the chance that a new player is price-sensitive.
 - `figs::String`: the folder of the plot files.
 
 ### Returns
-- `Vector{String}`: the path of the file `pilot2-price-q<count>.png` in the folder `figs`, where the count is the
-  number of price-sensitive players per 225 new players, or an empty vector when the summary table holds none of the
-  cases of the plot.
+- `Vector{String}`: the path of the file `pilot2-price-<kind>-q<count>.png` in the folder `figs`, where the count is
+  the number of price-sensitive players per 225 new players, or an empty vector when the summary table holds none of
+  the cases of the plot.
 
 ### Example
 ```julia
-paths = pilot2priceplot(folder, table, 20 / 225, mktempdir());
+paths = pilot2priceplot(folder, table, "grid", 20 / 225, mktempdir());
 ```
 
 ### Throws
@@ -739,7 +776,7 @@ paths = pilot2priceplot(folder, table, 20 / 225, mktempdir());
   folder of a plotted case holds no file `done`, as `loadcase(...)` throws.
 - `InexactError`: when 225 q is not finite or lies outside the range of `Int64`, as `pilot2qcount(...)` throws.
 """
-function pilot2priceplot(folder::String, summary::DataFrame, q::Float64, figs::String)::Vector{String}
+function pilot2priceplot(folder::String, summary::DataFrame, kind::String, q::Float64, figs::String)::Vector{String}
 
     # the row of each combination of factors, with the key (budget, h, q, kind, r), and the lean h and the color of
     # each line -
@@ -751,11 +788,11 @@ function pilot2priceplot(folder::String, summary::DataFrame, q::Float64, figs::S
     panels = []
     for budget in pilot2budgets()
 
-        # the saved runs of the three leans h, on the preferential-attachment graph, replicate 1 -
+        # the saved runs of the three leans h, on the graph kind, replicate 1 -
         runs = []
         runleans = Int64[]
         for c in eachindex(leans)
-            key = (budget.label, leans[c], q, "preferential", 1)
+            key = (budget.label, leans[c], q, kind, 1)
             if (haskey(index, key) == true)
                 push!(runs, loadcase(joinpath(folder, summary.name[index[key]])))
                 push!(runleans, c)
@@ -768,14 +805,14 @@ function pilot2priceplot(folder::String, summary::DataFrame, q::Float64, figs::S
         end
 
         # the panel, and the band of phase 2, drawn first so that the lines lie on top of the band -
-        title = "$(budget.words) (target $(numberlabel(budget.target)) USD per share)\n" *
-            "preferential-attachment graph, replicate 1, chance q = $(pilot2qwords(q)) that a new player is " *
+        title = "$(budget.words) (cash per share of a new player: $(numberlabel(budget.target)) USD per share)\n" *
+            "$(pilot2graphwords(kind)), replicate 1, chance q = $(pilot2qwords(q)) that a new player is " *
             "price-sensitive"
         panel = plot(; xlabel = "step", ylabel = "price (USD per share)", title = title, titlefontsize = 9,
             guidefontsize = 9, legend = :outerright, legendfontsize = 8)
         ends = phaseends(runs[1].phases)
-        vspan!(panel, [ends[1], ends[2]]; label = "phase 2, new players draw with the lean h", color = :gray,
-            alpha = 0.2, linewidth = 0)
+        vspan!(panel, [ends[1], ends[2]]; label = "phase 2, new players draw their policies with the lean h",
+            color = :gray, alpha = 0.2, linewidth = 0)
 
         # one line for each lean h, in the same color in every panel -
         for k in eachindex(runs)
@@ -784,8 +821,14 @@ function pilot2priceplot(folder::String, summary::DataFrame, q::Float64, figs::S
                 color = colors[c], linewidth = 1)
         end
 
-        # the cash per share of a new player -
-        hline!(panel, [budget.target]; label = "cash per share of a new player", color = :black, linestyle = :dash)
+        # the cash per share of a new player, from the first step of phase 2 when phase 2 changes the budget of new
+        # players, and over the whole run otherwise -
+        start = 1
+        if (isempty(budget.change) == false)
+            start = ends[1] + 1
+        end
+        plot!(panel, [start, ends[end]], [budget.target, budget.target]; label = "cash per share of a new player",
+            color = :black, linestyle = :dash)
         push!(panels, panel)
     end
 
@@ -796,7 +839,7 @@ function pilot2priceplot(folder::String, summary::DataFrame, q::Float64, figs::S
     end
 
     # stack the panels from top to bottom, and write the file -
-    path = joinpath(figs, "pilot2-price-q$(pilot2qcount(q)).png")
+    path = joinpath(figs, "pilot2-price-$(kind)-q$(pilot2qcount(q)).png")
     savefig(plot(panels...; layout = (length(panels), 1), size = (1300, 380 * length(panels)), margin = 5Plots.mm),
         path)
     push!(paths, path)
@@ -919,10 +962,11 @@ function pilot2levelplot(summary::DataFrame, path::String)::Bool
                 ylabel = "median price over the last tenth\nof phase 3 (USD per share)", title = title,
                 titlefontsize = 9, guidefontsize = 8, legend = :outerright, legendfontsize = 7)
 
-            # the line levelend = target, and the range that the column returns needs -
+            # the line levelend = target, and the range in which the column returns of the verdict counts the price as
+            # returned -
             plot!(panel, ends, ends; label = "price level at the end = cash per share of a new player", color = :black)
-            plot!(panel, ends, 0.8 .* ends; label = "0.8 and 1.25 times the cash per share, the range of returns",
-                color = :gray, linestyle = :dash)
+            plot!(panel, ends, 0.8 .* ends; label = "0.8 and 1.25 times the cash per share, the range in which the " *
+                "verdict counts the price as returned", color = :gray, linestyle = :dash)
             plot!(panel, ends, 1.25 .* ends; label = "", color = :gray, linestyle = :dash)
 
             # the points and the legend entry of each budget of the group -
@@ -976,8 +1020,9 @@ end
     pilot2plots(folder::String, summary::DataFrame) -> Vector{String}
 
 Write every plot of pilot 2 into the folder `joinpath(folder, "figs")`: the price plot of `pilot2priceplot(...)` for
-the chance q = 20/225 and for the chance q = 0 that a new player is price-sensitive, and the plot of the level at the
-end against the cash per share of a new player of `pilot2levelplot(...)`. A plot whose cases are all absent from the
+the preferential-attachment graph and for the grid, each with the chance q = 20/225 and with the chance q = 0 that a
+new player is price-sensitive, and the plot of the level at the end against the cash per share of a new player of
+`pilot2levelplot(...)`. A plot whose cases are all absent from the
 summary table is not written.
 
 ### Arguments
@@ -1003,10 +1048,12 @@ function pilot2plots(folder::String, summary::DataFrame)::Vector{String}
     figs = joinpath(folder, "figs")
     mkpath(figs)
 
-    # the price plot of each chance q -
+    # the price plot of each graph and each chance q -
     paths = String[]
-    for q in [20 / 225, 0.0]
-        append!(paths, pilot2priceplot(folder, summary, q, figs))
+    for kind in ["preferential", "grid"]
+        for q in [20 / 225, 0.0]
+            append!(paths, pilot2priceplot(folder, summary, kind, q, figs))
+        end
     end
 
     # the plot of the level at the end against the cash per share of a new player -
