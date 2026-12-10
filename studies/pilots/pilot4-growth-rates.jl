@@ -90,7 +90,7 @@
 #   pilot4summary(folder, cases; spyfacts)        the summary table, two rows per case, then the SPY rows
 #   pilot4verdictrow(summary, k)                  the verdict row of one row of the summary table
 #   pilot4verdict(summary)                        the verdict table, the SPY row first, then one row per case
-#   pilot4baseline(folder, summary)              the growth rates of the baseline market on each graph
+#   pilot4baseline(folder, summary)               the growth rates of the baseline market on each graph
 #   pilot4spydays()                               the SPY growth rates, or none when the SPY file is not set
 #   pilot4spytrace(spy, wanted)                   the first SPY growth rates, the trading days joined in order
 #   pilot4standardized(days)                      the growth rates of all days, standardized
@@ -1279,9 +1279,10 @@ main()
 ```
 
 ### Throws
-- `ArgumentError`: when Julia runs on more than 10 threads, as `checkthreads()` throws; when the command line holds
-  an argument other than `smoke`, as `issmoke(...)` throws; and in every case in which `runcases(...)`,
-  `pilot4summary(...)`, `pilot4verdict(...)`, or `pilot4plots(...)` throws.
+- `ArgumentError`: when Julia runs on more than 10 threads, as `checkthreads()` throws, or when the command line holds
+  an argument other than `smoke`, as `issmoke(...)` throws.
+- Every error that the functions `runcases(...)`, `pilot4summary(...)`, `pilot4verdict(...)`, and `pilot4plots(...)`
+  throw, for the reasons that the Throws sections of those functions give.
 """
 function main()::Nothing
 

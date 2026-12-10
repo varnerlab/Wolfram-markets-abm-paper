@@ -138,16 +138,18 @@ Run one market through a list of phases. The function builds the market from the
 phase. Before each later phase, the function sets the entry mix and the starting budget of new players from the
 settings merged with every phase up to and including that phase. Inside a phase, the function runs the market in
 pieces that end at every step that is a multiple of `binevery` and at the last step of the phase. After each piece,
-the function reads the bin shares: the shares of players in each of the nine bins from -4 to 4, where the bin of a
-player is the rounded sum, rescaled to the range -4 to 4, of the intentions (Buy 1, Hold 0, Sell -1) that the traders
-whom the player follows showed in the last step. The record equals the record of one call of `simulate(...)` when the
-phases change no setting.
+the function reads the bin shares: the shares of the social players in each of the nine bins from -4 to 4, where the
+bin of a social player is the rounded sum, rescaled to the range -4 to 4, of the intentions (Buy 1, Hold 0, Sell -1)
+that the traders whom the social player follows showed in the last step. The record equals the record of one call of
+`simulate(...)` when the phases change no setting.
 
 ### Arguments
 - `settings::NamedTuple`: the settings, with every field of `baselinesettings()`.
 - `phases::Vector`: the phases, each a NamedTuple with the field `steps`, and any of the fields `lean`, `conformity`, `hold`, `pricesensitive`, `cash`, and `holdings`.
-  The value of the field `cash` is a `Float64`, for example `2000.0`, and the value of the field `holdings` is an
-  `Int64`, for example `20`, because the function passes both values of a later phase to `setstartingbudget!(...)`.
+  In a case with more than one phase, the value of the field `cash` is a `Float64`, for example `2000.0`, and the value
+  of the field `holdings` is an `Int64`, for example `20`, in the settings and in every phase, because before each later
+  phase the function passes both values of the settings merged with every phase up to that phase to
+  `setstartingbudget!(...)`.
 - `snapshots::Vector{Int64}`: the absolute steps at which to take a snapshot of every player.
 - `binevery::Int64`: the number of steps between two rows of the table `bins`.
 
@@ -166,8 +168,10 @@ result.bins.step   # [50, 100, 120]
 ### Throws
 - `ArgumentError`: when `phases` is empty, when `binevery` is less than 1, when a phase has no field `steps`, or when a phase
   has a field other than `steps`, `lean`, `conformity`, `hold`, `pricesensitive`, `cash`, and `holdings`.
-- `MethodError`: when a later phase gives the field `cash` a value that is not a `Float64`, or the field `holdings` a
-  value that is not an `Int64`, as `setstartingbudget!(...)` throws.
+- `MethodError`: when the case has a later phase and, in the settings merged with every phase up to that later phase,
+  the field `cash` holds a value that is not a `Float64` or the field `holdings` a value that is not an `Int64`, as
+  `setstartingbudget!(...)` throws. The settings or an earlier phase can set the wrong type, even when the later phase
+  names neither field.
 """
 function runcase(settings::NamedTuple, phases::Vector; snapshots::Vector{Int64} = Int64[], binevery::Int64 = 500)::NamedTuple
 

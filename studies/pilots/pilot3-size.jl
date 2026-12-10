@@ -70,7 +70,7 @@
 #   pilot3sizes(means, rule, q, J, kind)         the sizes of one row of the verdict, with their means
 #   pilot3slope(sizes)                           the slope of the log mean volatility against the log size
 #   pilot3verdict(summary)                       the verdict table, one row per exit rule, q, J, and graph
-#   pilot3exitwords(rule)                       the words that a plot uses for an exit rule
+#   pilot3exitwords(rule)                        the words that a plot uses for an exit rule
 #   pilot3qwords(q)                              the words that a plot uses for the chance q
 #   pilot3logticks(low, high)                    the tick marks of a logarithmic axis, written in full
 #   pilot3volatilityplot(summary, kind, path)    the plot of the volatility against the number of traders
@@ -1233,9 +1233,10 @@ main()
 ```
 
 ### Throws
-- `ArgumentError`: when Julia runs on more than 10 threads, as `checkthreads()` throws; when the command line holds
-  an argument other than `smoke`, as `issmoke(...)` throws; and in every case in which `runcases(...)`,
-  `pilot3summary(...)`, or `pilot3plots(...)` throws.
+- `ArgumentError`: when Julia runs on more than 10 threads, as `checkthreads()` throws, or when the command line holds
+  an argument other than `smoke`, as `issmoke(...)` throws.
+- Every error that the functions `runcases(...)`, `pilot3summary(...)`, `pilot3verdict(...)`, and `pilot3plots(...)`
+  throw, for the reasons that the Throws sections of those functions give.
 """
 function main()::Nothing
 

@@ -62,7 +62,7 @@
 #   pilot2qcount(q)                               the price-sensitive players per 225 new players
 #   pilot2qwords(q)                               the words that a plot uses for the chance q
 #   pilot2leanwords(h)                            the words that a plot uses for the lean h
-#   pilot2cases(; side, shrink)                  the 144 cases of the pilot
+#   pilot2cases(; side, shrink)                   the 144 cases of the pilot
 #   pilot2case(factors, budget, side, steps)      one case, built from its factors
 #   pilot2extreme(price, reference, window)       the price farthest from a reference, and its step
 #   pilot2row(case, loaded)                       the summary row of one saved case
@@ -1060,9 +1060,10 @@ main()
 ```
 
 ### Throws
-- `ArgumentError`: when Julia runs on more than 10 threads, as `checkthreads()` throws; when the command line holds
-  an argument other than `smoke`, as `issmoke(...)` throws; and in every case in which `runcases(...)`,
-  `pilot2summary(...)`, or `pilot2plots(...)` throws.
+- `ArgumentError`: when Julia runs on more than 10 threads, as `checkthreads()` throws, or when the command line holds
+  an argument other than `smoke`, as `issmoke(...)` throws.
+- Every error that the functions `runcases(...)`, `pilot2summary(...)`, `pilot2verdict(...)`, and `pilot2plots(...)`
+  throw, for the reasons that the Throws sections of those functions give.
 """
 function main()::Nothing
 

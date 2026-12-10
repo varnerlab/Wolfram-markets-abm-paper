@@ -43,7 +43,9 @@ tables.facts.n   # the number of growth rates for blocks of 1 minute and of 10 m
 ```
 
 ### Throws
-- `ArgumentError`: when `path` is empty or names no file, as `spydays(...)` does.
+- `ArgumentError`: when `path` is empty or names no file, as `spydays(...)` throws.
+- Every other error that `spydays(...)` throws when the file is not a JLD2 file of one-minute bars, for the reasons
+  that the Throws section of `spydays(...)` gives.
 """
 function spytables(path::String)::NamedTuple
 
@@ -75,6 +77,8 @@ main()
 
 ### Throws
 - `ArgumentError`: when the environment variable `SPY_ONE_MINUTE_FILE` is not set to the path of an existing file.
+- Every other error that the function `spytables(...)` throws, for the reasons that the Throws section of
+  `spytables(...)` gives.
 """
 function main()::Nothing
 

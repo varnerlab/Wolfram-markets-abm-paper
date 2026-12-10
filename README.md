@@ -72,8 +72,9 @@ exchange-traded fund that tracks the S&P 500 index, from a file of one-minute pr
 of the repository. The header of each script says what the script tests or computes and gives the full
 command that runs the script. The folder `studies/pilots/results/` holds the tables that the scripts
 write, and each pilot script saves its runs and its plots in the folder `studies/pilots/output/`, which
-is not part of the repository. A pilot script runs from the repository folder on at most 10 threads, and
-a second start of the same command continues an interrupted run. The command that runs pilot 1 is:
+is not part of the repository. A pilot script runs from the repository folder on at most 10 threads. A
+second start of the same command skips the runs that finished and starts the other runs again from
+their first step. The command that runs pilot 1 is:
 
 ```sh
 julia -t 10 --project=studies --startup-file=no studies/pilots/pilot1-social-effect.jl

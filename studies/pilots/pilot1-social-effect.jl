@@ -841,9 +841,10 @@ main()
 ```
 
 ### Throws
-- `ArgumentError`: when Julia runs on more than 10 threads, as `checkthreads()` throws; when the command line holds
-  an argument other than `smoke`, as `issmoke(...)` throws; and in every case in which `runcases(...)`,
-  `pilot1summary(...)`, or `pilot1plots(...)` throws.
+- `ArgumentError`: when Julia runs on more than 10 threads, as `checkthreads()` throws, or when the command line holds
+  an argument other than `smoke`, as `issmoke(...)` throws.
+- Every error that the functions `runcases(...)`, `pilot1summary(...)`, `pilot1verdict(...)`, and `pilot1plots(...)`
+  throw, for the reasons that the Throws sections of those functions give.
 """
 function main()::Nothing
 

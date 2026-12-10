@@ -344,9 +344,9 @@ to a peak between 338 and 341 about 5,000 to 6,500 steps into the lean, and the 
 `2000.0` and the starting shares `10`, the lean ``h_s = 0.5`` held for 2,000 steps raised the price to
 between 950 and 1,039, about half of that starting cash, and in three of four runs the price stayed in
 that range for the last 280 to 430 steps of the lean. The price did not level off with every starting
-cash and starting shares: with the starting cash `300.0`, the starting shares `3`, and ``q = 20/225``, the price in four
-runs was still rising when the lean ``h_s = 0.5`` of 10,000 steps ended, with a median over the last
-1,000 steps of 243.5 to 264.3, 81% to 88% of the starting cash.
+cash and starting shares: with the starting cash `300.0`, the starting shares `3`, and ``q = 20/225``,
+the price in four runs was still rising when the lean ``h_s = 0.5`` of 10,000 steps ended, with a
+median over the last 1,000 steps of 243.5 to 264.3, 81% to 88% of the starting cash.
 
 ## The order of a step
 

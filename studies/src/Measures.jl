@@ -629,7 +629,13 @@ days = spydays(ENV["SPY_ONE_MINUTE_FILE"]);
 ```
 
 ### Throws
-- `ArgumentError`: when `path` is empty or names no file; the message shows the full setting, `SPY_ONE_MINUTE_FILE=/path/to/SPY-OHLCV-1-min-2025-2026.jld2`.
+- `ArgumentError`: when `path` is empty or names no file, and the message then shows the full setting,
+  `SPY_ONE_MINUTE_FILE=/path/to/SPY-OHLCV-1-min-2025-2026.jld2`; or when the table under the key `dataset` lacks the
+  column `timestamp` or the column `close`.
+- `KeyError`: when the file holds no object under the key `dataset`.
+- `FieldError`: when the object under the key `dataset` is not a table.
+- `JLD2.InvalidDataException` or `EOFError`: when the file is not a JLD2 file; which of the two errors JLD2 throws
+  depends on the length of the file.
 """
 function spydays(path::String)::Vector{Vector{Float64}}
 
