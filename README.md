@@ -11,7 +11,8 @@ of its cash and its shares fixed fills the orders that are left over and sets th
 market, players leave under the exit rule of the market, for example when a player owns no share or its
 cash is below the dealer's price. A new player then takes the place of each player who leaves, with a
 policy drawn from the entry mix, the distribution from which every new player draws its policy. The
-studies and the manuscript of the paper that uses the package will be added to this repository later.
+repository also holds the studies of the paper that uses the package, and the repository will hold the
+manuscript of the paper.
 
 ## Install
 
@@ -48,15 +49,34 @@ their names in the code" of the model page of the documentation explains each se
 
 ## The studies
 
-The folder `studies/` holds the study code of the paper, in its own Julia project. It now holds the
-baseline settings of the market, which are the settings of the quick start at 256 × 256 traders, and
-the functions that build a market from a table of settings. The runner, the measures, and the pilot scripts
-of the studies will be added to the folder as the paper needs them. To install the packages of the
-studies and run the tests of the study code, run these two commands in the repository folder:
+The folder `studies/` holds the study code of the paper, in its own Julia project. Every study starts
+from the baseline settings, which are the settings of the quick start with 256 × 256 traders in place of
+64 × 64, and changes some of those settings. The file `studies/src/Settings.jl` holds the baseline
+settings and the functions that build a market from a table of settings. The file `studies/src/Runs.jl`
+holds the runner, which runs many markets on several threads and saves each run with its settings, its
+seeds, and the commit of the code. The file `studies/src/Measures.jl` holds the measures that the
+studies read from the price of a run, such as the volatility, the standard deviation of the growth rates
+of the price, where the growth rate of a step is the change in the logarithm of the price over the step.
+To install the packages of the studies and run the tests of the study code, run these two commands in
+the repository folder:
 
 ```sh
 julia --project=studies --startup-file=no -e 'using Pkg; Pkg.instantiate()'
 julia -t 4 --project=studies --startup-file=no studies/test/runtests.jl
+```
+
+A pilot is a study that runs before the main studies of the paper and tests whether a planned figure
+can carry its claim. The folder `studies/pilots/` holds the scripts of the four pilots and the script
+`spy-statistics.jl`, which computes the statistics of the one-minute growth rates of SPY, an
+exchange-traded fund that tracks the S&P 500 index, from a file of one-minute prices that is not part
+of the repository. The header of each script says what the script tests or computes and gives the full
+command that runs the script. The folder `studies/pilots/results/` holds the tables that the scripts
+write, and each pilot script saves its runs and its plots in the folder `studies/pilots/output/`, which
+is not part of the repository. A pilot script runs from the repository folder on at most 10 threads, and
+a second start of the same command continues an interrupted run. The command that runs pilot 1 is:
+
+```sh
+julia -t 10 --project=studies --startup-file=no studies/pilots/pilot1-social-effect.jl
 ```
 
 ## Documentation

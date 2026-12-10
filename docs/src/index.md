@@ -14,8 +14,10 @@ from which every new player draws its policy. The page [The model](model.md) sta
 market with its equations.
 
 The repository [varnerlab/Wolfram-markets-abm-paper](https://github.com/varnerlab/Wolfram-markets-abm-paper)
-holds the package, and it will also hold the studies and the manuscript of the paper that uses the
-package.
+holds the package and the studies of the paper that uses the package, and the repository will also hold
+the manuscript of the paper. The code of the studies is in the folder `studies/` of the repository, in
+its own Julia project, and the section "The studies" of the file `README.md` of the repository describes
+that folder.
 
 ## Install
 
