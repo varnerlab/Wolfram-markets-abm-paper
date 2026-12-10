@@ -640,7 +640,9 @@ include(joinpath(@__DIR__, "..", "pilots", "pilot3-size.jl"))
     @test small[1].name == "closed-J0-s16-preferential-r1"
     @test small[1].factors.traders == 256
     @test_throws ArgumentError pilot3cases(; shrink = 0)
+    @test_throws ArgumentError pilot3cases(; shrink = 2501)          # a phase of 3 steps
     @test_throws ArgumentError pilot3cases(; shrink = 10001)
+    @test pilot3cases(; side = 16, shrink = 2500)[1].phases == [(steps = 4,)]
 
     # the smoke run: the first 8 cases, at 16 x 16 and 32 x 32 traders and 100 steps, as main() runs them
     folder = mktempdir()
@@ -981,6 +983,47 @@ include(joinpath(@__DIR__, "..", "pilots", "pilot3-size.jl"))
         volatility = [0.01], volatilityearly = [0.01], scaledvariance = [1.0], zeros = [0.0]))
     @test pilot3volatilityplot(three, "grid", joinpath(plotfolder, "volatility-three.png")) == true
     @test isfile(joinpath(plotfolder, "volatility-three.png"))
+
+    # a mean scaled variance that is not a finite number above 0 at the largest size gives no ratio and no grows:
+    # NaN at the largest size at J = 1, and 0 at the largest size at J = 3
+    flat = DataFrame(exit = String[], q = Float64[], J = Float64[], kind = String[], traders = Int64[], r = Int64[],
+        volatility = Float64[], volatilityearly = Float64[], scaledvariance = Float64[], zeros = Float64[])
+    push!(flat, ("closed", Q, 1.0, "grid", 4096, 1, 0.02, 0.02, 1.0, 0.0))
+    push!(flat, ("closed", Q, 1.0, "grid", 16384, 1, 0.01, 0.01, NaN, 0.0))
+    push!(flat, ("closed", Q, 3.0, "grid", 4096, 1, 0.02, 0.02, 1.0, 0.0))
+    push!(flat, ("closed", Q, 3.0, "grid", 16384, 1, 0.01, 0.01, 0.0, 0.0))
+    w = pilot3verdict(flat)
+    @test w.J == [1.0, 3.0]
+    @test ismissing(w.varianceratio[1]) && ismissing(w.grows[1])
+    @test ismissing(w.varianceratio[2]) && ismissing(w.grows[2])
+    @test w.slope[1] ≈ -0.5 && w.slope[2] ≈ -0.5
+
+    # a panel of the scaled-variance plot with no line, the closed market with q = 0 on the grid, whose mean is NaN,
+    # is left out without an error, with its one replicate point above 0
+    dropped = vcat(flat, DataFrame(exit = ["closed", "closed"], q = [0.0, 0.0], J = [0.0, 0.0],
+        kind = ["grid", "grid"], traders = [4096, 4096], r = [1, 2], volatility = [0.01, 0.01],
+        volatilityearly = [0.01, 0.01], scaledvariance = [NaN, 1e-9], zeros = [0.0, 0.0]))
+    @test pilot3varianceplot(dropped, "grid", joinpath(plotfolder, "variance-dropped.png")) == true
+
+    # rows out of the order of the sizes, with 65,536 traders the first of two sizes in one row and the second of
+    # three sizes in the other: the slope, volatility256, and the ratio follow the numbers of traders, not the order
+    # of the rows
+    shuffled = DataFrame(exit = String[], q = Float64[], J = Float64[], kind = String[], traders = Int64[],
+        r = Int64[], volatility = Float64[], volatilityearly = Float64[], scaledvariance = Float64[], zeros = Float64[])
+    push!(shuffled, ("closed", Q, 0.0, "preferential", 262144, 2, 1.1 / 512, 1.1 / 512, 4.0, 0.0))
+    push!(shuffled, ("closed", Q, 0.0, "preferential", 65536, 1, 0.9 / 256, 0.9 / 256, 2.0, 0.0))
+    push!(shuffled, ("closed", Q, 0.0, "preferential", 262144, 1, 0.9 / 512, 0.9 / 512, 4.0, 0.0))
+    push!(shuffled, ("closed", Q, 0.0, "preferential", 65536, 2, 1.1 / 256, 1.1 / 256, 2.0, 0.0))
+    push!(shuffled, ("empty", Q, 2.0, "grid", 65536, 1, 0.004, 0.004, 3.0, 0.0))
+    push!(shuffled, ("empty", Q, 2.0, "grid", 262144, 1, 0.002, 0.002, 6.0, 0.0))
+    push!(shuffled, ("empty", Q, 2.0, "grid", 16384, 1, 0.008, 0.008, 1.0, 0.0))
+    s = pilot3verdict(shuffled)
+    @test s.exit == ["closed", "empty"] && s.sizes == [2, 3]
+    @test s.slope[1] ≈ -0.5 && s.slope[2] ≈ -0.5
+    @test s.volatility256[1] ≈ 1 / 256
+    @test s.volatility256[2] == 0.004
+    @test s.varianceratio[1] == 2.0
+    @test s.varianceratio[2] == 6.0
 
     # two rows with the same factors are rejected
     @test_throws ArgumentError pilot3verdict(vcat(made, made[1:1, :]))

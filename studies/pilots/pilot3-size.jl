@@ -120,7 +120,7 @@ Within a block, the loops run over the conformity J, then the side from the smal
 ### Arguments
 - `side::Int64`: the number of traders along one side of the square of traders of the smallest market; the default
   is `64`.
-- `shrink::Int64`: the number that divides the number of steps of the phase; the default is `1`.
+- `shrink::Int64`: the number that divides the number of steps of the phase, from 1 to 2500; the default is `1`.
 
 ### Returns
 - `Vector`: the 240 cases, each a NamedTuple that `pilot3case(...)` builds.
@@ -133,13 +133,14 @@ cases[193].name   # "closed-q0-J0-s16-preferential-r1"
 ```
 
 ### Throws
-- `ArgumentError`: when `shrink` is less than 1 or greater than 10000, because the phase needs at least one step.
+- `ArgumentError`: when `shrink` is less than 1 or greater than 2500. The largest `shrink`, 2500, leaves a phase of 4
+  steps, the shortest phase whose second quarter holds a growth rate.
 """
 function pilot3cases(; side::Int64 = 64, shrink::Int64 = 1)::Vector
 
-    # check that the phase keeps at least one step -
-    if (shrink < 1 || shrink > 10000)
-        throw(ArgumentError("shrink must lie between 1 and 10000, but it is $(shrink)"))
+    # check that the phase keeps at least 4 steps, so that the second quarter of the run holds a growth rate -
+    if (shrink < 1 || shrink > 2500)
+        throw(ArgumentError("shrink must lie between 1 and 2500, but it is $(shrink)"))
     end
     steps = div(10000, shrink)
 
@@ -338,9 +339,9 @@ price. The columns of the summary table are:
 - `netmean`, `netvariance`: the mean and the population variance of the net intention over the second half; the
   population variance divides the sum of the squared deviations from the mean by the number of steps.
 - `netabsmean`: the mean of the absolute value of the net intention over the second half.
-- `scaledvariance`: `netvariance` times the number of social players at T, `traders` minus the record column
-  `pricesensitive` at T. For social players who act independently of each other, the scaled variance is the same at
-  every size of the market.
+- `scaledvariance`: the variance `netvariance` times the number of social players at T, `traders` minus the record
+  column `pricesensitive` at T. For social players who act independently of each other, the scaled variance is the
+  same at every size of the market.
 - `netlag1`: the autocorrelation of the net intention over the second half at lag 1, from `autocorrelation(...)`;
   `NaN` when the net intention does not vary.
 - `activity`: the mean of the Buy share plus the Sell share over the second half.
@@ -607,22 +608,22 @@ number of social players at the last step (see `pilot3summary(...)`). The column
 - `slopebase`: the `slope` of the row with the conformity J = 0 and the same exit rule, chance q, and graph;
   `missing` when the summary table holds no case of the row at J = 0, or when the slope of the row at J = 0 is
   `missing`. A row at J = 0 has its own slope as its `slopebase`.
-- `slopechange`: `slope - slopebase`, the change that the conformity J makes to the slope; a value above 0 shows a
-  volatility that falls more slowly with the number of traders than at J = 0, or that does not fall. The value is
-  `missing` when `slope` or `slopebase` is `missing`.
+- `slopechange`: the difference `slope - slopebase`, the change that the conformity J makes to the slope; a value
+  above 0 shows a volatility that falls more slowly with the number of traders than at J = 0, or that does not fall.
+  The value is `missing` when `slope` or `slopebase` is `missing`.
 - `volatility256`: the mean volatility at 65,536 traders, the market of 256 x 256 traders; `missing` when the summary
   table holds no case of the row at 65,536 traders.
 - `varianceratio`: the mean scaled variance at the largest size of the row divided by the mean scaled variance at the
   smallest size of the row; `missing` when the row has fewer than 2 sizes, or when the mean scaled variance at the
-  smallest size is not a finite number above 0.
-- `stops`: `true` when `slope > -0.25`, that is, when the exponent of the fall of the volatility with the number of
-  traders is less than half of the exponent 1/2 of players who act independently of each other, or when the volatility
-  does not fall; `missing` when `slope` is `missing`.
-- `grows`: `true` when `varianceratio > 4`, that is, when the scaled variance at the largest size is more than 4 times
-  the scaled variance at the smallest size; `missing` when `varianceratio` is `missing`.
-- `unsettled`: `true` when a case of the row has `volatilityearly > 2 * volatility`, a volatility over the second
-  quarter of the run of more than twice the volatility over the second half, which shows that the market of that case
-  was still settling after the second quarter of the run.
+  smallest size or at the largest size is not a finite number above 0.
+- `stops`: the value `true` when `slope > -0.25`, that is, when the exponent of the fall of the volatility with the
+  number of traders is less than half of the exponent 1/2 of players who act independently of each other, or when the
+  volatility does not fall; `missing` when `slope` is `missing`.
+- `grows`: the value `true` when `varianceratio > 4`, that is, when the scaled variance at the largest size is more
+  than 4 times the scaled variance at the smallest size; `missing` when `varianceratio` is `missing`.
+- `unsettled`: the value `true` when a case of the row has `volatilityearly > 2 * volatility`, a volatility over the
+  second quarter of the run of more than twice the volatility over the second half, which shows that the market of
+  that case was still settling after the second quarter of the run.
 - `zerosmax`: the largest `zeros` among the cases of the row, the largest share of the steps of the second half in
   which the price did not change; a value near 1 shows a market in which trading stops.
 
@@ -692,9 +693,11 @@ function pilot3verdict(summary::DataFrame)::DataFrame
         end
 
         # the mean scaled variance at the largest size over the mean scaled variance at the smallest size, when the
-        # combination has at least two sizes and the smallest size has a mean scaled variance above 0 -
+        # combination has at least two sizes and both sizes have a mean scaled variance that is a finite number above
+        # 0 -
         varianceratio = missing
-        if (length(sizes.traders) >= 2 && pilot3positive(sizes.scaledvariance[1]) == true)
+        if (length(sizes.traders) >= 2 && pilot3positive(sizes.scaledvariance[1]) == true &&
+            pilot3positive(sizes.scaledvariance[end]) == true)
             varianceratio = sizes.scaledvariance[end] / sizes.scaledvariance[1]
         end
 
@@ -910,9 +913,9 @@ each conformity J, through the mean volatility over the replicates at each numbe
 and a small point for the volatility of each replicate. The color of a line names its conformity J, the same in every
 panel. A dashed line of slope -1/2 starts at the first point of the line with the smallest conformity J of the panel
 and marks the fall of the volatility for players who act independently of each other. The horizontal axis has a tick
-mark at each number of traders, and the vertical axis has the tick marks of `pilot3logticks(...)`. A value that is not
-a finite number above 0 is left out of the plot, because a logarithmic axis cannot show it, and a panel with no value
-to show is left out.
+mark at each number of traders. The panels share the tick marks of `pilot3logticks(...)` on the vertical axis, so
+that the levels and the slopes of the panels compare directly. A value that is not a finite number above 0 is left
+out of the plot, because a logarithmic axis cannot show it, and a panel with no value to show is left out.
 
 ### Arguments
 - `summary::DataFrame`: a table with the columns `exit`, `q`, `J`, `kind`, `traders`, `r`, `volatility`, and
@@ -946,8 +949,9 @@ function pilot3volatilityplot(summary::DataFrame, kind::String, path::String)::B
     markets = [(exit = "closed", q = 20 / 225), (exit = "closed", q = 0.0), (exit = "empty", q = 20 / 225),
         (exit = "turnover", q = 20 / 225)]
 
-    # one panel for each market with a value to show -
+    # one panel for each market with a value to show, and the volatilities that the kept panels show -
     panels = []
+    keptys = Float64[]
     for market in markets
         title = "$(pilot3graphwords(kind)),\n$(pilot3exitwords(market.exit)),\n$(pilot3qwords(market.q))"
         panel = plot(; xscale = :log10, yscale = :log10, xlabel = "number of traders",
@@ -1022,22 +1026,29 @@ function pilot3volatilityplot(summary::DataFrame, kind::String, path::String)::B
         scatter!(panel, [NaN], [NaN]; label = "small points: each replicate", color = :gray, markersize = 2,
             markerstrokewidth = 0)
 
-        # a tick mark at each number of traders of the panel, and tick marks at 1, 2, and 5 times a power of 10 on
-        # the volatility axis, each written in full -
+        # a tick mark at each number of traders of the panel, each written in full -
         ticks = sort(unique(shownxs))
         labels = String[]
         for tick in ticks
             push!(labels, string(Int64(tick)))
         end
-        axis = pilot3logticks(minimum(shownys), maximum(shownys))
-        plot!(panel; xticks = (ticks, labels), xlims = (minimum(ticks) / 1.5, maximum(ticks) * 1.5),
-            yticks = (axis.ticks, axis.labels), ylims = axis.limits)
+        plot!(panel; xticks = (ticks, labels), xlims = (minimum(ticks) / 1.5, maximum(ticks) * 1.5))
+
+        # keep the panel and the volatilities that the panel shows -
         push!(panels, panel)
+        append!(keptys, shownys)
     end
 
     # no panel: the summary table holds no volatility above 0 on this graph -
     if (isempty(panels) == true)
         return false
+    end
+
+    # the same tick marks at 1, 2, and 5 times a power of 10 on the volatility axis of every panel, each written in
+    # full, so that the levels and the slopes of the panels compare directly -
+    axis = pilot3logticks(minimum(keptys), maximum(keptys))
+    for panel in panels
+        plot!(panel; yticks = (axis.ticks, axis.labels), ylims = axis.limits)
     end
 
     # two columns of panels, filled row by row; an empty frame fills the last place of an odd number of panels -
@@ -1100,17 +1111,19 @@ function pilot3varianceplot(summary::DataFrame, kind::String, path::String)::Boo
     sizes = sort(unique(Int64.(means.traders)))
     swatches = palette(:default)
 
-    # one panel for each chance q with a value to show, and the scaled variances that the panels show -
+    # one panel for each chance q with a value to show, and the scaled variances that the kept panels show -
     panels = []
-    shownys = Float64[]
+    keptys = Float64[]
     for q in [20 / 225, 0.0]
         title = "$(pilot3graphwords(kind)), $(pilot3exitwords("closed")),\n$(pilot3qwords(q))"
         panel = plot(; yscale = :log10, xlabel = "conformity J",
             ylabel = "variance of the net intention over the second half\ntimes the number of social players",
             title = title, titlefontsize = 10, guidefontsize = 9, legend = :outerright, legendfontsize = 8)
 
-        # one line for each number of traders, in the color of its place among the numbers of traders -
+        # one line for each number of traders, in the color of its place among the numbers of traders, and the scaled
+        # variances that the panel shows -
         lines = 0
+        shownys = Float64[]
         for c in eachindex(sizes)
             traders = sizes[c]
             swatch = swatches[mod1(c, length(swatches))]
@@ -1153,11 +1166,13 @@ function pilot3varianceplot(summary::DataFrame, kind::String, path::String)::Boo
             end
         end
 
-        # keep a panel with at least one line, with the legend entry of the small points -
+        # keep a panel with at least one line, with the legend entry of the small points, and the scaled variances
+        # that the panel shows; the points of a panel with no line stay out of the vertical axis -
         if (lines > 0)
             scatter!(panel, [NaN], [NaN]; label = "small points: each replicate", color = :gray, markersize = 2,
                 markerstrokewidth = 0)
             push!(panels, panel)
+            append!(keptys, shownys)
         end
     end
 
@@ -1168,7 +1183,7 @@ function pilot3varianceplot(summary::DataFrame, kind::String, path::String)::Boo
 
     # the same tick marks at 1, 2, and 5 times a power of 10 on the vertical axis of every panel, each written in
     # full -
-    axis = pilot3logticks(minimum(shownys), maximum(shownys))
+    axis = pilot3logticks(minimum(keptys), maximum(keptys))
     for panel in panels
         plot!(panel; yticks = (axis.ticks, axis.labels), ylims = axis.limits)
     end

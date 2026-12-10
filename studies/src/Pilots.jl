@@ -160,8 +160,8 @@ end
 
 Return the growth rates of the price at the steps of a window. The growth rate of step `k` is the change in the
 logarithm of the price over step `k`, `log(price[k] / price[k - 1])`, and entry `k` of `price` belongs to step `k`, as
-in the record of a run. Step 1 has no price before it and so no growth rate, so a window that starts at step 1 starts
-its growth rates at step 2.
+in the record of a run. The record holds no price before step 1, so the function gives step 1 no growth rate, and a
+window that starts at step 1 starts its growth rates at step 2.
 
 ### Arguments
 - `price::AbstractVector{Float64}`: one price per step, the column `price` of the record.
