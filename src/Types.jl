@@ -4,7 +4,7 @@
 # The types of the trader policy, the entry mix, the social graph, and the market. Each model type
 # except MyOrderModel is a mutable struct with an empty constructor; the `build(...)` methods in
 # Factory.jl fill the fields in and check the settings. An order is created directly, with
-# MyOrderModel(trader, side, step).
+# MyOrderModel(trader, side, step, limit).
 #
 # Public types:
 #
@@ -13,13 +13,15 @@
 #   AbstractSocialGraphKind the family of graph kinds, with the tags GridSocialGraph, RandomSocialGraph,
 #                           PreferentialSocialGraph, and SmallWorldSocialGraph
 #   MySocialGraphModel      the social graph: whom each trader follows, and how much attention it pays
-#   MyOrderModel            one order in the buy queue or the sell queue
+#   MyOrderModel            one order in the buy queue or the sell queue, with its limit price
 #   MyDealerModel           the constant-product dealer that fills orders and sets the price
 #   AbstractExitRule        the family of exit rules, with the tags NoExit, ExitWhenEmpty, and
 #                           RandomTurnover
 #   AbstractBinRounding     the family of bin roundings, with the tags RoundHalfTowardZero,
 #                           RoundHalfDown, and RoundHalfAwayFromZero
 #   AbstractReading         the family of readings, with the tags ReadIntentions and ReadColors
+#   AbstractFillRule        the family of fill rules, with the tag FillAtAnyPrice and the rules
+#                           LimitPriceFill and ChanceFill
 #   MySocialMarketModel     the market: the graph, the dealer, the two queues, and the state of
 #                           the player in each seat
 # ------------------------------------------------------------------------------------------------ #
@@ -33,8 +35,9 @@ from `-B` to `B` from the traders it follows, with `B = div(bins - 1, 2)`, and t
 Buy (`1`), Hold (`0`), or Sell (`-1`), from the trader's own middle color and that bin. The policy stores
 one base rule for each middle color `-K + 1` to `K - 1`: the base-3 digit of the rule number at position
 `b + B`, minus one, is the signal for bin `b`. The ladder then adds the signal to the color, and a trader at
-either end returns to the middle color `0`. Call an instance `policy` like a function,
-`policy(s, b)`, to get the signal for own color `s` and bin `b`.
+either end returns to the middle color `0`, except in a market with the fill rule `LimitPriceFill(tolerance)`
+or `ChanceFill(chance)`, where a trader whose order waits in a queue stays at its end (`AbstractFillRule`).
+Call an instance `policy` like a function, `policy(s, b)`, to get the signal for own color `s` and bin `b`.
 
 ### Fields
 - `colors::Int64`: the number of colors, an odd number at least `3`.
@@ -176,21 +179,31 @@ end
 """
     struct MyOrderModel
 
-One order in the buy queue or the sell queue of the market. An order asks to buy or to sell one share.
+One order in the buy queue or the sell queue of the market. An order asks to buy or to sell one share, and
+carries a limit price. Under the fill rule `LimitPriceFill(tolerance)`, a Buy order trades only at a price at
+or below its limit price, and a Sell order trades only at a price at or above its limit price. Under the fill
+rules `FillAtAnyPrice()` and `ChanceFill(chance)`, the limit price is `Inf` for a Buy order and `-Inf` for a
+Sell order, and the fill rule does not read it.
 
 ### Fields
 - `trader::Int64`: the number of the trader who placed the order, from `1` to the number of traders.
 - `side::Int64`: Buy (`1`) or Sell (`-1`).
 - `step::Int64`: the step at which the trader placed the order.
+- `limit::Float64`: the limit price of the order. Under `LimitPriceFill(tolerance)`, the limit price is
+  `P ⋅ (1 + tolerance)` for a Buy order and `P ⋅ (1 - tolerance)` for a Sell order, where `P` is the dealer's
+  price when the trader placed the order. Under the other two fill rules, the limit price is `Inf` for a Buy
+  order and `-Inf` for a Sell order.
 
 ### How to create one
-Call `MyOrderModel(trader, side, step)`, e.g., `MyOrderModel(7, 1, 12)` for a Buy order that trader `7`
-placed at step `12`.
+Call `MyOrderModel(trader, side, step, limit)`, e.g., `MyOrderModel(7, 1, 12, 100.2)` for a Buy order that
+trader `7` placed at step `12` with the limit price `100.2`, or `MyOrderModel(7, -1, 12, -Inf)` for a Sell
+order that can trade at any price.
 """
 struct MyOrderModel
     trader::Int64 # the trader who placed the order
     side::Int64 # 1 Buy, -1 Sell
     step::Int64 # the step at which the order was placed
+    limit::Float64 # the limit price: Inf for a Buy order and -Inf for a Sell order that can trade at any price
 end
 
 """
@@ -355,6 +368,99 @@ end of the last step is `0`.
 struct ReadColors <: AbstractReading end
 
 """
+    abstract type AbstractFillRule end
+
+The family of fill rules. A fill rule says when an order in the buy queue or the sell queue can trade, with
+another player or with the dealer. The members are [`FillAtAnyPrice`](@ref), [`LimitPriceFill`](@ref), and
+[`ChanceFill`](@ref). Under `FillAtAnyPrice()`, every order can trade at any price, a player can hold several
+orders, and a social player at an end of the ladder returns to color `0` in the next step whether or not its
+order filled. Under `LimitPriceFill(tolerance)` and `ChanceFill(chance)`, an order can fail to fill and wait in
+its queue, and four rules tie a player to its order, with the colors running from `-K` to `K` and
+`K = div(colors - 1, 2)`:
+
+1. A player places a new order only when none of its orders waits in a queue, so a player has at most one
+   order in the two queues. A player who cannot back its intention with cash or a share places no order.
+2. A social player with an order in a queue stays at its end of the ladder, `K` or `-K`, and shows that color
+   and that intention in every step. Neither its base rules nor the news move that player.
+3. A social player returns to color `0` in the step after its order fills, after its order is removed because
+   the player can no longer back the order, or after its order is canceled. An order is canceled when it has
+   waited the number of steps of the setting `patience`, so no player waits longer than that number of steps.
+4. A social player at an end of the ladder who placed no order, because the player could not back the order,
+   returns to color `0` in the next step.
+
+A player of the panic group, a player forced to sell in a step, moves to the Sell end under all three fill
+rules. Under `LimitPriceFill(tolerance)` and `ChanceFill(chance)`, a Buy order of that player in the buy
+queue is canceled before the new orders of the step are placed, so the player can place a Sell order. A
+price-sensitive player follows rule 1 and has no ladder, so rules 2 to 4 do not apply to that player. We pass
+a member as the `fill` setting of `build(MySocialMarketModel, ...)`.
+"""
+abstract type AbstractFillRule end
+
+# Fill-rule types. FillAtAnyPrice is a tag type with no fields; LimitPriceFill holds its tolerance, and
+# ChanceFill holds its chance. We create one with parentheses, e.g., FillAtAnyPrice() or LimitPriceFill(0.002) -
+
+"""
+    struct FillAtAnyPrice <: AbstractFillRule
+
+A tag for the fill rule under which every order can trade at any price. An order carries the limit price `Inf`
+(Buy) or `-Inf` (Sell), the market marks no seat as waiting (every entry of the field `waiting` of the market
+stays `false`), and a player can hold several orders in the two queues. A social player at an end of the
+ladder returns to color `0` in the next step whether or not its order filled. An order still waits in its
+queue when the dealer has filled its limit of orders in the step or holds fewer than `2` shares, and the order
+is canceled after `patience` steps.
+"""
+struct FillAtAnyPrice <: AbstractFillRule end
+
+"""
+    struct LimitPriceFill <: AbstractFillRule
+
+A fill rule under which each order carries a limit price set by a tolerance. An order placed when the dealer's
+price is `P` carries the limit price `L = P ⋅ (1 + tolerance)` for a Buy order and `L = P ⋅ (1 - tolerance)`
+for a Sell order. A Buy order trades only at a price at or below its limit price `L`, and a Sell order trades
+only at a price at or above its limit price `L`. The price of a trade is the dealer's price when two players
+trade with each other, and the dealer's price for one share when the dealer fills the order: `W / (Q - 1)` for
+a Buy order and `W / (Q + 1)` for a Sell order, where `W` is the dealer's cash and `Q` is the dealer's shares.
+An order that cannot trade waits in its queue, and the four rules of `AbstractFillRule` tie its player to it.
+With the tolerance `0`, the dealer fills no order, because the dealer's price for one share is always worse for
+the player than the dealer's price, so the players trade only with each other and the price does not move.
+With the tolerance `Inf`, every order can trade at any price, and the four rules still tie a player to its
+order.
+
+### Fields
+- `tolerance::Float64`: the tolerance, `0` or more; `Inf` is allowed. The market builder
+  `build(MySocialMarketModel, ...)` checks the range.
+
+### How to create one
+Call `LimitPriceFill(0.002)`.
+"""
+struct LimitPriceFill <: AbstractFillRule
+    tolerance::Float64 # the tolerance of the limit price, 0 or more
+end
+
+"""
+    struct ChanceFill <: AbstractFillRule
+
+A fill rule under which each order in a queue can trade with a fixed chance in each step, whatever the price.
+An order carries the limit price `Inf` (Buy) or `-Inf` (Sell). In each step, after the orders that have waited
+`patience` steps are canceled, the market takes one uniform draw from the fill stream `fillrng` for each order
+of the buy queue, front first, and then for each order of the sell queue. An order can trade in that step,
+with another player or with the dealer, when its draw is below `chance`. No other part of the market draws
+from the fill stream. An order that cannot trade waits in its queue, and the four rules of `AbstractFillRule`
+tie its player to it. The fixed chance is the control of the limit price: the chance can be set so that as
+many orders wait as under `LimitPriceFill(tolerance)`, and the wait does not depend on the price.
+
+### Fields
+- `chance::Float64`: the chance, from `0` to `1`, that an order in a queue can trade in a step. The market
+  builder `build(MySocialMarketModel, ...)` checks the range.
+
+### How to create one
+Call `ChanceFill(0.4)`.
+"""
+struct ChanceFill <: AbstractFillRule
+    chance::Float64 # the chance that an order in a queue can trade in a step
+end
+
+"""
     mutable struct MySocialMarketModel
 
 The market of traders on a social graph. The market has one seat for each trader of the social graph. A
@@ -362,20 +468,25 @@ seat keeps its place in the graph: the traders it follows, its followers, and it
 player in a seat is the trader who trades from it, and in an open market a new player takes the seat of a
 player who leaves.
 
-A player is social or price-sensitive. A social player has a hidden color from `-K`, the Sell end, to
-`K`, the Buy end, with `K = div(number_of_colors - 1, 2)`, and one base rule for each middle color
-`-K + 1` to `K - 1`. In each step, a social player reads the traders it follows, their intentions or their colors, as the reading
-of the market says, and the base rule for its own color gives a signal that moves the color one step up (Buy), keeps the color (Hold),
-or moves the color one step down (Sell). A social player at the Buy end intends to buy, a social player at
-the Sell end intends to sell, and both return to color `0` in the next step; every other social player
-intends to hold. A price-sensitive player does not read the traders its seat follows. It keeps a moving
-average `m` of the price and the average distance `σ` of the price from `m`. With its band width `β`, it
-intends to buy when the price falls below the band `m ± β ⋅ σ`, and to sell when the price rises above
-that band.
+A player is social or price-sensitive. A social player has a hidden color from `-K`, the Sell end, to `K`,
+the Buy end, with `K = div(number_of_colors - 1, 2)`, and one base rule for each middle color `-K + 1` to
+`K - 1`. In each step, a social player reads the traders it follows, their intentions or their colors, as the
+reading of the market says, and the base rule for its own color gives a signal that moves the color one step
+up (Buy), keeps the color (Hold), or moves the color one step down (Sell). A social player at the Buy end
+intends to buy, a social player at the Sell end intends to sell, and every other social player intends to
+hold. Under the fill rule `FillAtAnyPrice()`, a social player at an end returns to color `0` in the next
+step. Under the fill rules `LimitPriceFill(tolerance)` and `ChanceFill(chance)`, a social player whose order
+waits in a queue stays at its end until the order fills, is removed, or is canceled, and returns to color
+`0` in the next step after that (the four rules of `AbstractFillRule`). A price-sensitive player does not
+read the traders its seat follows. It keeps a moving average `m` of the price and the average distance `σ`
+of the price from `m`. With its band width `β`, it intends to buy when the price falls below the band
+`m ± β ⋅ σ`, and to sell when the price rises above that band.
 
 Each player holds cash and shares, and an intention becomes an order only when the player can back it.
-Orders wait in the buy queue and the sell queue, first in, first out, and the dealer fills the orders that
-are left over and sets the price. Each mechanism draws from its own random stream, a seeded random number
+Orders wait in the buy queue and the sell queue in their order of arrival. The fill rule of the market says
+when an order can trade: the orders that can trade at the dealer's price trade with each other in their order
+of arrival, and the dealer fills the orders that are left over, when they can trade at the dealer's price for
+one share, and sets the price. Each mechanism draws from its own random stream, a seeded random number
 generator, so that two runs that differ in one setting use the same random numbers wherever the two runs
 agree.
 
@@ -406,8 +517,16 @@ agree.
 - `holdings::Vector{Int64}`: the shares that the player in each seat owns.
 - `born::Vector{Int64}`: the step at which the player in each seat entered, `0` for the players who start
   the market.
-- `buyqueue::MyQueue{MyOrderModel}`: the Buy orders that wait to fill.
-- `sellqueue::MyQueue{MyOrderModel}`: the Sell orders that wait to fill.
+- `buyqueue::MyQueue{MyOrderModel}`: the Buy orders that wait to fill, in their order of arrival.
+- `sellqueue::MyQueue{MyOrderModel}`: the Sell orders that wait to fill, in their order of arrival.
+- `waiting::Vector{Bool}`: under the fill rules `LimitPriceFill(tolerance)` and `ChanceFill(chance)`, whether
+  the player in each seat has an order in a queue. A new order sets the entry of its seat to `true`, and the
+  order sets the entry back to `false` when it leaves its queue: when it fills, when it is rejected, when it is
+  canceled, or when its player leaves. Under `FillAtAnyPrice()`, every entry stays `false`, even for a player
+  whose order is left in a queue.
+- `mayfill::Vector{Bool}`: under the fill rule `ChanceFill(chance)`, whether the order of the player in each
+  seat can trade in this step, from the draw of this step. The other two fill rules do not use it, and every
+  entry stays `false` under them.
 - `news::Float64`: the chance that a social player moves one more color, up or down, in a step.
 - `patience::Int64`: the number of steps an order waits before it is canceled.
 - `activity::Float64`: the chance that a price-sensitive player acts in a step.
@@ -424,6 +543,8 @@ agree.
 - `exitrule::AbstractExitRule`: the exit rule, which says when a player leaves: `NoExit()`,
   `ExitWhenEmpty()`, or `RandomTurnover(chance)`.
 - `rounding::AbstractBinRounding`: the bin rounding, `RoundHalfTowardZero()`, `RoundHalfDown()`, or `RoundHalfAwayFromZero()`.
+- `fill::AbstractFillRule`: the fill rule, which says when an order can trade: `FillAtAnyPrice()`,
+  `LimitPriceFill(tolerance)`, or `ChanceFill(chance)`.
 - `startcash::Float64`: the cash of a new player.
 - `startholdings::Int64`: the shares of a new player.
 - `steps::Int64`: the number of steps the market has run.
@@ -439,12 +560,15 @@ agree.
   of a new player depend only on the entry seed, its seat, and its step.
 - `turnoverrng::Xoshiro`: the turnover stream, which gives the draw for each seat that decides whether its
   player leaves under the exit rule `RandomTurnover(chance)`. The other exit rules do not draw from it.
+- `fillrng::Xoshiro`: the fill stream, which gives the draw for each order in a queue that decides whether
+  the order can trade in a step under the fill rule `ChanceFill(chance)`. The other fill rules do not draw from
+  it.
 
 The four fields `window`, `band`, `average`, and `spread` have one entry per seat, and a step uses an
 entry only where the player in the seat is price-sensitive.
 
 ### How to create one
-Call `build(MySocialMarketModel, (graph = graph, dealer = dealer, entrymix = mix, colors = 5, bins = 9, news = 0.01, patience = 5, activity = 0.1, windows = (10.0, 40.0), bands = (1.0, 2.0), cash = 1000.0, holdings = 10, exitrule = NoExit(), rounding = RoundHalfTowardZero(), reading = ReadIntentions(), seed = 1))`,
+Call `build(MySocialMarketModel, (graph = graph, dealer = dealer, entrymix = mix, colors = 5, bins = 9, news = 0.01, patience = 5, activity = 0.1, windows = (10.0, 40.0), bands = (1.0, 2.0), cash = 1000.0, holdings = 10, exitrule = NoExit(), rounding = RoundHalfTowardZero(), reading = ReadIntentions(), fill = FillAtAnyPrice(), seed = 1))`,
 defined in Factory.jl.
 """
 mutable struct MySocialMarketModel
@@ -469,6 +593,8 @@ mutable struct MySocialMarketModel
     # the queues -
     buyqueue::MyQueue{MyOrderModel} # Buy orders waiting to fill
     sellqueue::MyQueue{MyOrderModel} # Sell orders waiting to fill
+    waiting::Vector{Bool} # whether each seat has an order in a queue; always false under FillAtAnyPrice()
+    mayfill::Vector{Bool} # whether the order of each seat can trade in this step under ChanceFill(chance)
 
     # settings -
     news::Float64 # the chance of a random move of one color
@@ -483,10 +609,11 @@ mutable struct MySocialMarketModel
     average::Vector{Float64} # average price m of each player
     spread::Vector{Float64} # average distance σ of the price from m
 
-    # the entry mix, the exit rule, the bin rounding, and a new player's cash and shares -
+    # the entry mix, the exit rule, the bin rounding, the fill rule, and a new player's cash and shares -
     entrymix::MyEntryMixModel # the distribution from which a new player draws
     exitrule::AbstractExitRule # how players leave
     rounding::AbstractBinRounding # how the bin rounds a half
+    fill::AbstractFillRule # when an order can trade
     startcash::Float64 # a new player's cash
     startholdings::Int64 # a new player's shares
 
@@ -499,6 +626,7 @@ mutable struct MySocialMarketModel
     entryseed::UInt64 # the entry seed: each entry reseeds entryrng from it, its seat, and its step
     entryrng::Xoshiro # the draws of each new player
     turnoverrng::Xoshiro # the draws of the exit rule RandomTurnover
+    fillrng::Xoshiro # the draws of the fill rule ChanceFill
 
     # empty constructor: new() makes a market with no fields set; build(...) in Factory.jl fills them in -
     MySocialMarketModel() = new()

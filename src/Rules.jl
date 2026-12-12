@@ -251,8 +251,9 @@ minus one, with `B = div(policy.bins - 1, 2)`.
 ### Arguments
 - `policy::MyTraderPolicyModel`: the policy.
 - `s::Int64`: the own color, a middle color from `-K + 1` to `K - 1`, with
-  `K = div(policy.colors - 1, 2)`. A trader at either end of the ladder returns to color `0` and
-  uses no signal.
+  `K = div(policy.colors - 1, 2)`. A trader at either end of the ladder uses no signal: it returns to
+  color `0`, or, in a market with the fill rule `LimitPriceFill(tolerance)` or `ChanceFill(chance)`, stays at
+  its end while its order waits in a queue.
 - `b::Int64`: the bin, from `-B` to `B`.
 
 ### Returns

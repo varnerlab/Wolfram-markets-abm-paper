@@ -3,9 +3,10 @@
 #
 # The market of traders on a social graph: the price of the dealer, the entry of a new player into
 # a seat, the intentions that the players form in a step, the orders that the intentions become,
-# the players who leave, and the step that runs these parts in order. The market has one seat for
-# each trader of the social graph, and the player in a seat is the trader who trades from it. An
-# intention uses the one code of the package: Buy = 1, Hold = 0, Sell = -1.
+# when an order can trade under the fill rule of the market, the players who leave, and the step
+# that runs these parts in order. The market has one seat for each trader of the social graph, and
+# the player in a seat is the trader who trades from it. An intention uses the one code of the
+# package: Buy = 1, Hold = 0, Sell = -1.
 #
 # Public functions:
 #
@@ -18,10 +19,15 @@
 #   _enter!(market, i, t)                           puts a new player in seat i at step t
 #   _updatesocial!(market, orders, panic)           the new color and intention of each social player
 #   _updatepricesensitive!(market, orders, panic)   the new intention of each price-sensitive player
+#   _orderlimit(rule, side, price)                  the limit price of a new order under a fill rule
+#   _tiesplayer(rule)                               whether a fill rule ties a player to its one order
+#   _cancelpanicbuys!(market, panic)                cancels the Buy orders of the panic group, when a fill rule ties
 #   _placeorders!(market, orders, t)                turns the backed intentions of step t into orders
 #   _cancelorders!(market, t)                       cancels the orders that have waited too long
-#   _matchorders!(market)                           trades the Buy and Sell orders with each other
-#   _dealerfill!(market)                            the dealer fills the orders that are left
+#   _drawfills!(market)                             the draw of each order in a queue under ChanceFill(chance)
+#   _cantrade(rule, market, order, price)           whether an order can trade at a price under a fill rule
+#   _matchorders!(market)                           trades the Buy and Sell orders that can trade with each other
+#   _dealerfill!(market)                            the dealer fills the orders that are left and can trade
 #   _dropseatorders!(queue, leaving)                removes the orders of the players who leave
 #   _leavers!(rule, market, t, leaving)             marks the players who leave at the end of step t
 #   _seattraits(market, i)                          the four traits of the policy of the player in seat i
@@ -88,7 +94,9 @@ price-sensitive player. The new player starts with the cash `market.startcash`, 
 `market.lastcolors[i]` become `0`, so the followers of seat `i` read `0` in the next step, under either
 reading, and never the last intention or the last color of a player who left the seat. The entry `market.born[i]` records the step `t`. The moving average `market.average[i]` of the
 price starts at the dealer's price `P`, and the spread `market.spread[i]`, the average distance of the
-price from the moving average, starts at `0.01 ⋅ P`. The function does not change the two queues. This
+price from the moving average, starts at `0.01 ⋅ P`. The new player has no order in a queue: the entries
+`market.waiting[i]` and `market.mayfill[i]` become `false`. The function does not change the two queues;
+the function `step!(...)` removes the orders of the player who left after the new player enters. This
 helper is private to the market code; the market builder `build(MySocialMarketModel, ...)` calls it for
 every seat at step `0`.
 
@@ -155,6 +163,10 @@ function _enter!(market::MySocialMarketModel, i::Int64, t::Int64)::Nothing
     market.lastorders[i] = 0
     market.lastcolors[i] = 0
     market.born[i] = t
+
+    # a new player has no order in a queue, and no draw of the fill stream -
+    market.waiting[i] = false
+    market.mayfill[i] = false
 
     # the moving average starts at the dealer's price, and the spread at 1% of that price -
     price = dealerprice(market.dealer)
@@ -347,21 +359,28 @@ from `-K` to `K` and `K = div(market.number_of_colors - 1, 2)`:
 2. The bin: `neighborhoodbin(total, S ⋅ length(market.graph.followed[i]), B, market.rounding)`, with
    `B = div(market.number_of_bins - 1, 2)`, and with the largest shown value `S` equal to `1` under
    `ReadIntentions()` and to `K` under `ReadColors()`.
-3. The ladder: a player at the Sell end `-K` or the Buy end `K` returns to color `0`. A player at a
-   middle color `s`, from `-K + 1` to `K - 1`, moves by the signal `rulesignal(market.rules[i, s + K], bin, market.number_of_bins)`
-   of the base rule of that player for color `s`.
+3. The ladder: a player whose order waits in a queue, a seat with `market.waiting[i] == true`, keeps its
+   color, `K` or `-K`. Every other player at the Sell end `-K` or the Buy end `K` returns to color `0`. A
+   player at a middle color `s`, from `-K + 1` to `K - 1`, moves by the signal
+   `rulesignal(market.rules[i, s + K], bin, market.number_of_bins)` of the base rule of that player for
+   color `s`.
 4. News: one draw `u = rand(market.newsrng)`. With `ν = market.news`, the chance of news, the color moves
    one step up when `u < ν / 2` and one step down when `ν / 2 ≤ u < ν`, and is then kept inside `-K` to
-   `K`. News also moves a player who returns to color `0` from an end.
+   `K`. News also moves a player who returns to color `0` from an end. News does not move a player whose
+   order waits in a queue.
 5. Panic: the player in a seat of the panic group, a seat with `panic[i] == true`, moves to the Sell end
-   `-K`.
+   `-K`, whether or not its order waits in a queue.
 6. The function stores the color in `market.colors[i]` and writes the intention into `orders[i]`: Buy
-   (`1`) at color `K`, Sell (`-1`) at color `-K`, and Hold (`0`) at every other color.
+   (`1`) at color `K`, Sell (`-1`) at color `-K`, and Hold (`0`) at every other color. A player whose order
+   waits therefore keeps its intention too.
 
-Every seat takes its attention draws and its news draw, whatever player it holds, so that a run and its
-control use the same random numbers wherever the two runs agree. The player in a price-sensitive seat
-discards these draws, and the function leaves the color of that player and the entry of that seat in
-`orders` unchanged. This helper is private to the market code.
+Under the fill rule `FillAtAnyPrice()`, the market marks no seat as waiting, `market.waiting[i]` is `false` at
+every seat, and every player at an end returns to color `0`. Under `LimitPriceFill(tolerance)` and
+`ChanceFill(chance)`, a player at an end whose order has left its queue, or who placed no order, returns to
+color `0`. Every seat takes its attention draws and its news draw, whatever player it holds and whether or not
+its order waits, so that a run and its control use the same random numbers wherever the two runs agree. The
+player in a price-sensitive seat discards these draws, and the function leaves the color of that player and
+the entry of that seat in `orders` unchanged. This helper is private to the market code.
 
 ### Arguments
 - `market::MySocialMarketModel`: the market; the function changes `market.colors` and the two random
@@ -422,22 +441,28 @@ function _updatesocial!(market::MySocialMarketModel, orders::Vector{Int64}, pani
             # 2. the bin, from the sum and the largest sum that seat i can read, S times the number of traders it follows -
             bin = neighborhoodbin(total, S * length(followed), B, market.rounding)
 
-            # 3. the ladder: an end color returns to 0, and a middle color s moves by the signal of its base rule -
+            # 3. the ladder: a player whose order waits keeps its end color, every other end color returns to 0, and a
+            # middle color s moves by the signal of its base rule -
             s = market.colors[i] # the color of the player in seat i at the start of the step
             color = 0 # the new color
-            if (s == -K || s == K)
+            if (market.waiting[i] == true) # an order of the player waits in a queue: the player stays at its end
+                color = s
+            elseif (s == -K || s == K)
                 color = 0
             else
                 color = s + rulesignal(market.rules[i, s + K], bin, bins) # column s + K holds the base rule of color s
             end
 
-            # 4. news: one step up when u < news / 2, one step down when news / 2 ≤ u < news, kept between -K and K -
-            if (u < news / 2)
-                color = color + 1
-            elseif (u < news)
-                color = color - 1
+            # 4. news: one step up when u < news / 2, one step down when news / 2 ≤ u < news, kept between -K and K.
+            # The news does not move a player whose order waits -
+            if (market.waiting[i] == false)
+                if (u < news / 2)
+                    color = color + 1
+                elseif (u < news)
+                    color = color - 1
+                end
+                color = clamp(color, -K, K)
             end
-            color = clamp(color, -K, K)
 
             # 5. panic: a player in the panic group moves to the Sell end -
             if (panic !== nothing)
@@ -551,18 +576,187 @@ function _updatepricesensitive!(market::MySocialMarketModel, orders::Vector{Int6
 end
 
 """
+    _orderlimit(rule::AbstractFillRule, side::Int64, price::Float64) -> Float64
+
+Return the limit price of a new order under the fill rules `FillAtAnyPrice()` and `ChanceFill(chance)`:
+`Inf` for a Buy order and `-Inf` for a Sell order. Neither fill rule reads the limit price, so the order can
+trade at any price. The function `_placeorders!(...)` calls this helper once for each side in each step. This
+helper is private to the market code, and its other method covers the fill rule `LimitPriceFill(tolerance)`.
+
+### Arguments
+- `rule::AbstractFillRule`: the fill rule of the market, `FillAtAnyPrice()` or `ChanceFill(chance)`.
+- `side::Int64`: the side of the order, Buy (`1`) or Sell (`-1`).
+- `price::Float64`: the dealer's price when the order is placed, which these two fill rules do not use.
+
+### Returns
+- `Float64`: `Inf` for a Buy order, and `-Inf` for a Sell order.
+
+### Example
+```julia
+SocialGraphMarkets._orderlimit(FillAtAnyPrice(), 1, 100.0)   # Inf
+```
+"""
+function _orderlimit(rule::AbstractFillRule, side::Int64, price::Float64)::Float64
+
+    # a Buy order can pay any price, and a Sell order can take any price -
+    if (side == 1)
+        return Inf
+    else
+        return -Inf
+    end
+end
+
+"""
+    _orderlimit(rule::LimitPriceFill, side::Int64, price::Float64) -> Float64
+
+Return the limit price of a new order under the fill rule `LimitPriceFill(tolerance)`, with the dealer's
+price `price` when the order is placed: `price ⋅ (1 + rule.tolerance)` for a Buy order and
+`price ⋅ (1 - rule.tolerance)` for a Sell order. A Buy order then trades only at a price at or below its limit
+price, and a Sell order trades only at a price at or above its limit price. With the tolerance `Inf`, the limit
+price is `Inf` for a Buy order and `-Inf` for a Sell order. The function `_placeorders!(...)` calls this helper
+once for each side in each step. This helper is private to the market code.
+
+### Arguments
+- `rule::LimitPriceFill`: the fill rule of the market, with the tolerance `rule.tolerance`.
+- `side::Int64`: the side of the order, Buy (`1`) or Sell (`-1`).
+- `price::Float64`: the dealer's price when the order is placed.
+
+### Returns
+- `Float64`: the limit price of the order.
+
+### Example
+```julia
+SocialGraphMarkets._orderlimit(LimitPriceFill(0.01), -1, 100.0)   # 99.0: a Sell order trades at 99 or more
+```
+"""
+function _orderlimit(rule::LimitPriceFill, side::Int64, price::Float64)::Float64
+
+    # a Buy order pays at most the tolerance above the price, and a Sell order takes at least the tolerance below it -
+    if (side == 1)
+        return price * (1.0 + rule.tolerance)
+    else
+        return price * (1.0 - rule.tolerance)
+    end
+end
+
+"""
+    _tiesplayer(rule::FillAtAnyPrice) -> Bool
+
+Return whether the fill rule ties a player to its order, as the four rules of `AbstractFillRule` state:
+`false` under `FillAtAnyPrice()`. Under this fill rule, a player can hold several orders, the market marks no
+seat as waiting, and a social player at an end of the ladder returns to color `0` in the next step whether or
+not its order filled. This helper is private to the market code, and its other method covers the other two
+fill rules.
+
+### Arguments
+- `rule::FillAtAnyPrice`: the fill rule of the market.
+
+### Returns
+- `Bool`: `false`.
+
+### Example
+```julia
+SocialGraphMarkets._tiesplayer(FillAtAnyPrice())   # false
+```
+"""
+function _tiesplayer(rule::FillAtAnyPrice)::Bool
+
+    # every order can trade at any price, and no player waits with its order -
+    return false
+end
+
+"""
+    _tiesplayer(rule::AbstractFillRule) -> Bool
+
+Return whether the fill rule ties a player to its order, as the four rules of `AbstractFillRule` state:
+`true` under `LimitPriceFill(tolerance)` and `ChanceFill(chance)`. Under these two fill rules, a new order
+sets the entry `market.waiting[i]` of its seat `i` to `true`, the player places no new order while that order
+waits, and a social player with a waiting order stays at its end of the ladder. This helper is private to the
+market code.
+
+### Arguments
+- `rule::AbstractFillRule`: the fill rule of the market, `LimitPriceFill(tolerance)` or `ChanceFill(chance)`.
+
+### Returns
+- `Bool`: `true`.
+
+### Example
+```julia
+SocialGraphMarkets._tiesplayer(LimitPriceFill(0.002))   # true
+```
+"""
+function _tiesplayer(rule::AbstractFillRule)::Bool
+
+    # an order can fail to fill, and its player waits with it -
+    return true
+end
+
+"""
+    _cancelpanicbuys!(market::MySocialMarketModel, panic::BitVector) -> Int64
+
+Cancel the Buy orders of the players of the panic group, the seats with `panic[i] == true`, under the fill
+rules `LimitPriceFill(tolerance)` and `ChanceFill(chance)`. Under these two fill rules, a player has at most
+one order in the two queues and places no new order while that order waits, and a player of the panic group
+is forced to sell in this step, so its waiting Buy order would keep it from placing a Sell order. The function
+first sets `market.waiting[order.trader]` to `false` for each Buy order of the panic group, and then removes
+those orders with one pass over the buy queue (`_dropseatorders!(...)`), so the other orders keep their order
+of arrival. A Sell order of the panic group stays in the sell queue, and its player keeps waiting. The function
+`step!(...)` calls this helper after the intentions of the step and before the new orders are placed, and only
+under the two fill rules that tie a player to its order (`_tiesplayer(...)`); under `FillAtAnyPrice()`, the
+Buy orders of the panic group stay in the buy queue. This helper is private to the market code.
+
+### Arguments
+- `market::MySocialMarketModel`: the market; the function changes the buy queue and `market.waiting`.
+- `panic::BitVector`: the panic group, one entry per seat, `true` for a player who is forced to sell in this
+  step.
+
+### Returns
+- `Int64`: the number of Buy orders canceled.
+
+### Example
+```julia
+# market comes from build(MySocialMarketModel, ...) with fill = LimitPriceFill(0.002)
+panic = falses(length(market.cash));
+panic[7] = true;   # the player in seat 7 is forced to sell
+SocialGraphMarkets._cancelpanicbuys!(market, panic);   # 1 when the Buy order of seat 7 waits in the buy queue
+```
+"""
+function _cancelpanicbuys!(market::MySocialMarketModel, panic::BitVector)::Int64
+
+    # each player of the panic group whose Buy order leaves the buy queue no longer waits -
+    for order in market.buyqueue.items
+        if (panic[order.trader] == true)
+            market.waiting[order.trader] = false
+        end
+    end
+
+    # remove the Buy orders of the panic group with one pass over the buy queue, and return their number -
+    return _dropseatorders!(market.buyqueue, panic)
+end
+
+"""
     _placeorders!(market::MySocialMarketModel, orders::Vector{Int64}, t::Int64) -> NamedTuple
 
 Turn the intentions of step `t` into orders at the backs of the two queues. An order asks to buy or to sell
-one share. The function visits the seats in a random order, and for the player in seat `i`:
+one share, and carries the limit price that `_orderlimit(market.fill, side, P)` gives, where
+`P = dealerprice(market.dealer)` is the dealer's price before the fills of the step: `P ⋅ (1 + tolerance)` for
+a Buy order and `P ⋅ (1 - tolerance)` for a Sell order under the fill rule `LimitPriceFill(tolerance)`, and
+`Inf` (Buy) or `-Inf` (Sell) under `FillAtAnyPrice()` and `ChanceFill(chance)`. The function visits the seats
+in a random order, and for the player in seat `i`:
 
-1. A Buy intention (`1`) becomes the Buy order `MyOrderModel(i, 1, t)` at the back of `market.buyqueue`
-   when the player has the cash for one share at the dealer's price, `market.cash[i] >= P` with
-   `P = dealerprice(market.dealer)`.
-2. A Sell intention (`-1`) becomes the Sell order `MyOrderModel(i, -1, t)` at the back of
+1. A player whose order waits in a queue, a seat with `market.waiting[i] == true`, places no order, and its
+   intention is not counted as rejected. Under `FillAtAnyPrice()`, the market marks no seat as waiting.
+2. A Buy intention (`1`) becomes the Buy order `MyOrderModel(i, 1, t, L)`, with the limit price `L`, at the
+   back of `market.buyqueue` when the player has the cash for one share at the dealer's price,
+   `market.cash[i] >= P`.
+3. A Sell intention (`-1`) becomes the Sell order `MyOrderModel(i, -1, t, L)` at the back of
    `market.sellqueue` when the player owns at least one share, `market.holdings[i] >= 1`.
-3. A Buy or Sell intention that the player cannot back with cash or a share is rejected, and places no
+4. A Buy or Sell intention that the player cannot back with cash or a share is rejected, and places no
    order. A Hold intention (`0`) places no order.
+
+Under `LimitPriceFill(tolerance)` and `ChanceFill(chance)`, a new order sets `market.waiting[i]` to `true`,
+so the player places no second order while the first waits. Under `FillAtAnyPrice()`, the function leaves
+`market.waiting` unchanged, and a player can hold several orders.
 
 The random order of the visits is a Fisher-Yates shuffle of the `N` seats of the market, drawn from the
 random stream `market.orderrng`: for each position `k` from `N` down to `2`, one uniform draw picks a
@@ -574,15 +768,16 @@ the intention or the color of its player in the next step, whether or not the pl
 intention, unless the player leaves at the end of the step. This helper is private to the market code.
 
 ### Arguments
-- `market::MySocialMarketModel`: the market; the function changes the two queues and the random stream
-  `market.orderrng`.
+- `market::MySocialMarketModel`: the market; the function changes the two queues, `market.waiting`, and the
+  random stream `market.orderrng`.
 - `orders::Vector{Int64}`: the intentions of step `t`, one entry per seat: Buy (`1`), Hold (`0`), or
   Sell (`-1`).
 - `t::Int64`: the step, which each new order records.
 
 ### Returns
 - `NamedTuple`: the fields `buys`, the number of new Buy orders, `sells`, the number of new Sell orders,
-  and `rejected`, the number of Buy and Sell intentions that the players could not back.
+  and `rejected`, the number of Buy and Sell intentions that the players could not back. The intention of a
+  player whose order waits is not counted.
 
 ### Example
 ```julia
@@ -600,6 +795,11 @@ function _placeorders!(market::MySocialMarketModel, orders::Vector{Int64}, t::In
     sells = 0 # the new Sell orders
     rejected = 0 # the intentions that the players cannot back
 
+    # the fill rule: the limit prices of the new orders of this step, and whether a new order ties its player to it -
+    buylimit = _orderlimit(market.fill, 1, price) # the limit price of each new Buy order
+    selllimit = _orderlimit(market.fill, -1, price) # the limit price of each new Sell order
+    ties = _tiesplayer(market.fill) # true under LimitPriceFill(tolerance) and ChanceFill(chance)
+
     # shuffle the seats: for each position k from N down to 2, one uniform draw picks a position j from 1 to k,
     # and the seats at positions j and k swap places. The shuffle takes N - 1 draws, whatever the intentions are -
     visits = collect(1:N) # the seats in the order of the visits
@@ -610,22 +810,31 @@ function _placeorders!(market::MySocialMarketModel, orders::Vector{Int64}, t::In
         visits[j] = seat
     end
 
-    # visit the seats in the shuffled order: a Buy or a Sell intention becomes an order when the player can back it -
+    # visit the seats in the shuffled order: a Buy or a Sell intention becomes an order when the player can back it,
+    # and a player whose order waits places no order -
     for k in 1:N
         i = visits[k] # the seat of the k-th visit
-        if (orders[i] == 1) # a Buy intention needs the cash for one share at the dealer's price
-            if (market.cash[i] >= price)
-                push!(market.buyqueue, MyOrderModel(i, 1, t))
-                buys += 1
-            else
-                rejected += 1
-            end
-        elseif (orders[i] == -1) # a Sell intention needs one share to sell
-            if (market.holdings[i] >= 1)
-                push!(market.sellqueue, MyOrderModel(i, -1, t))
-                sells += 1
-            else
-                rejected += 1
+        if (market.waiting[i] == false) # no order of this player waits in a queue
+            if (orders[i] == 1) # a Buy intention needs the cash for one share at the dealer's price
+                if (market.cash[i] >= price)
+                    push!(market.buyqueue, MyOrderModel(i, 1, t, buylimit))
+                    buys += 1
+                    if (ties == true) # the player now waits with its order
+                        market.waiting[i] = true
+                    end
+                else
+                    rejected += 1
+                end
+            elseif (orders[i] == -1) # a Sell intention needs one share to sell
+                if (market.holdings[i] >= 1)
+                    push!(market.sellqueue, MyOrderModel(i, -1, t, selllimit))
+                    sells += 1
+                    if (ties == true) # the player now waits with its order
+                        market.waiting[i] = true
+                    end
+                else
+                    rejected += 1
+                end
             end
         end
     end
@@ -639,13 +848,16 @@ end
 
 Cancel the orders that have waited `market.patience` steps or more at step `t`. An order placed at step `s`
 is canceled at step `t` when `t - s >= market.patience`. The orders join each queue in the order of their
-steps, so the oldest orders are at the front of each queue. The function removes orders from the front of
-the buy queue until the front order has waited fewer than `market.patience` steps or the buy queue is
-empty, and then does the same for the sell queue. The cost grows in proportion to the number of orders
+steps, and an order that cannot trade keeps its place, so the oldest orders are at the front of each queue.
+The function removes orders from the front of the buy queue until the front order has waited fewer than
+`market.patience` steps or the buy queue is empty, and then does the same for the sell queue. Each canceled
+order sets `market.waiting[order.trader]` to `false`, so under the fill rules `LimitPriceFill(tolerance)` and
+`ChanceFill(chance)` its social player returns to color `0` in the next step. Under `FillAtAnyPrice()`, the
+entries of `market.waiting` are `false` already. The cost grows in proportion to the number of orders
 canceled. This helper is private to the market code.
 
 ### Arguments
-- `market::MySocialMarketModel`: the market; the function changes the two queues.
+- `market::MySocialMarketModel`: the market; the function changes the two queues and `market.waiting`.
 - `t::Int64`: the step.
 
 ### Returns
@@ -662,12 +874,14 @@ function _cancelorders!(market::MySocialMarketModel, t::Int64)::Int64
     # initialize -
     canceled = 0 # the orders canceled
 
-    # cancel from the front of the buy queue while the front order has waited patience steps or more -
+    # cancel from the front of the buy queue while the front order has waited patience steps or more; the player of a
+    # canceled order no longer waits -
     while (isempty(market.buyqueue) == false)
         if (t - peek(market.buyqueue).step < market.patience) # the front order is young enough, and so is every order behind it
             break
         end
-        popfirst!(market.buyqueue)
+        order = popfirst!(market.buyqueue)
+        market.waiting[order.trader] = false
         canceled += 1
     end
 
@@ -676,7 +890,8 @@ function _cancelorders!(market::MySocialMarketModel, t::Int64)::Int64
         if (t - peek(market.sellqueue).step < market.patience) # the front order is young enough, and so is every order behind it
             break
         end
-        popfirst!(market.sellqueue)
+        order = popfirst!(market.sellqueue)
+        market.waiting[order.trader] = false
         canceled += 1
     end
 
@@ -685,27 +900,185 @@ function _cancelorders!(market::MySocialMarketModel, t::Int64)::Int64
 end
 
 """
+    _drawfills!(market::MySocialMarketModel) -> Nothing
+
+Take the draws of the fill rule `ChanceFill(chance)` for the orders in the two queues. Under this fill rule,
+the function takes one uniform draw `u = rand(market.fillrng)` for each order of the buy queue, front first,
+and then for each order of the sell queue, and sets `market.mayfill[order.trader]` to `true` when
+`u < chance`, which happens with the chance `chance`, and to `false` otherwise. An order can then trade in
+this step only when the entry of its trader is `true` (`_cantrade(...)`). Under this fill rule, a player has
+at most one order in the two queues, so each entry belongs to one order. Under the fill rules
+`FillAtAnyPrice()` and `LimitPriceFill(tolerance)`, the function draws nothing and changes nothing. No other
+part of the market draws from the fill stream `market.fillrng`. The function `step!(...)` calls this helper
+after `_cancelorders!(...)` and before `_matchorders!(...)`, so the canceled orders take no draw and the new
+orders of the step take one. This helper is private to the market code.
+
+### Arguments
+- `market::MySocialMarketModel`: the market; under `ChanceFill(chance)`, the function changes
+  `market.mayfill` and the random stream `market.fillrng`.
+
+### Returns
+- `nothing`.
+
+### Example
+```julia
+# market comes from build(MySocialMarketModel, ...) with fill = ChanceFill(0.4), with orders in its queues
+SocialGraphMarkets._drawfills!(market);   # one draw for each order in the two queues
+```
+"""
+function _drawfills!(market::MySocialMarketModel)::Nothing
+
+    # only the fill rule ChanceFill(chance) draws; under the other two fill rules the function does nothing -
+    rule = market.fill # the fill rule of the market
+    if (rule isa ChanceFill)
+
+        # one draw for each order of the buy queue, front first: the order can trade when its draw is below the chance -
+        for order in market.buyqueue.items
+            if (rand(market.fillrng) < rule.chance)
+                market.mayfill[order.trader] = true
+            else
+                market.mayfill[order.trader] = false
+            end
+        end
+
+        # then one draw for each order of the sell queue, front first -
+        for order in market.sellqueue.items
+            if (rand(market.fillrng) < rule.chance)
+                market.mayfill[order.trader] = true
+            else
+                market.mayfill[order.trader] = false
+            end
+        end
+    end
+
+    # return nothing: the function changes the market in place -
+    return nothing
+end
+
+"""
+    _cantrade(rule::FillAtAnyPrice, market::MySocialMarketModel, order::MyOrderModel, price::Float64) -> Bool
+
+Return whether `order` can trade at the price `price` under the fill rule `FillAtAnyPrice()`: always `true`,
+because every order can trade at any price. The functions `_matchorders!(...)` and `_dealerfill!(...)` call
+this helper for each order they look at. This helper is private to the market code, and each of the other two
+fill rules has its own method.
+
+### Arguments
+- `rule::FillAtAnyPrice`: the fill rule of the market.
+- `market::MySocialMarketModel`: the market; the function does not change it.
+- `order::MyOrderModel`: the order.
+- `price::Float64`: the price of the trade: the dealer's price for a trade between two players, or the
+  dealer's price for one share for a fill by the dealer.
+
+### Returns
+- `Bool`: `true`.
+
+### Example
+```julia
+# market comes from build(MySocialMarketModel, ...) with fill = FillAtAnyPrice()
+SocialGraphMarkets._cantrade(market.fill, market, MyOrderModel(7, 1, 12, Inf), 250.0)   # true
+```
+"""
+function _cantrade(rule::FillAtAnyPrice, market::MySocialMarketModel, order::MyOrderModel, price::Float64)::Bool
+
+    # every order can trade at any price -
+    return true
+end
+
+"""
+    _cantrade(rule::LimitPriceFill, market::MySocialMarketModel, order::MyOrderModel, price::Float64) -> Bool
+
+Return whether `order` can trade at the price `price` under the fill rule `LimitPriceFill(tolerance)`: a Buy
+order can trade when the price is at or below its limit price, `order.limit >= price`, and a Sell order can
+trade when the price is at or above its limit price, `order.limit <= price`. The functions
+`_matchorders!(...)` and `_dealerfill!(...)` call this helper for each order they look at. This helper is
+private to the market code.
+
+### Arguments
+- `rule::LimitPriceFill`: the fill rule of the market.
+- `market::MySocialMarketModel`: the market; the function does not change it.
+- `order::MyOrderModel`: the order, with its limit price `order.limit`.
+- `price::Float64`: the price of the trade: the dealer's price for a trade between two players, or the
+  dealer's price for one share for a fill by the dealer.
+
+### Returns
+- `Bool`: `true` when the price is inside the limit price of the order.
+
+### Example
+```julia
+# market comes from build(MySocialMarketModel, ...) with fill = LimitPriceFill(0.01)
+SocialGraphMarkets._cantrade(market.fill, market, MyOrderModel(7, -1, 12, 99.0), 99.7)   # true: 99.7 ≥ 99
+```
+"""
+function _cantrade(rule::LimitPriceFill, market::MySocialMarketModel, order::MyOrderModel, price::Float64)::Bool
+
+    # a Buy order trades at or below its limit price, and a Sell order at or above its limit price -
+    if (order.side == 1)
+        return (order.limit >= price)
+    else
+        return (order.limit <= price)
+    end
+end
+
+"""
+    _cantrade(rule::ChanceFill, market::MySocialMarketModel, order::MyOrderModel, price::Float64) -> Bool
+
+Return whether `order` can trade in this step under the fill rule `ChanceFill(chance)`: the entry
+`market.mayfill[order.trader]`, which the draw of the order in this step set (`_drawfills!(...)`). The price
+`price` does not matter under this fill rule. The functions `_matchorders!(...)` and `_dealerfill!(...)` call
+this helper for each order they look at. This helper is private to the market code.
+
+### Arguments
+- `rule::ChanceFill`: the fill rule of the market.
+- `market::MySocialMarketModel`: the market; the function does not change it.
+- `order::MyOrderModel`: the order.
+- `price::Float64`: the price of the trade, which this fill rule does not use.
+
+### Returns
+- `Bool`: `true` when the draw of the order in this step was below the chance of the fill rule.
+
+### Example
+```julia
+# market comes from build(MySocialMarketModel, ...) with fill = ChanceFill(0.4), after _drawfills!(market)
+SocialGraphMarkets._cantrade(market.fill, market, peek(market.buyqueue), 100.0)   # the draw of the front Buy order
+```
+"""
+function _cantrade(rule::ChanceFill, market::MySocialMarketModel, order::MyOrderModel, price::Float64)::Bool
+
+    # the draw of this step decides, whatever the price -
+    return market.mayfill[order.trader]
+end
+
+"""
     _matchorders!(market::MySocialMarketModel) -> NamedTuple
 
-Trade the Buy orders and the Sell orders at the fronts of the two queues with each other, one pair at a time,
-until one of the two queues is empty. Each trade is one share at the dealer's price
-`P = dealerprice(market.dealer)`, which the buyer pays to the seller. A trade between two players does not
-change the dealer, so the price `P` stays fixed while the orders match. For the Buy order at the front of
-the buy queue and the Sell order at the front of the sell queue:
+Trade the Buy orders and the Sell orders of the two queues with each other, one pair at a time, in their order
+of arrival. Each trade is one share at the dealer's price `P = dealerprice(market.dealer)`, which the buyer
+pays to the seller. A trade between two players does not change the dealer, so the price `P` stays fixed
+while the orders match. The function goes through the two queues front first. An order that cannot trade at
+the price `P` under the fill rule of the market, an order with `_cantrade(market.fill, market, order, P) ==
+false`, is passed over and keeps its place in its queue. Under `FillAtAnyPrice()`, every order can trade, so
+the orders at the fronts of the two queues trade. For the first Buy order and the first Sell order that can
+trade:
 
 1. A trader does not trade with itself. When the two orders belong to the same trader, the older order is
-   canceled; the Buy order is canceled when the two orders have the same step.
+   canceled; the Buy order is canceled when the two orders have the same step. Only under `FillAtAnyPrice()`
+   can a trader hold two orders.
 2. When the buyer no longer has the cash `P`, the Buy order is removed and counted as rejected.
 3. When the seller no longer owns a share, the Sell order is removed and counted as rejected.
 4. Otherwise both orders are removed, and the buyer pays `P` to the seller for one share.
 
-A player can lose cash or shares after it places an order, so checks 2 and 3 run again at the time of the
-trade. Each pass removes at least one order, so the cost grows in proportion to the number of orders
-handled. This helper is private to the market code.
+The function stops at the end of either queue. A player can lose cash or shares after it places an order, and
+the price can move, so checks 2 and 3 run again at the time of the trade. Every order that leaves a queue sets
+`market.waiting[order.trader]` to `false`, so under the fill rules `LimitPriceFill(tolerance)` and
+`ChanceFill(chance)` its social player returns to color `0` in the next step. The function makes one pass over
+each queue: the kept orders move forward to the first free places, in their order of arrival, and each queue
+is then cut after its last kept order, so the cost grows in proportion to the number of orders in the two
+queues. This helper is private to the market code.
 
 ### Arguments
-- `market::MySocialMarketModel`: the market; the function changes the two queues, `market.cash`, and
-  `market.holdings`.
+- `market::MySocialMarketModel`: the market; the function changes the two queues, `market.cash`,
+  `market.holdings`, and `market.waiting`.
 
 ### Returns
 - `NamedTuple`: the fields `matched`, the number of pairs of orders that traded, `canceled`, the number of
@@ -723,38 +1096,71 @@ function _matchorders!(market::MySocialMarketModel)::NamedTuple
 
     # initialize -
     price = dealerprice(market.dealer) # the price of every trade; a trade between players leaves the dealer alone
+    rule = market.fill # the fill rule, which says whether an order can trade at the price
+    buys = market.buyqueue.items # the stored Buy orders, the front of the buy queue first
+    sells = market.sellqueue.items # the stored Sell orders, the front of the sell queue first
+    b = 1 # the place of the next Buy order to look at
+    s = 1 # the place of the next Sell order to look at
+    keptbuys = 0 # the Buy orders kept so far; the next kept Buy order moves to place keptbuys + 1
+    keptsells = 0 # the Sell orders kept so far; the next kept Sell order moves to place keptsells + 1
     matched = 0 # the pairs of orders that traded
     canceled = 0 # the orders canceled because a trader's own orders met
     rejected = 0 # the orders whose traders can no longer back them
 
-    # trade the orders at the fronts of the two queues until one queue is empty -
-    while (isempty(market.buyqueue) == false && isempty(market.sellqueue) == false)
-        buy = peek(market.buyqueue) # the Buy order at the front of the buy queue
-        sell = peek(market.sellqueue) # the Sell order at the front of the sell queue
+    # go through the two queues front first, until the end of one queue -
+    while (b <= length(buys) && s <= length(sells))
+        buy = buys[b] # the next Buy order
+        sell = sells[s] # the next Sell order
 
-        if (buy.trader == sell.trader) # 1. a trader does not trade with itself: cancel the older order
+        if (_cantrade(rule, market, buy, price) == false) # the Buy order cannot trade at the price: it keeps its place
+            keptbuys += 1
+            buys[keptbuys] = buy
+            b += 1
+        elseif (_cantrade(rule, market, sell, price) == false) # the Sell order cannot trade at the price: it keeps its place
+            keptsells += 1
+            sells[keptsells] = sell
+            s += 1
+        elseif (buy.trader == sell.trader) # 1. a trader does not trade with itself: cancel the older order
             if (buy.step <= sell.step) # the Buy order is the older one, or the two orders have the same step
-                popfirst!(market.buyqueue)
+                market.waiting[buy.trader] = false
+                b += 1
             else # the Sell order is the older one
-                popfirst!(market.sellqueue)
+                market.waiting[sell.trader] = false
+                s += 1
             end
             canceled += 1
         elseif (market.cash[buy.trader] < price) # 2. the buyer cannot pay: remove the Buy order
-            popfirst!(market.buyqueue)
+            market.waiting[buy.trader] = false
+            b += 1
             rejected += 1
         elseif (market.holdings[sell.trader] < 1) # 3. the seller has no share: remove the Sell order
-            popfirst!(market.sellqueue)
+            market.waiting[sell.trader] = false
+            s += 1
             rejected += 1
-        else # 4. the buyer pays the seller for one share
-            popfirst!(market.buyqueue)
-            popfirst!(market.sellqueue)
+        else # 4. the buyer pays the seller for one share, and both orders leave their queues
             market.cash[buy.trader] = market.cash[buy.trader] - price
             market.holdings[buy.trader] = market.holdings[buy.trader] + 1
             market.cash[sell.trader] = market.cash[sell.trader] + price
             market.holdings[sell.trader] = market.holdings[sell.trader] - 1
+            market.waiting[buy.trader] = false
+            market.waiting[sell.trader] = false
+            b += 1
+            s += 1
             matched += 1
         end
     end
+
+    # the orders not looked at keep their places, behind the kept orders, and each vector is cut after its last kept order -
+    for k in b:length(buys)
+        keptbuys += 1
+        buys[keptbuys] = buys[k]
+    end
+    resize!(buys, keptbuys)
+    for k in s:length(sells)
+        keptsells += 1
+        sells[keptsells] = sells[k]
+    end
+    resize!(sells, keptsells)
 
     # return the counts of this step -
     return (matched = matched, canceled = canceled, rejected = rejected)
@@ -764,28 +1170,35 @@ end
     _dealerfill!(market::MySocialMarketModel) -> NamedTuple
 
 Let the dealer fill the orders that are left in the two queues, one share at a time, up to
-`market.dealer.limit` filled orders in a step, counted over Buy and Sell orders together. The dealer takes
-the order at the front of the buy queue while the buy queue holds orders, and then the order at the front
-of the sell queue. Each fill keeps the product `W ⋅ Q` of the dealer's cash `W` and the dealer's shares `Q`
-fixed:
+`market.dealer.limit` filled orders in a step, counted over Buy and Sell orders together. The dealer goes
+through the buy queue, front first, and then through the sell queue, front first. The dealer never sells its
+last share: when the dealer holds fewer than `2` shares, it stops filling orders for the step before it looks
+at the next Buy order, and that order and every order behind it in the two queues stay in their queues. For
+each order, the dealer's price for one share keeps the product `W ⋅ Q` of the dealer's cash `W` and the
+dealer's shares `Q` fixed: `W / (Q - 1)` for a Buy order and `W / (Q + 1)` for a Sell order. An order that
+cannot trade at that price under the fill rule of the market, an order with
+`_cantrade(market.fill, market, order, price) == false`, is passed over and keeps its place in its queue.
+Under `FillAtAnyPrice()`, every order can trade. For an order that can trade:
 
 1. A Buy order: the dealer sells one share for `W / (Q - 1)`, and then holds `Q - 1` shares and the cash
-   `W + W / (Q - 1)`. The dealer never sells its last share: when the dealer holds fewer than `2` shares,
-   it stops filling orders for the step, and the Buy order stays at the front of the buy queue. When the
-   buyer does not have the cash `W / (Q - 1)`, the Buy order is removed and counted as rejected.
+   `W + W / (Q - 1)`. When the buyer does not have the cash `W / (Q - 1)`, the Buy order is removed and
+   counted as rejected.
 2. A Sell order: the dealer buys one share for `W / (Q + 1)`, and then holds `Q + 1` shares and the cash
    `W - W / (Q + 1)`. When the seller no longer owns a share, the Sell order is removed and counted as
    rejected.
 
-A rejected order does not count toward the limit. The product `W ⋅ Q` stays fixed, so the dealer's price
-`W / Q = (W ⋅ Q) / Q²` depends only on the dealer's shares: after a net sale of `x` shares, the price is
-`P ⋅ (Q / (Q - x))²`, where `P` and `Q` are the price and the shares before the fills. Each pass removes
-an order or ends the fills, so the cost grows in proportion to the number of orders handled. This helper
-is private to the market code.
+A rejected order does not count toward the limit. Every order that leaves a queue sets
+`market.waiting[order.trader]` to `false`, so under the fill rules `LimitPriceFill(tolerance)` and
+`ChanceFill(chance)` its social player returns to color `0` in the next step. The product `W ⋅ Q` stays fixed,
+so the dealer's price `W / Q = (W ⋅ Q) / Q²` depends only on the dealer's shares: after a net sale of `x`
+shares, the price is `P ⋅ (Q / (Q - x))²`, where `P` and `Q` are the price and the shares before the fills.
+The function makes one pass over each queue, or less when it stops, and the kept orders stay in their order of
+arrival, so the cost grows in proportion to the number of orders in the two queues. This helper is private to
+the market code.
 
 ### Arguments
 - `market::MySocialMarketModel`: the market; the function changes the two queues, `market.cash`,
-  `market.holdings`, and the cash and the shares of `market.dealer`.
+  `market.holdings`, `market.waiting`, and the cash and the shares of `market.dealer`.
 
 ### Returns
 - `NamedTuple`: the fields `net`, the number of shares the dealer sold to traders minus the number it bought
@@ -803,51 +1216,87 @@ function _dealerfill!(market::MySocialMarketModel)::NamedTuple
 
     # initialize -
     dealer = market.dealer # the dealer
+    rule = market.fill # the fill rule, which says whether an order can trade at the dealer's price for one share
     net = 0 # the shares the dealer sells: one for each Buy order it fills, minus one for each Sell order
     filled = 0 # the orders the dealer has filled in this step
     rejected = 0 # the orders whose traders can no longer back them
+    stopped = false # true when the dealer holds fewer than 2 shares and stops filling for this step
 
-    # fill one order at a time, up to limit filled orders -
-    while (filled < dealer.limit)
-        if (isempty(market.buyqueue) == false) # a Buy order: the dealer sells one share
+    # 1. the buy queue, front first, until the dealer has filled limit orders or stops for this step -
+    buys = market.buyqueue.items # the stored Buy orders, the front of the buy queue first
+    kept = 0 # the Buy orders kept so far; the next kept Buy order moves to place kept + 1
+    b = 1 # the place of the next Buy order to look at
+    while (b <= length(buys) && filled < dealer.limit)
 
-            # the dealer never sells its last share: with fewer than 2 shares, it stops filling for this step -
-            if (dealer.shares - 1.0 < 1.0)
-                break
-            end
+        # the dealer never sells its last share: with fewer than 2 shares, it stops filling for this step -
+        if (dealer.shares - 1.0 < 1.0)
+            stopped = true
+            break
+        end
 
-            # the price of one share keeps W ⋅ Q fixed: W / (Q - 1) -
-            order = popfirst!(market.buyqueue) # the Buy order at the front
-            fillprice = dealer.cash / (dealer.shares - 1.0)
-            if (market.cash[order.trader] < fillprice) # the buyer cannot pay: the order is rejected
-                rejected += 1
-            else # the buyer pays the dealer for one share
-                market.cash[order.trader] = market.cash[order.trader] - fillprice
-                market.holdings[order.trader] = market.holdings[order.trader] + 1
-                dealer.cash = dealer.cash + fillprice
-                dealer.shares = dealer.shares - 1.0
-                net += 1
-                filled += 1
-            end
-        elseif (isempty(market.sellqueue) == false) # a Sell order: the dealer buys one share
+        # the price of one share keeps W ⋅ Q fixed: W / (Q - 1) -
+        order = buys[b] # the next Buy order
+        b += 1
+        fillprice = dealer.cash / (dealer.shares - 1.0)
+        if (_cantrade(rule, market, order, fillprice) == false) # the order cannot trade at this price: it keeps its place
+            kept += 1
+            buys[kept] = order
+        elseif (market.cash[order.trader] < fillprice) # the buyer cannot pay: the order is rejected
+            market.waiting[order.trader] = false
+            rejected += 1
+        else # the buyer pays the dealer for one share
+            market.cash[order.trader] = market.cash[order.trader] - fillprice
+            market.holdings[order.trader] = market.holdings[order.trader] + 1
+            dealer.cash = dealer.cash + fillprice
+            dealer.shares = dealer.shares - 1.0
+            market.waiting[order.trader] = false
+            net += 1
+            filled += 1
+        end
+    end
 
-            # the seller needs a share; the price of one share keeps W ⋅ Q fixed: W / (Q + 1) -
-            order = popfirst!(market.sellqueue) # the Sell order at the front
-            if (market.holdings[order.trader] < 1) # the seller has no share: the order is rejected
+    # the Buy orders not looked at keep their places, behind the kept orders, and the vector is cut after the last one -
+    for k in b:length(buys)
+        kept += 1
+        buys[kept] = buys[k]
+    end
+    resize!(buys, kept)
+
+    # 2. the sell queue, front first, until the dealer has filled limit orders, unless the dealer has stopped -
+    sells = market.sellqueue.items # the stored Sell orders, the front of the sell queue first
+    kept = 0 # the Sell orders kept so far; the next kept Sell order moves to place kept + 1
+    s = 1 # the place of the next Sell order to look at
+    if (stopped == false)
+        while (s <= length(sells) && filled < dealer.limit)
+
+            # the price of one share keeps W ⋅ Q fixed: W / (Q + 1) -
+            order = sells[s] # the next Sell order
+            s += 1
+            fillprice = dealer.cash / (dealer.shares + 1.0)
+            if (_cantrade(rule, market, order, fillprice) == false) # the order cannot trade at this price: it keeps its place
+                kept += 1
+                sells[kept] = order
+            elseif (market.holdings[order.trader] < 1) # the seller has no share: the order is rejected
+                market.waiting[order.trader] = false
                 rejected += 1
             else # the dealer pays the seller for one share
-                fillprice = dealer.cash / (dealer.shares + 1.0)
                 market.cash[order.trader] = market.cash[order.trader] + fillprice
                 market.holdings[order.trader] = market.holdings[order.trader] - 1
                 dealer.cash = dealer.cash - fillprice
                 dealer.shares = dealer.shares + 1.0
+                market.waiting[order.trader] = false
                 net -= 1
                 filled += 1
             end
-        else # both queues are empty
-            break
         end
     end
+
+    # the Sell orders not looked at keep their places, behind the kept orders, and the vector is cut after the last one -
+    for k in s:length(sells)
+        kept += 1
+        sells[kept] = sells[k]
+    end
+    resize!(sells, kept)
 
     # return the counts of this step -
     return (net = net, filled = filled, rejected = rejected)
@@ -1240,13 +1689,19 @@ Run step `t` of the market. A step has eight parts, in this order:
    their last intentions in `market.lastorders` under `ReadIntentions()`, or from their last colors in
    `market.lastcolors` under `ReadColors()` (`_updatesocial!(...)`).
 2. Each price-sensitive player forms its intention from the dealer's price (`_updatepricesensitive!(...)`).
-3. Each Buy or Sell intention that the player can back with cash or a share becomes an order at the back of
-   the buy queue or the sell queue, with the seats visited in a random order (`_placeorders!(...)`).
-4. The orders that have waited `market.patience` steps or more are canceled (`_cancelorders!(...)`).
-5. The Buy orders and the Sell orders at the fronts of the two queues trade with each other at the dealer's
-   price (`_matchorders!(...)`).
-6. The dealer fills up to `market.dealer.limit` of the orders that are left, and the dealer's price moves
-   (`_dealerfill!(...)`).
+3. Under the fill rules `LimitPriceFill(tolerance)` and `ChanceFill(chance)`, the Buy order of each player of
+   the panic group that waits in the buy queue is canceled (`_cancelpanicbuys!(...)`). Then each Buy or Sell
+   intention that the player can back with cash or a share becomes an order at the back of the buy queue or
+   the sell queue, with the seats visited in a random order, except that under those two fill rules a player
+   whose order waits places no new order (`_placeorders!(...)`).
+4. The orders that have waited `market.patience` steps or more are canceled (`_cancelorders!(...)`). Under
+   the fill rule `ChanceFill(chance)`, each order left in the two queues then takes one draw from the fill
+   stream `market.fillrng` that says whether it can trade in this step (`_drawfills!(...)`).
+5. The Buy orders and the Sell orders that can trade at the dealer's price under the fill rule
+   `market.fill` trade with each other in their order of arrival, and the other orders keep their places
+   (`_matchorders!(...)`). Under `FillAtAnyPrice()`, the orders at the fronts of the two queues trade.
+6. The dealer fills up to `market.dealer.limit` of the orders that are left and can trade at the dealer's
+   price for one share, and the dealer's price moves (`_dealerfill!(...)`).
 7. The intentions of this step become `market.lastorders`, and the shown colors of this step become
    `market.lastcolors`: the color of a social player and `K` times the intention of a price-sensitive
    player, with `K = div(market.number_of_colors - 1, 2)`. The players read one of the two in the next step,
@@ -1260,11 +1715,17 @@ Run step `t` of the market. A step has eight parts, in this order:
    `RandomTurnover(chance)`, the player in each seat with the chance `chance`. Then the function goes
    through the players who leave in seat order: it adds an entry for the player in seat `i` to each column
    of `leaverlog` (`_logleaver!(...)`), when a log is given, and then puts a new player in seat `i` with
-   `_enter!(market, i, t)`, which sets `market.lastorders[i]` and `market.lastcolors[i]` to `0`.
-   Last, the orders of the players who left are removed from the two queues (`_dropseatorders!(...)`).
+   `_enter!(market, i, t)`, which sets `market.lastorders[i]` and `market.lastcolors[i]` to `0` and
+   `market.waiting[i]` to `false`. Last, the orders of the players who left are removed from the two queues
+   (`_dropseatorders!(...)`).
 
 The player in each seat of the panic group, a seat with `panic[i] == true`, intends to sell in this step,
-social or price-sensitive. A player who leaves takes its cash and its shares out of the market, and a new
+social or price-sensitive. Under the fill rule `FillAtAnyPrice()`, every social player at an end of the
+ladder returns to color `0` in the next step. Under `LimitPriceFill(tolerance)` and `ChanceFill(chance)`, a
+player has at most one order in the two queues, and a social player whose order waits stays at its end of the
+ladder until the order fills, is rejected, or is canceled (the four rules of `AbstractFillRule`). Each order
+that leaves a queue, and each new player, sets the entry `market.waiting[i]` of its seat to `false`. A player
+who leaves takes its cash and its shares out of the market, and a new
 player brings the starting cash and the starting shares in, so the total cash and the total shares of the
 players and the dealer stay fixed only in a closed market. A new player starts with a Hold intention in
 `market.lastorders` and with the shown color `0` in `market.lastcolors`, and the followers of its seat read
@@ -1310,10 +1771,14 @@ the new player enters:
       the dealer bought more shares than it sold.
     - `filled`: the number of orders the dealer filled.
     - `canceled`: the number of orders canceled, for waiting `market.patience` steps or more, because a
-      player's own Buy and Sell orders met, or because the player who placed them left.
+      player's own Buy and Sell orders met, because the player who placed them left, or, under
+      `LimitPriceFill(tolerance)` and `ChanceFill(chance)`, because a player of the panic group lost its Buy
+      order.
     - `rejected`: the number of intentions and orders that the players could not back with cash or a share,
       at placing, at matching, and at the dealer's fills.
     - `buyqueue` and `sellqueue`: the number of orders still waiting in each queue at the end of the step.
+      Under `LimitPriceFill(tolerance)` and `ChanceFill(chance)`, a player has at most one order in the two
+      queues, so the two numbers count the players whose orders wait.
     - `left`: the number of players who left at the end of the step.
 
 ### Throws
@@ -1345,22 +1810,32 @@ function step!(market::MySocialMarketModel, t::Int64; panic::Union{Nothing, BitV
     orders = zeros(Int64, N) # the intention of each player in this step: 1 Buy, 0 Hold, -1 Sell
     leaving = falses(N) # true for each seat whose player leaves at the end of this step
 
-    # 1. each social player forms its new color and its intention from the intentions of the last step -
+    # 1. each social player forms its new color and its intention from the shown values of the last step -
     _updatesocial!(market, orders, panic)
 
     # 2. each price-sensitive player forms its intention from the dealer's price -
     _updatepricesensitive!(market, orders, panic)
 
-    # 3. the intentions that the players can back become orders at the backs of the two queues -
+    # 3. under a fill rule that ties a player to its order, each player of the panic group loses its waiting Buy order -
+    forced = 0 # the Buy orders of the panic group that are canceled
+    if (panic !== nothing)
+        if (_tiesplayer(market.fill) == true)
+            forced = _cancelpanicbuys!(market, panic)
+        end
+    end
+
+    # then the intentions that the players can back become orders at the backs of the two queues -
     placed = _placeorders!(market, orders, t)
 
-    # 4. cancel the orders that have waited patience steps or more -
+    # 4. cancel the orders that have waited patience steps or more, and then, under ChanceFill(chance), take the draw
+    # of each order that is left -
     expired = _cancelorders!(market, t)
+    _drawfills!(market)
 
-    # 5. the Buy orders and the Sell orders at the fronts of the two queues trade with each other -
+    # 5. the Buy orders and the Sell orders that can trade at the dealer's price trade with each other -
     matches = _matchorders!(market)
 
-    # 6. the dealer fills the orders that are left, and its price moves -
+    # 6. the dealer fills the orders that are left and can trade, and its price moves -
     fills = _dealerfill!(market)
     price = dealerprice(market.dealer) # the price after the fills; leaving and entering do not change it
 
@@ -1410,7 +1885,7 @@ function step!(market::MySocialMarketModel, t::Int64; panic::Union{Nothing, BitV
 
     # return what happened in this step -
     return (price = price, buys = placed.buys, sells = placed.sells, matched = matches.matched, dealer = fills.net,
-        filled = fills.filled, canceled = expired + matches.canceled + dropped,
+        filled = fills.filled, canceled = forced + expired + matches.canceled + dropped,
         rejected = placed.rejected + matches.rejected + fills.rejected,
         buyqueue = length(market.buyqueue), sellqueue = length(market.sellqueue), left = left)
 end

@@ -105,10 +105,10 @@ end
     market = smallmarket(exitrule = ExitWhenEmpty(), mix = (lean = 0.0, conformity = 0.0, hold = 1000.0, pricesensitive = 0.0))   # every rule is all Hold
     market.news = 0.0                                                     # no player forms a Buy or Sell intention
     for i in 101:200
-        push!(market.buyqueue, MyOrderModel(i, 1, 0))                     # more Buy orders than the dealer fills in one step
+        push!(market.buyqueue, MyOrderModel(i, 1, 0, Inf))                     # more Buy orders than the dealer fills in one step
     end
     for k in 1:3
-        push!(market.buyqueue, MyOrderModel(5, 1, 0))                     # three Buy orders of the player in seat 5, at the back
+        push!(market.buyqueue, MyOrderModel(5, 1, 0, Inf))                     # three Buy orders of the player in seat 5, at the back
     end
     market.holdings[5] = 0                                                # the player in seat 5 owns no share and leaves after step 1
     result = step!(market, 1)

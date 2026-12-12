@@ -69,20 +69,20 @@ end
     market.holdings[7] = 0
     placed = SocialGraphMarkets._placeorders!(market, orders, 1)
     @test placed == (buys = 1, sells = 0, rejected = 2)
-    @test market.buyqueue.items == [MyOrderModel(6, 1, 1)] && isempty(market.sellqueue)
+    @test market.buyqueue.items == [MyOrderModel(6, 1, 1, Inf)] && isempty(market.sellqueue)
 
     # matching: a buyer who can no longer pay the dealer's price is removed, and the Sell order waits -
     market = smallmarket()
-    push!(market.buyqueue, MyOrderModel(1, 1, 1))
-    push!(market.sellqueue, MyOrderModel(2, -1, 1))
+    push!(market.buyqueue, MyOrderModel(1, 1, 1, Inf))
+    push!(market.sellqueue, MyOrderModel(2, -1, 1, -Inf))
     market.cash[1] = 50.0
     result = SocialGraphMarkets._matchorders!(market)
     @test result == (matched = 0, canceled = 0, rejected = 1)
-    @test isempty(market.buyqueue) && market.sellqueue.items == [MyOrderModel(2, -1, 1)]
+    @test isempty(market.buyqueue) && market.sellqueue.items == [MyOrderModel(2, -1, 1, -Inf)]
 
     # the dealer: a buyer with exactly the dealer's price cannot pay the fill price W / (Q - 1), which is higher -
     market = smallmarket()
-    push!(market.buyqueue, MyOrderModel(3, 1, 1))
+    push!(market.buyqueue, MyOrderModel(3, 1, 1, Inf))
     market.cash[3] = 100.0
     filled = SocialGraphMarkets._dealerfill!(market)
     @test filled == (net = 0, filled = 0, rejected = 1)
@@ -91,15 +91,15 @@ end
 
 @testset "an old order is canceled" begin
     market = smallmarket()                                  # patience is 5 steps
-    push!(market.buyqueue, MyOrderModel(1, 1, 1))
-    push!(market.buyqueue, MyOrderModel(2, 1, 3))
-    push!(market.sellqueue, MyOrderModel(3, -1, 2))
-    push!(market.sellqueue, MyOrderModel(4, -1, 4))
+    push!(market.buyqueue, MyOrderModel(1, 1, 1, Inf))
+    push!(market.buyqueue, MyOrderModel(2, 1, 3, Inf))
+    push!(market.sellqueue, MyOrderModel(3, -1, 2, -Inf))
+    push!(market.sellqueue, MyOrderModel(4, -1, 4, -Inf))
     @test SocialGraphMarkets._cancelorders!(market, 5) == 0   # the oldest order has waited 4 steps
     @test SocialGraphMarkets._cancelorders!(market, 6) == 1   # the Buy order of step 1 has waited 5 steps
-    @test market.buyqueue.items == [MyOrderModel(2, 1, 3)] && length(market.sellqueue) == 2
+    @test market.buyqueue.items == [MyOrderModel(2, 1, 3, Inf)] && length(market.sellqueue) == 2
     @test SocialGraphMarkets._cancelorders!(market, 7) == 1   # the Sell order of step 2
-    @test market.sellqueue.items == [MyOrderModel(4, -1, 4)]
+    @test market.sellqueue.items == [MyOrderModel(4, -1, 4, -Inf)]
     @test SocialGraphMarkets._cancelorders!(market, 9) == 2
     @test isempty(market.buyqueue) && isempty(market.sellqueue)
 end
@@ -107,9 +107,9 @@ end
 @testset "a trader does not trade with itself" begin
     # trader 7's older Buy order is canceled, and trader 8's Buy order then trades with trader 7's Sell order -
     market = smallmarket()
-    push!(market.buyqueue, MyOrderModel(7, 1, 1))
-    push!(market.buyqueue, MyOrderModel(8, 1, 2))
-    push!(market.sellqueue, MyOrderModel(7, -1, 2))
+    push!(market.buyqueue, MyOrderModel(7, 1, 1, Inf))
+    push!(market.buyqueue, MyOrderModel(8, 1, 2, Inf))
+    push!(market.sellqueue, MyOrderModel(7, -1, 2, -Inf))
     result = SocialGraphMarkets._matchorders!(market)
     @test result == (matched = 1, canceled = 1, rejected = 0)
     @test isempty(market.buyqueue) && isempty(market.sellqueue)
@@ -119,18 +119,18 @@ end
 
     # trader 7's older Sell order is canceled, and its Buy order waits -
     market = smallmarket()
-    push!(market.buyqueue, MyOrderModel(7, 1, 3))
-    push!(market.sellqueue, MyOrderModel(7, -1, 2))
+    push!(market.buyqueue, MyOrderModel(7, 1, 3, Inf))
+    push!(market.sellqueue, MyOrderModel(7, -1, 2, -Inf))
     result = SocialGraphMarkets._matchorders!(market)
     @test result == (matched = 0, canceled = 1, rejected = 0)
-    @test market.buyqueue.items == [MyOrderModel(7, 1, 3)] && isempty(market.sellqueue)
+    @test market.buyqueue.items == [MyOrderModel(7, 1, 3, Inf)] && isempty(market.sellqueue)
     @test market.cash[7] == 1000.0 && market.holdings[7] == 10
 end
 
 @testset "the dealer fills orders" begin
     # a Buy order: the dealer sells one share at W / (Q - 1) -
     market = smallmarket()                                  # W = 512,000 and Q = 5,120, a price of 100
-    push!(market.buyqueue, MyOrderModel(1, 1, 1))
+    push!(market.buyqueue, MyOrderModel(1, 1, 1, Inf))
     filled = SocialGraphMarkets._dealerfill!(market)
     @test filled == (net = 1, filled = 1, rejected = 0)
     @test market.cash[1] ≈ 1000.0 - 512000.0 / 5119.0 && market.holdings[1] == 11
@@ -138,7 +138,7 @@ end
 
     # a Sell order: the dealer buys one share at W / (Q + 1) -
     (W, Q) = (market.dealer.cash, market.dealer.shares)
-    push!(market.sellqueue, MyOrderModel(2, -1, 1))
+    push!(market.sellqueue, MyOrderModel(2, -1, 1, -Inf))
     filled = SocialGraphMarkets._dealerfill!(market)
     @test filled == (net = -1, filled = 1, rejected = 0)
     @test market.cash[2] ≈ 1000.0 + W / (Q + 1.0) && market.holdings[2] == 9
@@ -149,7 +149,7 @@ end
     market.dealer.cash = 200.0
     market.dealer.shares = 2.0
     for i in 1:3
-        push!(market.buyqueue, MyOrderModel(i, 1, 1))
+        push!(market.buyqueue, MyOrderModel(i, 1, 1, Inf))
     end
     filled = SocialGraphMarkets._dealerfill!(market)
     @test filled == (net = 1, filled = 1, rejected = 0)
@@ -159,7 +159,7 @@ end
     market = smallmarket()
     limit = market.dealer.limit                             # 46 for 1,024 traders
     for i in 1:100
-        push!(market.sellqueue, MyOrderModel(i, -1, 1))
+        push!(market.sellqueue, MyOrderModel(i, -1, 1, -Inf))
     end
     filled = SocialGraphMarkets._dealerfill!(market)
     @test filled == (net = -limit, filled = limit, rejected = 0)
@@ -167,16 +167,16 @@ end
 end
 
 @testset "drop the orders of leaving traders" begin
-    queue = MyQueue{MyOrderModel}([MyOrderModel(4, 1, 1), MyOrderModel(3, 1, 1), MyOrderModel(5, 1, 1), MyOrderModel(3, 1, 2),
-        MyOrderModel(8, 1, 2), MyOrderModel(9, 1, 3), MyOrderModel(5, 1, 4), MyOrderModel(1, 1, 4)])
+    queue = MyQueue{MyOrderModel}([MyOrderModel(4, 1, 1, Inf), MyOrderModel(3, 1, 1, Inf), MyOrderModel(5, 1, 1, Inf), MyOrderModel(3, 1, 2, Inf),
+        MyOrderModel(8, 1, 2, Inf), MyOrderModel(9, 1, 3, Inf), MyOrderModel(5, 1, 4, Inf), MyOrderModel(1, 1, 4, Inf)])
     popfirst!(queue)                                        # the queue no longer starts at the first stored place
     leaving = falses(10)
     leaving[3] = true
     leaving[5] = true
     @test SocialGraphMarkets._dropseatorders!(queue, leaving) == 4
-    @test queue.items == [MyOrderModel(8, 1, 2), MyOrderModel(9, 1, 3), MyOrderModel(1, 1, 4)]
+    @test queue.items == [MyOrderModel(8, 1, 2, Inf), MyOrderModel(9, 1, 3, Inf), MyOrderModel(1, 1, 4, Inf)]
     @test SocialGraphMarkets._dropseatorders!(queue, falses(10)) == 0 && length(queue) == 3
-    push!(queue, MyOrderModel(2, 1, 5))                     # the queue still works as a queue
-    @test peek(queue) == MyOrderModel(8, 1, 2) && length(queue) == 4
+    push!(queue, MyOrderModel(2, 1, 5, Inf))                     # the queue still works as a queue
+    @test peek(queue) == MyOrderModel(8, 1, 2, Inf) && length(queue) == 4
     @test SocialGraphMarkets._dropseatorders!(queue, trues(10)) == 4 && isempty(queue)
 end

@@ -1,0 +1,193 @@
+# 64 social seats that never move by themselves: no news, and every rule holds at every bin -
+function quiet(fill; patience = 5)
+    market = smallmarket(N = 64, kind = GridSocialGraph(), bins = 5, reading = ReadColors(), rounding = RoundHalfAwayFromZero(),
+        news = 0.0, fill = fill, mix = (lean = 0.0, conformity = 0.0, hold = 0.0, pricesensitive = 0.0))
+    market.rules .= 121                                   # Hold at each of the 5 bins
+    market.patience = patience
+    return market
+end
+sellsnext!(market, i) = (market.rules[i, :] .= 0; market.colors[i] = -1)   # rule 0 sells at every bin: seat i reaches -2 in the next step
+
+@testset "limit prices" begin
+    market = quiet(LimitPriceFill(0.01))
+    orders = zeros(Int64, 64)
+    orders[1] = 1
+    orders[2] = -1
+    first = SocialGraphMarkets._placeorders!(market, orders, 1)
+    @test first.buys == 1 && first.sells == 1
+    @test peek(market.buyqueue).limit ≈ 101.0
+    @test peek(market.sellqueue).limit ≈ 99.0
+    @test market.waiting[1] && market.waiting[2]
+    second = SocialGraphMarkets._placeorders!(market, orders, 2)   # both players wait: no new order, and no rejection
+    @test second.buys == 0 && second.sells == 0 && second.rejected == 0
+    @test length(market.buyqueue) == 1 && length(market.sellqueue) == 1
+end
+
+@testset "a Sell order outside its limit waits" begin
+    market = quiet(LimitPriceFill(0.0))
+    sellsnext!(market, 2)
+    for t in 1:3
+        result = step!(market, t)
+        @test market.colors[2] == -2 && market.lastcolors[2] == -2 && market.lastorders[2] == -1
+        @test length(market.sellqueue) == 1 && market.waiting[2]
+        @test market.holdings[2] == 10
+        @test dealerprice(market.dealer) == 100.0
+        if t == 1
+            @test result.sells == 1
+        else
+            @test result.sells == 0                                     # the waiting player places no second order
+        end
+    end
+end
+
+@testset "canceled after patience steps" begin
+    market = quiet(LimitPriceFill(0.0))                                 # patience is 5 steps
+    sellsnext!(market, 2)
+    for t in 1:7
+        result = step!(market, t)
+        if t == 6
+            @test market.waiting[2] == false && length(market.sellqueue) == 0
+            @test result.canceled == 1
+        end
+        if t == 7
+            @test market.colors[2] == 0
+        end
+    end
+end
+
+@testset "filled, then back to 0" begin
+    market = quiet(LimitPriceFill(0.01))
+    sellsnext!(market, 2)
+    step!(market, 1)
+    @test market.holdings[2] == 9 && market.waiting[2] == false && market.colors[2] == -2
+    step!(market, 2)
+    @test market.colors[2] == 0
+end
+
+@testset "fills when the price comes back" begin
+    market = quiet(LimitPriceFill(0.0); patience = 50)
+    sellsnext!(market, 2)
+    step!(market, 1)                                                    # the Sell order of seat 2 waits at the limit price 100
+    market.dealer.cash = 101.0 * market.dealer.shares                   # the dealer's price is now 101
+    step!(market, 2)
+    @test market.holdings[2] == 9 && market.waiting[2] == false
+    step!(market, 3)
+    @test market.colors[2] == 0
+end
+
+@testset "cannot back the order" begin
+    market = quiet(LimitPriceFill(0.01))
+    sellsnext!(market, 2)
+    market.holdings[2] = 0
+    result = step!(market, 1)
+    @test result.sells == 0 && result.rejected == 1
+    @test market.waiting[2] == false && market.colors[2] == -2
+    step!(market, 2)
+    @test market.colors[2] == 0
+end
+
+@testset "an order passed over keeps its place" begin
+    market = quiet(LimitPriceFill(0.01))                                # the dealer's price is 100
+    push!(market.sellqueue, MyOrderModel(2, -1, 1, 101.0))              # sells only at 101 or more
+    push!(market.sellqueue, MyOrderModel(3, -1, 1, 99.0))
+    push!(market.buyqueue, MyOrderModel(4, 1, 1, 101.0))
+    market.waiting[2:4] .= true
+    result = SocialGraphMarkets._matchorders!(market)
+    @test result.matched == 1
+    @test market.holdings[3] == 9 && market.holdings[4] == 11 && market.holdings[2] == 10
+    @test length(market.sellqueue) == 1 && peek(market.sellqueue).trader == 2
+    @test findall(market.waiting) == [2]
+end
+
+@testset "tolerance 0: the dealer fills nothing" begin
+    market = smallmarket(N = 256, bins = 5, reading = ReadColors(), fill = LimitPriceFill(0.0))
+    record = simulate(market, 100).record
+    @test all(record.filled .== 0)
+    @test all(record.price .== 100.0)
+end
+
+@testset "chance 1 is the limit price with tolerance Inf" begin
+    chance = smallmarket(N = 256, seed = 7, bins = 5, reading = ReadColors(), fill = ChanceFill(1.0))
+    limit = smallmarket(N = 256, seed = 7, bins = 5, reading = ReadColors(), fill = LimitPriceFill(Inf))
+    first = simulate(chance, 200)
+    second = simulate(limit, 200)
+    @test isequal(first.record, second.record)
+    @test chance.colors == limit.colors
+end
+
+@testset "chance 0: nothing fills" begin
+    market = smallmarket(N = 256, bins = 5, reading = ReadColors(), fill = ChanceFill(0.0))
+    record = simulate(market, 60).record
+    @test sum(record.matched) == 0 && sum(record.filled) == 0
+    @test sum(record.canceled) > 0
+end
+
+@testset "one draw for each order" begin
+    for (rule, draws) in ((ChanceFill(0.5), 5), (LimitPriceFill(0.01), 0))
+        market = quiet(rule)
+        for i in 1:3
+            push!(market.buyqueue, MyOrderModel(i, 1, 1, Inf))
+        end
+        for i in 4:5
+            push!(market.sellqueue, MyOrderModel(i, -1, 1, -Inf))
+        end
+        other = copy(market.fillrng)
+        SocialGraphMarkets._drawfills!(market)
+        for k in 1:draws
+            rand(other)
+        end
+        @test rand(market.fillrng) == rand(other)
+    end
+end
+
+@testset "a forced seller loses its Buy order" begin
+    market = quiet(LimitPriceFill(0.0))
+    market.rules[2, :] .= 242                                           # rule 242 buys at every bin
+    market.colors[2] = 1
+    step!(market, 1)                                                    # seat 2 at 2, and its Buy order waits
+    @test market.colors[2] == 2 && length(market.buyqueue) == 1 && market.waiting[2]
+    panic = falses(64)
+    panic[2] = true
+    result = step!(market, 2; panic = panic)
+    @test length(market.buyqueue) == 0 && market.colors[2] == -2
+    @test length(market.sellqueue) == 1 && peek(market.sellqueue).trader == 2 && market.waiting[2]
+    @test result.canceled == 1 && result.sells == 1
+end
+
+@testset "a player and its order stay together" begin
+    market = smallmarket(N = 1024, bins = 5, reading = ReadColors(), rounding = RoundHalfAwayFromZero(), exitrule = ExitWhenEmpty(),
+        fill = LimitPriceFill(0.002), mix = (lean = 0.0, conformity = 2.0, hold = 0.0, pricesensitive = 20 / 225))
+    waited = 0                                                          # the orders that waited at the end of a step, over the run
+    for t in 1:300
+        step!(market, t)
+        seats = vcat([order.trader for order in market.buyqueue.items], [order.trader for order in market.sellqueue.items])
+        @test allunique(seats)
+        @test findall(market.waiting) == sort(seats)
+        waited += length(seats)
+    end
+    @test waited > 0                                                    # the run has orders that wait
+end
+
+@testset "rejected settings" begin
+    for rule in (LimitPriceFill(-0.1), LimitPriceFill(NaN), ChanceFill(1.5), ChanceFill(-0.1))
+        @test_throws ArgumentError smallmarket(N = 64, fill = rule)
+    end
+    @test occursin("tolerance", errormessage(() -> smallmarket(N = 64, fill = LimitPriceFill(NaN))))
+    @test occursin("chance", errormessage(() -> smallmarket(N = 64, fill = ChanceFill(1.5))))
+end
+
+@testset "any price: no order waits, and every order can trade at any price" begin
+    market = smallmarket(N = 256, seed = 5, fill = FillAtAnyPrice())
+    for t in 1:100
+        step!(market, t)
+        @test all(market.waiting .== false)
+    end
+    market = smallmarket(N = 256, seed = 5, fill = FillAtAnyPrice())
+    orders = zeros(Int64, 256)
+    orders[1] = 1
+    orders[2] = -1
+    SocialGraphMarkets._placeorders!(market, orders, 1)
+    @test peek(market.buyqueue).trader == 1 && peek(market.buyqueue).limit == Inf
+    @test peek(market.sellqueue).trader == 2 && peek(market.sellqueue).limit == -Inf
+    @test all(market.waiting .== false)
+end

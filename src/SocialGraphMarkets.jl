@@ -22,11 +22,11 @@ using JLD2 # reads and writes .jld2 files, a Julia data format for snapshots
 
 # load my codes - order matters: a file that defines a type comes before the files that use it -
 include("Queues.jl"); # MyQueue, the first-in-first-out queue of orders
-include("Types.jl"); # the policy, entry-mix, social-graph, dealer, and market types, and the tag types
+include("Types.jl"); # the policy, entry-mix, social-graph, order, dealer, and market types, the tag types, and the fill rules
 include("Factory.jl"); # the build(...) methods; they call rulesignal and _enter! only when they run
 include("Rules.jl"); # rule numbers, the callable policy, policytraits, drawrule, and drawpolicy
 include("Graphs.jl"); # the four social-graph kinds, followercounts, mostfollowed, and groupfollowers
-include("Market.jl"); # dealerprice, the entry of a new player into a seat, the bin, the intentions, the orders, leaving, and step!
+include("Market.jl"); # dealerprice, the entry of a new player, the bin, the intentions, the orders and the fill rules, leaving, and step!
 include("Simulate.jl"); # simulate and its records, setentrymix!, setstartingbudget!, binshares, and traderpolicy; it calls step! from Market.jl
 include("Files.jl"); # saverun, loadrun, savegraph, and loadgraph
 
@@ -51,7 +51,7 @@ export MySocialGraphModel; # whom each trader follows, and its attention weights
 export followercounts; # the number of followers of each trader
 export mostfollowed; # the traders ranked by followers, from most to fewest
 export groupfollowers; # the links into a group of traders, and the links from outside the group
-export MyOrderModel; # one order in the buy queue or the sell queue
+export MyOrderModel; # one order in the buy queue or the sell queue, with its limit price
 export MyDealerModel; # the constant-product dealer that fills orders and sets the price
 export dealerprice; # the price of the dealer, its cash divided by its shares
 export AbstractExitRule; # the family of exit rules
@@ -65,6 +65,10 @@ export RoundHalfAwayFromZero; # tag: the bin rounds a half away from bin 0
 export AbstractReading; # the family of readings: what a social trader reads from the traders it follows
 export ReadIntentions; # tag: a social trader reads the intentions of the traders it follows
 export ReadColors; # tag: a social trader reads the colors of the traders it follows
+export AbstractFillRule; # the family of fill rules: when an order in a queue can trade
+export FillAtAnyPrice; # tag: every order can trade at any price
+export LimitPriceFill; # an order trades only inside its limit price, set by a tolerance, and its player waits with it
+export ChanceFill; # an order in a queue can trade with a fixed chance in each step, and its player waits with it
 export MySocialMarketModel; # the market: the graph, the dealer, the queues, and the player in each seat
 export neighborhoodbin; # the bin, from -B to B, of a social player, from the values it sees
 export step!; # runs one step of the market: intentions, orders, fills, then leaving and entering

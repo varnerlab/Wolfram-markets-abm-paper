@@ -8,7 +8,7 @@ function handmarket(rounding)
     mix = build(MyEntryMixModel, (colors = 5, bins = 5, lean = 0.0, conformity = 0.0, hold = 0.0, pricesensitive = 0.0))
     market = build(MySocialMarketModel, (graph = graph, dealer = dealer, entrymix = mix, colors = 5, bins = 5, news = 0.0,
         patience = 5, activity = 0.1, windows = (10.0, 40.0), bands = (1.0, 2.0), cash = 1000.0, holdings = 10,
-        exitrule = NoExit(), rounding = rounding, reading = ReadColors(), seed = 1))
+        exitrule = NoExit(), rounding = rounding, reading = ReadColors(), fill = FillAtAnyPrice(), seed = 1))
     market.rules .= rulenumber([-1, -1, 0, 1, 1])      # every seat, every middle color: follow the bin
     market.colors .= 0
     return market

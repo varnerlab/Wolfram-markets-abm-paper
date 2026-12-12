@@ -47,7 +47,7 @@ end
     mix = build(MyEntryMixModel, (colors = 5, bins = 9, lean = 0.0, conformity = 0.0, hold = 0.0, pricesensitive = 0.0))
     market = build(MySocialMarketModel, (graph = graph, dealer = dealer, entrymix = mix, colors = 5, bins = 9, news = 0.0, patience = 5,
         activity = 0.1, windows = (10.0, 40.0), bands = (1.0, 2.0), cash = 1000.0, holdings = 10, exitrule = NoExit(),
-        rounding = RoundHalfTowardZero(), reading = ReadIntentions(), seed = 1))
+        rounding = RoundHalfTowardZero(), reading = ReadIntentions(), fill = FillAtAnyPrice(), seed = 1))
 
     # five colors, so K = 2 and column s + 2 of market.rules holds middle color s. Entry j of a signal list is bin j - 5 -
     market.rules[1, 2] = rulenumber([-1, -1, -1, -1, -1, -1, 1, -1, -1])   # trader 1, color 0: Buy at bin 2, Sell elsewhere

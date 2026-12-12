@@ -185,11 +185,13 @@ step that finished. A study can therefore run a market, change it, for example w
 A player is social or price-sensitive. A social player, the player in a seat with
 `market.pricesensitive[i] == false`, reads the traders its seat follows, their intentions or their colors, as `market.reading` says; a
 price-sensitive player reads the dealer's price. In the steps inside `panicsteps`, the players in the seats
-of `panicgroup` intend to sell, whether social or price-sensitive. In every other step, the function passes
-no panic group to `step!(...)`. A run with an empty panic group, or with no panic step inside the run, is
-the same run as one without a panic. A run with a nonempty panic group and no panic step inside the run has
-the record of a run without a panic, except the column `panicsocial`, which counts the social players in
-the seats of the panic group in every step.
+of `panicgroup` intend to sell, whether social or price-sensitive. Under the fill rules
+`LimitPriceFill(tolerance)` and `ChanceFill(chance)`, a Buy order of a player of the panic group that waits in
+the buy queue is canceled in a panic step, so that the player can place a Sell order. In every other step, the
+function passes no panic group to `step!(...)`. A run with an empty panic group, or with no panic step inside
+the run, is the same run as one without a panic. A run with a nonempty panic group and no panic step inside
+the run has the record of a run without a panic, except the column `panicsocial`, which counts the social
+players in the seats of the panic group in every step.
 
 The columns of one row describe the market at two moments. The column `panicsocial`, the number of social
 players in the seats of the panic group, the Buy share, the Sell share, and the color counts, the number of
@@ -237,7 +239,9 @@ them.
           or at the Sell end of the ladder, the social players who intend to buy or to sell in the step.
           Both shares come from the color counts of the step, before any player leaves.
         - `buys`, `sells`, `matched`, `dealer`, `filled`, `canceled`, `rejected`, `buyqueue`, `sellqueue`, and
-          `left`: the counts of the step that `step!(...)` returns.
+          `left`: the counts of the step that `step!(...)` returns. Under the fill rules
+          `LimitPriceFill(tolerance)` and `ChanceFill(chance)`, a player has at most one order in the two
+          queues, so `buyqueue` and `sellqueue` count the players whose orders wait at the end of the step.
         - `canbuy`: the share of all players at the end of the step, social or price-sensitive, whose cash is
           at or above the dealer's price.
         - `cansell`: the share of all players at the end of the step who own at least one share.

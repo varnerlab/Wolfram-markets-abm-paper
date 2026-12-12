@@ -10,14 +10,15 @@
 #
 # Functions:
 #
-#   baselinesettings()               the NamedTuple of the baseline settings
-#   graphkind(name)                  the kind of social graph with the given name
-#   exitrule(name, chance)           the exit rule with the given name
-#   binrounding(name)                the bin rounding with the given name
-#   readingrule(name)                the reading with the given name
-#   buildentrymix(settings)          builds the entry mix from the settings
-#   buildmarket(settings)            builds the market from the settings
-#   withreplicate(settings, r)       the settings of replicate r, with graph seed r and market seed r
+#   baselinesettings()                 the NamedTuple of the baseline settings
+#   graphkind(name)                    the kind of social graph with the given name
+#   exitrule(name, chance)             the exit rule with the given name
+#   binrounding(name)                  the bin rounding with the given name
+#   readingrule(name)                  the reading with the given name
+#   fillrule(name, tolerance, chance)  the fill rule with the given name
+#   buildentrymix(settings)            builds the entry mix from the settings
+#   buildmarket(settings)              builds the market from the settings
+#   withreplicate(settings, r)         the settings of replicate r, with graph seed r and market seed r
 # ------------------------------------------------------------------------------------------------ #
 
 """
@@ -36,7 +37,9 @@ market of the CHEME 5800 L16a lecture.
   `price`, `depth`, and `limit_per_trader`, the settings of the dealer; `colors`, `bins`, `lean`, `conformity`, `hold`, and `pricesensitive`,
   the settings of the entry mix; `news`, `patience`, `activity`, `windows`, `bands`, `cash`, and `holdings`, the settings of the market;
   `exit`, the name of the exit rule; `turnover`, the exit chance used only by the exit rule `"turnover"`;
-  `rounding`, the name of the bin rounding; `reading`, the name of the reading, `"intention"` or `"color"`; and `seed`, the seed of the market.
+  `rounding`, the name of the bin rounding; `reading`, the name of the reading, `"intention"` or `"color"`;
+  `fill`, the name of the fill rule, `"any"`, `"limit"`, or `"chance"`; `tolerance`, the tolerance used only by the fill rule
+  `"limit"`; `fillchance`, the chance of a fill used only by the fill rule `"chance"`; and `seed`, the seed of the market.
 
 ### Example
 ```julia
@@ -51,7 +54,8 @@ function baselinesettings()::NamedTuple
         price = 100.0, depth = 5.0, limit_per_trader = 10 / 225,
         colors = 5, bins = 9, lean = 0.0, conformity = 0.0, hold = 0.0, pricesensitive = 20 / 225,
         news = 0.01, patience = 5, activity = 0.1, windows = (10.0, 40.0), bands = (1.0, 2.0),
-        cash = 1000.0, holdings = 10, exit = "empty", turnover = 0.001, rounding = "zero", reading = "intention", seed = 1)
+        cash = 1000.0, holdings = 10, exit = "empty", turnover = 0.001, rounding = "zero", reading = "intention",
+        fill = "any", tolerance = 0.0, fillchance = 1.0, seed = 1)
 end
 
 """
@@ -192,6 +196,45 @@ function readingrule(name::String)::AbstractReading
 end
 
 """
+    fillrule(name::String, tolerance::Float64, chance::Float64) -> AbstractFillRule
+
+Return the fill rule with the given name: the rule that says when an order in a queue of the market can trade.
+
+### Arguments
+- `name::String`: the name of the fill rule, `"any"`, `"limit"`, or `"chance"`.
+- `tolerance::Float64`: the tolerance of the limit price, `0` or more; the fill rule `"limit"` uses it, and the other two fill
+  rules ignore it.
+- `chance::Float64`: the chance, from `0` to `1`, that an order in a queue can trade in a step; the fill rule `"chance"` uses
+  it, and the other two fill rules ignore it.
+
+### Returns
+- `AbstractFillRule`: the fill rule, `FillAtAnyPrice()` for `"any"`, `LimitPriceFill(tolerance)` for `"limit"`, or
+  `ChanceFill(chance)` for `"chance"`.
+
+### Example
+```julia
+fillrule("limit", 0.002, 1.0)   # LimitPriceFill(0.002)
+```
+
+### Throws
+- `ArgumentError`: when `name` is not one of the three names; the message lists the allowed names.
+"""
+function fillrule(name::String, tolerance::Float64, chance::Float64)::AbstractFillRule
+
+    # return the fill rule that has this name -
+    if (name == "any")
+        return FillAtAnyPrice()
+    elseif (name == "limit")
+        return LimitPriceFill(tolerance)
+    elseif (name == "chance")
+        return ChanceFill(chance)
+    end
+
+    # the name is not one of the three names -
+    throw(ArgumentError("unknown fill rule \"$(name)\"; the allowed names are \"any\", \"limit\", and \"chance\""))
+end
+
+"""
     buildentrymix(settings::NamedTuple) -> MyEntryMixModel
 
 Build the entry mix, the distribution from which every new player draws its policy, from the settings.
@@ -253,7 +296,8 @@ function buildmarket(settings::NamedTuple)::MySocialMarketModel
         news = settings.news, patience = settings.patience, activity = settings.activity, windows = settings.windows,
         bands = settings.bands, cash = settings.cash, holdings = settings.holdings,
         exitrule = exitrule(settings.exit, settings.turnover), rounding = binrounding(settings.rounding),
-        reading = readingrule(settings.reading), seed = settings.seed))
+        reading = readingrule(settings.reading), fill = fillrule(settings.fill, settings.tolerance, settings.fillchance),
+        seed = settings.seed))
 end
 
 """

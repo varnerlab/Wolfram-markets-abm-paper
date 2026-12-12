@@ -23,8 +23,10 @@ colors with the ladder. The colors run from `-K` to `K`, with `K = div(colors - 
 with a middle color `s` moves one color up on a Buy signal (`1`), stays on a Hold signal (`0`), and
 moves one color down on a Sell signal (`-1`): its next color is `s` plus the signal. The bins run from
 `-B` to `B`, with `B = div(bins - 1, 2)`. The signal for bin `b` is the base-3 digit of the rule number
-`rules[s]` at position `b + B`, minus one. A trader
-at the Buy end `K` or the Sell end `-K` returns to color `0`.
+`rules[s]` at position `b + B`, minus one. A trader at the Buy end `K` or the Sell end `-K` returns
+to color `0`, and the table holds `0` for both ends. In a market with the fill rule
+`LimitPriceFill(tolerance)` or `ChanceFill(chance)`, a trader whose order waits in a queue stays at its
+end instead (`AbstractFillRule`).
 
 ### Arguments
 - `modeltype::Type{MyTraderPolicyModel}`: the type of model to build.
@@ -436,18 +438,18 @@ end
     build(modeltype::Type{MySocialMarketModel}, data::NamedTuple) -> MySocialMarketModel
 
 Build the market from its social graph, its dealer, and its entry mix, with one seat for each trader of
-the graph. Both queues start empty. The builder creates a master generator `Xoshiro(seed)` and takes six
+the graph. Both queues start empty. The builder creates a master generator `Xoshiro(seed)` and takes seven
 numbers from it, each with `rand(master, UInt64)`, in this order: the seeds of the random streams
-`attentionrng`, `newsrng`, `pricerng`, and `orderrng`, the entry seed `entryseed`, and the seed of the
-random stream `turnoverrng`. The entry stream `entryrng` needs no seed of its own, because
-`_enter!(...)` reseeds it from the entry seed, the seat, and the step before every entry. The graph was
-built from its own seed, and the market builder does not change the graph. The builder then puts a new
-player in each seat, in seat order, at step `0`.
+`attentionrng`, `newsrng`, `pricerng`, and `orderrng`, the entry seed `entryseed`, the seed of the random
+stream `turnoverrng`, and the seed of the fill stream `fillrng`. The entry stream `entryrng` needs no seed of
+its own, because `_enter!(...)` reseeds it from the entry seed, the seat, and the step before every entry.
+The graph was built from its own seed, and the market builder does not change the graph. The builder then
+puts a new player in each seat, in seat order, at step `0`.
 Each new player draws whether it is price-sensitive and its base rules from the entry mix, and its
 averaging window and its band width from the ranges `windows` and `bands`. Each new player starts at color
-`0` with a Hold intention and the starting cash and shares. The moving average `m` of the price of each
-new player starts at the dealer's price `P`, and the spread `σ`, the average distance of the price from
-`m`, starts at `0.01 ⋅ P`.
+`0` with a Hold intention, the starting cash and shares, and no order in a queue. The moving average `m` of
+the price of each new player starts at the dealer's price `P`, and the spread `σ`, the average distance of
+the price from `m`, starts at `0.01 ⋅ P`.
 
 ### Arguments
 - `modeltype::Type{MySocialMarketModel}`: the type of model to build.
@@ -473,6 +475,10 @@ new player starts at the dealer's price `P`, and the spread `σ`, the average di
     - `rounding::AbstractBinRounding`: the bin rounding, `RoundHalfTowardZero()`, `RoundHalfDown()`, or `RoundHalfAwayFromZero()`.
     - `reading::AbstractReading`: the reading, `ReadIntentions()` for a market in which a social player reads
       the intentions of the traders it follows, or `ReadColors()` for a market in which it reads their colors.
+    - `fill::AbstractFillRule`: the fill rule, `FillAtAnyPrice()` for a market in which every order can trade
+      at any price, `LimitPriceFill(tolerance)` for a market in which each order carries a limit price, with a
+      tolerance `0` or more (`Inf` is allowed), or `ChanceFill(chance)` for a market in which each order in a
+      queue can trade with the chance `chance`, a number from `0` to `1`, in each step.
     - `seed::Int64`: the seed of the master generator.
 
 ### Returns
@@ -483,8 +489,10 @@ new player starts at the dealer's price `P`, and the spread `σ`, the average di
   `news`, `activity`, or the chance of a `RandomTurnover` exit rule is not a number from `0` to `1`
   (for example `NaN` or `1.5`), the dealer was built for a number of traders other than the number of
   seats, `patience` is not a finite number at least `1`, `windows` does not satisfy
-  `1 ≤ shortest ≤ longest < Inf`, `bands` does not satisfy `0 ≤ narrowest ≤ widest < Inf`, or `cash` or
-  `holdings` is not a finite number `0` or more. The check of each number setting also rejects `NaN`.
+  `1 ≤ shortest ≤ longest < Inf`, `bands` does not satisfy `0 ≤ narrowest ≤ widest < Inf`, `cash` or
+  `holdings` is not a finite number `0` or more, the tolerance of a `LimitPriceFill` fill rule is negative or
+  `NaN`, or the chance of a `ChanceFill` fill rule is not a number from `0` to `1`. The check of each number
+  setting also rejects `NaN`.
 
 ### Example
 ```julia
@@ -496,7 +504,8 @@ mix = build(MyEntryMixModel, (colors = 5, bins = 9, lean = 0.0, conformity = 0.0
     pricesensitive = 20 / 225));
 market = build(MySocialMarketModel, (graph = graph, dealer = dealer, entrymix = mix, colors = 5, bins = 9,
     news = 0.01, patience = 5, activity = 0.1, windows = (10.0, 40.0), bands = (1.0, 2.0), cash = 1000.0,
-    holdings = 10, exitrule = NoExit(), rounding = RoundHalfTowardZero(), reading = ReadIntentions(), seed = 1)); # a closed market
+    holdings = 10, exitrule = NoExit(), rounding = RoundHalfTowardZero(), reading = ReadIntentions(),
+    fill = FillAtAnyPrice(), seed = 1)); # a closed market in which every order can trade at any price
 ```
 """
 function build(modeltype::Type{MySocialMarketModel}, data::NamedTuple)::MySocialMarketModel
@@ -507,6 +516,7 @@ function build(modeltype::Type{MySocialMarketModel}, data::NamedTuple)::MySocial
     colors = data.colors # the number of hidden colors
     bins = data.bins # the number of bins
     exitrule = data.exitrule # how players leave
+    fillrule = data.fill # when an order can trade
 
     # check the number of colors: a Buy end, a Sell end, and a color 0 halfway between them -
     if (colors < 3 || iseven(colors))
@@ -534,6 +544,18 @@ function build(modeltype::Type{MySocialMarketModel}, data::NamedTuple)::MySocial
     if (exitrule isa RandomTurnover)
         if ((0.0 <= exitrule.chance && exitrule.chance <= 1.0) == false) # NaN fails too
             throw(ArgumentError("the chance of RandomTurnover must be between 0 and 1, but it is $(exitrule.chance)"))
+        end
+    end
+
+    # check the fill rule: a tolerance of 0 or more, with Inf allowed, and a chance from 0 to 1; NaN fails both checks -
+    if (fillrule isa LimitPriceFill)
+        if ((fillrule.tolerance >= 0.0) == false)
+            throw(ArgumentError("the tolerance of LimitPriceFill must be 0 or more, but it is $(fillrule.tolerance)"))
+        end
+    end
+    if (fillrule isa ChanceFill)
+        if ((0.0 <= fillrule.chance && fillrule.chance <= 1.0) == false)
+            throw(ArgumentError("the chance of ChanceFill must be between 0 and 1, but it is $(fillrule.chance)"))
         end
     end
 
@@ -567,6 +589,7 @@ function build(modeltype::Type{MySocialMarketModel}, data::NamedTuple)::MySocial
     orderrng = Xoshiro(rand(master, UInt64)) # the shuffle of the new orders
     entryseed = rand(master, UInt64) # the entry seed; _enter! reseeds the entry stream from it before each entry
     turnoverrng = Xoshiro(rand(master, UInt64)) # the draws of the exit rule RandomTurnover
+    fillrng = Xoshiro(rand(master, UInt64)) # the draws of the fill rule ChanceFill, the seventh number of the master
     entryrng = Xoshiro(0) # the entry stream; its starting state is never used, because _enter! reseeds it first
 
     # the market's own copy of the dealer, so that two markets built from one dealer do not share it -
@@ -593,6 +616,8 @@ function build(modeltype::Type{MySocialMarketModel}, data::NamedTuple)::MySocial
     model.born = zeros(Int64, N) # the step at which each player entered
     model.buyqueue = MyQueue{MyOrderModel}() # an empty buy queue
     model.sellqueue = MyQueue{MyOrderModel}() # an empty sell queue
+    model.waiting = fill(false, N) # no seat has an order in a queue
+    model.mayfill = fill(false, N) # no draw of the fill stream yet
     model.news = data.news # the chance of a random move
     model.patience = data.patience # steps before an order is canceled
     model.activity = data.activity # the chance a price-sensitive player acts
@@ -605,6 +630,7 @@ function build(modeltype::Type{MySocialMarketModel}, data::NamedTuple)::MySocial
     model.entrymix = data.entrymix # the distribution from which a new player draws
     model.exitrule = exitrule # how players leave
     model.rounding = data.rounding # how the bin rounds a half
+    model.fill = fillrule # when an order can trade
     model.startcash = Float64(data.cash) # a new player's cash
     model.startholdings = data.holdings # a new player's shares
     model.steps = 0 # no steps yet
@@ -615,6 +641,7 @@ function build(modeltype::Type{MySocialMarketModel}, data::NamedTuple)::MySocial
     model.entryseed = entryseed # the entry seed
     model.entryrng = entryrng # the random stream of the new players
     model.turnoverrng = turnoverrng # the random stream of random turnover
+    model.fillrng = fillrng # the random stream of the fill rule ChanceFill
 
     # put a new player in each seat, in seat order, at step 0 (_enter! is in Market.jl) -
     for i in 1:N
