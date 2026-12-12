@@ -341,11 +341,13 @@ bins from ``-B`` to ``B``, and the number of followed traders ``m``. The table o
 counts for three cases and in general. The earlier paper on a grid market, whose code is at the tag
 `grid-market-v1` of the repository, studied a grid market with no ladder: each trader read the intentions
 of its 4 neighbors on the grid, and one base rule turned their sum into the next intention of the trader.
+The second case of the table is the market of the [Quick start](quickstart.md), whose number of bins,
+reading, and fill rule are those of the CHEME 5800 L16a lecture.
 
 | Case | ``S`` | ``K`` | ``B`` | Sums of a player who follows ``m`` traders | Bins | Base rules | Signals of a policy |
 |:-----|:------|:------|:------|:-------------------------------------------|:-----|:-----------|:--------------------|
 | The grid market of the earlier paper (``m = 4``, no ladder) | 1 | | 4 | 9 | 9 | 19,683 | 9 |
-| The quick start: 5 colors, with the nine bins, the intentions read, and the fill rule of the CHEME 5800 L16a lecture | 1 | 2 | 4 | ``2m + 1`` | 9 | 19,683 | 27 |
+| The quick start (5 colors, nine bins, intentions read) | 1 | 2 | 4 | ``2m + 1`` | 9 | 19,683 | 27 |
 | Five colors and five bins, colors read | 2 | 2 | 2 | ``4m + 1`` | 5 | 243 | 15 |
 | General | ``S`` | ``K`` | ``B`` | ``2 S m + 1`` | ``2B + 1`` | ``3^{2B+1}`` | ``(2K - 1)(2B + 1)`` |
 

@@ -44,7 +44,17 @@ end
     @test_throws ArgumentError rulesignals(0, 4)
     @test_throws ArgumentError rulesignals(0, 41)
     @test_throws ArgumentError rulenumber(zeros(Int64, 4))
+    @test occursin("number of signals", errormessage(() -> rulenumber(zeros(Int64, 4))))   # the message names the number of signals
     @test_throws ArgumentError rulesignal(0, 3, 5)
     allocationof(6426, 0, 9)                                            # compile before measuring
     @test allocationof(6426, 0, 9) == (0, 0)
+
+    # both ends of the range: 1 bin is rejected, 39 bins is the largest number of bins, and 3^5 = 243 is one past the
+    # largest rule number at 5 bins -
+    @test SocialGraphMarkets._POWERS == [3^k for k in 0:38]             # the powers of three, 3^0 to 3^38
+    @test_throws ArgumentError rulesignals(0, 1)
+    @test rulenumber(rulesignals(3^39 - 1, 39)) == 3^39 - 1             # the largest rule number at 39 bins, Buy at every bin
+    @test_throws ArgumentError ruletraits(243, 5)
+    @test_throws ArgumentError rulesignal(243, 0, 5)
+    @test_throws ArgumentError build(MyTraderPolicyModel, (colors = 5, bins = 1, rules = Dict(-1 => 0, 0 => 0, 1 => 0)))
 end

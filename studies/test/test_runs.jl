@@ -86,6 +86,10 @@ end
 @testset "the table of bin shares at 5 and 9 bins" begin
     @test bincolumns(9) == [:sell4, :sell3, :sell2, :sell1, :zero, :buy1, :buy2, :buy3, :buy4]
     @test bincolumns(5) == [:sell2, :sell1, :zero, :buy1, :buy2]
+    @test length(bincolumns(3)) == 3 && length(bincolumns(39)) == 39     # the two ends of the range of bins
+    for bins in (1, 4, 41, 0, -3)                                        # fewer than 3, even, more than 39, zero, and negative
+        @test_throws ArgumentError bincolumns(bins)
+    end
     settings = merge(baselinesettings(), (side = 16, bins = 5, reading = "color", rounding = "away", fill = "limit", tolerance = 0.002))
     result = runcase(settings, [(steps = 120,)]; binevery = 50)
     @test propertynames(result.bins) == [:step, :sell2, :sell1, :zero, :buy1, :buy2, :nonzero]

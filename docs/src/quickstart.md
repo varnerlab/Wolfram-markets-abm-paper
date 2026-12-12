@@ -39,14 +39,13 @@ preference ``\mu_s`` of every middle color to 0, which is uniform entry, and giv
 chance ``q = 20/225`` to be price-sensitive. The market uses ``C = 5`` colors, nine bins, the news chance
 ``\nu = 0.01``, the patience ``\tau = 5`` steps, the activity chance ``\gamma = 0.1``, averaging windows
 from 10 to 40 steps, band widths from 1 to 2, the starting cash 1,000, and the starting shares 10. Its
-social players read the intentions of the traders they follow, the reading `ReadIntentions()`. When the
-value ``B z_i(t) / (S m_i)`` that the bin rounds is exactly halfway between two whole numbers, the bin
-rounding `RoundHalfTowardZero()` rounds that value toward bin 0. Under the fill rule `FillAtAnyPrice()`,
-every order can trade at any price. The nine bins, the reading, and the fill rule are those of the market
-of the CHEME 5800 L16a lecture. The exit rule `ExitWhenEmpty()` makes the market open. At the end of each
-step, every player who owns no share, or whose cash is below the dealer's price, leaves the market, and a
-new player takes its seat. The last line of the code block returns the dealer's price and its fill limit
-``\Lambda``:
+social players read the intentions of the traders they follow, the reading `ReadIntentions()`. The bin
+rounding `RoundHalfTowardZero()` decides a tie between two bins toward bin 0 (see
+[Ties and the bin rounding](@ref)). Under the fill rule `FillAtAnyPrice()`, every order can trade at any
+price. The nine bins, the reading, and the fill rule are those of the market of the CHEME 5800 L16a
+lecture. The exit rule `ExitWhenEmpty()` makes the market open. At the end of each step, every player
+who owns no share, or whose cash is below the dealer's price, leaves the market, and a new player takes
+its seat. The last line of the code block returns the dealer's price and its fill limit ``\Lambda``:
 
 ```@example quickstart
 dealer = build(MyDealerModel, (price = 100.0, depth = 5.0, number_of_traders = N,

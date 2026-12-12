@@ -1849,7 +1849,8 @@ function step!(market::MySocialMarketModel, t::Int64; panic::Union{Nothing, BitV
     fills = _dealerfill!(market)
     price = dealerprice(market.dealer) # the price after the fills; leaving and entering do not change it
 
-    # 7. the intentions and the shown colors of this step are what the players read in the next step; part 8 sets the seat of each player who leaves to 0 -
+    # 7. the intentions and the shown colors of this step are what the players read in the next step; part 8
+    # sets the seat of each player who leaves to 0 -
     market.lastorders = orders
     lastcolors = zeros(Int64, N) # the shown color of each seat
     for i in 1:N

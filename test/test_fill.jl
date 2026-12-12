@@ -120,6 +120,39 @@ end
     record = simulate(market, 60).record
     @test sum(record.matched) == 0 && sum(record.filled) == 0
     @test sum(record.canceled) > 0
+
+    # no player leaves and no order can trade, so no order is rejected after it is placed: every order placed is
+    # canceled or still waits at the end of the run -
+    @test sum(record.left) == 0
+    @test sum(record.canceled) + record.buyqueue[end] + record.sellqueue[end] == sum(record.buys) + sum(record.sells)
+end
+
+@testset "news does not move a player whose order waits" begin
+    # under the chance 0 no order fills, so the Sell orders of seats 2, 4, 6, and 8 and the Buy orders of seats 3, 5,
+    # 7, and 9 wait after step 1 -
+    market = quiet(ChanceFill(0.0))
+    for i in (2, 4, 6, 8)
+        sellsnext!(market, i)
+    end
+    for i in (3, 5, 7, 9)
+        market.rules[i, :] .= 242                                       # rule 242 buys at every bin
+        market.colors[i] = 1
+    end
+    step!(market, 1)
+    @test findall(market.waiting) == collect(2:9)
+
+    # with the news chance 1.0, the news moves every player whose order does not wait, and no player whose order waits -
+    market.news = 1.0
+    other = copy(market.newsrng)                                        # a copy of the news stream, which takes the same draws
+    orders = zeros(Int64, 64)
+    SocialGraphMarkets._updatesocial!(market, orders, nothing)
+    @test market.colors[[2, 4, 6, 8]] == fill(-2, 4) && orders[[2, 4, 6, 8]] == fill(-1, 4)
+    @test market.colors[[3, 5, 7, 9]] == fill(2, 4) && orders[[3, 5, 7, 9]] == fill(1, 4)
+    @test all(abs.(market.colors[vcat(1, 10:64)]) .== 1)                # every other seat holds at color 0, and the news moves it
+    for k in 1:64                                                       # one news draw for each seat, whether or not its order waits
+        rand(other)
+    end
+    @test rand(market.newsrng) == rand(other)
 end
 
 @testset "one draw for each order" begin
@@ -155,17 +188,30 @@ end
 end
 
 @testset "a player and its order stay together" begin
-    market = smallmarket(N = 1024, bins = 5, reading = ReadColors(), rounding = RoundHalfAwayFromZero(), exitrule = ExitWhenEmpty(),
-        fill = LimitPriceFill(0.002), mix = (lean = 0.0, conformity = 2.0, hold = 0.0, pricesensitive = 20 / 225))
-    waited = 0                                                          # the orders that waited at the end of a step, over the run
-    for t in 1:300
-        step!(market, t)
-        seats = vcat([order.trader for order in market.buyqueue.items], [order.trader for order in market.sellqueue.items])
-        @test allunique(seats)
-        @test findall(market.waiting) == sort(seats)
-        waited += length(seats)
+    # the two fill rules that tie a player to its order, each with an exit rule, and a panic group of seats 1 to 100 in
+    # steps 101 to 120 -
+    panicbuys = 0                                                       # the waiting Buy orders of the panic group at the panic steps
+    for (rule, exitrule) in ((LimitPriceFill(0.002), ExitWhenEmpty()), (ChanceFill(0.3), RandomTurnover(0.01)))
+        market = smallmarket(N = 1024, bins = 5, reading = ReadColors(), rounding = RoundHalfAwayFromZero(), exitrule = exitrule,
+            fill = rule, mix = (lean = 0.0, conformity = 2.0, hold = 0.0, pricesensitive = 20 / 225))
+        panic = falses(1024)
+        panic[1:100] .= true
+        waited = 0                                                      # the orders that waited at the end of a step, over the run
+        for t in 1:300
+            if (101 <= t <= 120)
+                panicbuys += count(order -> panic[order.trader], market.buyqueue.items)
+                step!(market, t; panic = panic)
+            else
+                step!(market, t)
+            end
+            seats = vcat([order.trader for order in market.buyqueue.items], [order.trader for order in market.sellqueue.items])
+            @test allunique(seats)
+            @test findall(market.waiting) == sort(seats)
+            waited += length(seats)
+        end
+        @test waited > 0                                                # the run has orders that wait
     end
-    @test waited > 0                                                    # the run has orders that wait
+    @test panicbuys > 0                                                 # the panic cancels waiting Buy orders in some steps
 end
 
 @testset "rejected settings" begin

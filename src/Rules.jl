@@ -25,11 +25,46 @@
 #
 # Private helpers (a leading underscore marks a name that callers should not use):
 #
+#   _powersofthree()             the powers of three, 3^0 to 3^38, computed once for _POWERS
 #   _POWERS                      the powers of three, 3^0 to 3^38
 #   _checkbins(bins)             checks that the number of bins is an odd number from 3 to 39
 # ------------------------------------------------------------------------------------------------ #
 
-const _POWERS = [3^k for k in 0:38] # the powers of three, 3^0 to 3^38; entry j is 3^(j - 1), the weight of the digit at bin j - B - 1
+"""
+    _powersofthree() -> Vector{Int64}
+
+Return the powers of three from `3^0` to `3^38`, the weights of the base-3 digits of a rule number. Entry `j`
+is `3^(j - 1)`, the weight of the digit at bin `j - B - 1` of a base rule with `bins` bins and
+`B = div(bins - 1, 2)`. A base rule with `39` bins, the largest number of bins, has its highest digit at the
+power `3^38`, and every power fits in an `Int64`. The constant `_POWERS` holds the result of the one call of
+this function when the package loads. This helper is private to the rule code.
+
+### Arguments
+- None.
+
+### Returns
+- `Vector{Int64}`: the `39` powers of three, from `3^0` to `3^38`.
+
+### Example
+```julia
+SocialGraphMarkets._powersofthree()[3]   # 9, the power 3^2
+```
+"""
+function _powersofthree()::Vector{Int64}
+
+    # entry 1 is 3^0, and each later entry is three times the entry before it -
+    powers = Vector{Int64}(undef, 39)
+    powers[1] = 1
+    for j in 2:39
+        powers[j] = 3 * powers[j - 1]
+    end
+
+    return powers
+end
+
+# the powers of three, 3^0 to 3^38, computed once when the package loads; entry j is 3^(j - 1), the weight of
+# the digit at bin j - B - 1 -
+const _POWERS = _powersofthree()
 
 """
     _checkbins(bins::Int64) -> Nothing
@@ -128,9 +163,11 @@ rulenumber(fill(0, 9))   # 9841, the rule that holds at every one of nine bins
 """
 function rulenumber(signals::Vector{Int64})::Int64
 
-    # check that the number of signals is a valid number of bins -
+    # check that the number of signals is a valid number of bins, an odd number from 3 to 39 -
     bins = length(signals) # one signal for each bin
-    _checkbins(bins)
+    if (bins < 3 || bins > 39 || iseven(bins))
+        throw(ArgumentError("the number of signals must be an odd number from 3 to 39, but it is $(bins)"))
+    end
 
     # add up (a_b + 1) * 3^(b + B) over the bins -
     rule = 0

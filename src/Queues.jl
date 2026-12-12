@@ -3,7 +3,8 @@
 #
 # A first-in-first-out (FIFO) queue: the item added first is the first item removed, like a
 # checkout line. The market keeps its pending orders in a `MyQueue`. The queue stores its items
-# in an ordinary `Vector` held in a private `items` field.
+# in an ordinary `Vector` held in a private `items` field. Beside the methods of this file, only
+# the order functions of the market in Market.jl reach the field `items` directly.
 #
 # Public types and functions:
 #
@@ -22,7 +23,13 @@ first item removed. The queue stores its items in a `Vector{T}`, with the front 
 at the start of the vector and the back at the end.
 
 Interact with a queue only through `push!`, `popfirst!`, `peek`, `isempty`, and `length`. The
-`items` field is internal, private by convention, and may change without notice.
+`items` field is internal, private by convention, and may change without notice. The order
+functions of the market in `src/Market.jl` are the one exception. The three functions that match
+the orders, let the dealer fill the orders, and remove the orders of the players who leave read the
+vector `items` of the buy queue or the sell queue and rewrite that vector in place, in one pass, so
+that each order that stays in its queue, such as an order that cannot trade, keeps its place. The two
+functions that cancel the Buy orders of a panic group and take the draws of the fill rule
+`ChanceFill(chance)` only read the vector `items`.
 
 ### Fields
 - `items::Vector{T}`: the stored items in arrival order. The first entry is the front of the

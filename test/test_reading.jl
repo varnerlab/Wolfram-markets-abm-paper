@@ -45,6 +45,25 @@ end
     @test length(binshares(market)) == 5 && sum(binshares(market)) ≈ 1.0
 end
 
+@testset "the bin shares with colors read, by hand" begin
+    # a 16-trader grid on which every trader follows 4 traders, every player social, 5 colors (K = 2) and 5 bins (B = 2) -
+    market = smallmarket(N = 16, kind = GridSocialGraph(), bins = 5, reading = ReadColors(), rounding = RoundHalfAwayFromZero(),
+        mix = (lean = 0.0, conformity = 0.0, hold = 0.0, pricesensitive = 0.0))
+    @test all(market.pricesensitive .== false)
+    market.lastcolors .= 0
+    market.lastorders .= 0
+
+    # seat 6 shows color 2 and the intention 0: each of its 4 followers has the sum 2 of at most 8, the value 0.5, which
+    # rounds away from 0 to bin 1; the intentions read would give bin 0 to every player -
+    market.lastcolors[6] = 2
+    market.lastorders[6] = 0
+    @test binshares(market) == [0.0, 0.0, 0.75, 0.25, 0.0]
+
+    # seat 6 shows color 1: each of its followers has the value 0.25, which rounds to bin 0 -
+    market.lastcolors[6] = 1
+    @test binshares(market) == [0.0, 0.0, 1.0, 0.0, 0.0]
+end
+
 @testset "at three colors the two readings give the same run" begin
     # with K = 1, the color that a trader shows equals its intention, and S = 1 in both readings -
     a = simulate(smallmarket(N = 256, seed = 5, colors = 3, reading = ReadColors()), 100).record

@@ -490,10 +490,10 @@ hold. Under the fill rule `FillAtAnyPrice()`, a social player at an end returns 
 step. Under the fill rules `LimitPriceFill(tolerance)` and `ChanceFill(chance)`, a social player whose order
 waits in a queue stays at its end until the order fills, is removed, or is canceled, and returns to color
 `0` in the next step after that, except that a forced panic moves a social player of the panic group to the
-Sell end (the four rules of `AbstractFillRule`). A price-sensitive player does not
-read the traders its seat follows. It keeps a moving average `P̄` of the price and the average distance `σ`
-of the price from `P̄`. With its band width `β`, it intends to buy when the price falls below the band
-`P̄ ± β ⋅ σ`, and to sell when the price rises above that band.
+Sell end (the four rules of `AbstractFillRule`). A price-sensitive player does not read the traders its seat
+follows. It keeps a moving average `P̄` of the price and the average distance `σ` of the price from `P̄`. With
+its band width `β`, it intends to buy when the price falls below the band `P̄ ± β ⋅ σ`, and to sell when the
+price rises above that band.
 
 Each player holds cash and shares, and an intention becomes an order only when the player can back it.
 Orders wait in the buy queue and the sell queue in their order of arrival. The fill rule of the market says
@@ -584,8 +584,14 @@ The four fields `window`, `band`, `average`, and `spread` have one entry per sea
 entry only where the player in the seat is price-sensitive.
 
 ### How to create one
-Call `build(MySocialMarketModel, (graph = graph, dealer = dealer, entrymix = mix, colors = 5, bins = 9, news = 0.01, patience = 5, activity = 0.1, windows = (10.0, 40.0), bands = (1.0, 2.0), cash = 1000.0, holdings = 10, exitrule = NoExit(), rounding = RoundHalfTowardZero(), reading = ReadIntentions(), fill = FillAtAnyPrice(), seed = 1))`,
-defined in Factory.jl.
+Call `build(MySocialMarketModel, settings)`, defined in Factory.jl, where `settings` is a NamedTuple that
+holds every setting of the market. For a social graph `graph`, a dealer `dealer`, and an entry mix `mix`:
+```julia
+market = build(MySocialMarketModel, (graph = graph, dealer = dealer, entrymix = mix, colors = 5, bins = 9,
+    news = 0.01, patience = 5, activity = 0.1, windows = (10.0, 40.0), bands = (1.0, 2.0), cash = 1000.0,
+    holdings = 10, exitrule = NoExit(), rounding = RoundHalfTowardZero(), reading = ReadIntentions(),
+    fill = FillAtAnyPrice(), seed = 1));
+```
 """
 mutable struct MySocialMarketModel
 

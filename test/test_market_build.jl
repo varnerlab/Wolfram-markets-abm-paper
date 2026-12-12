@@ -128,3 +128,14 @@ end
         patience = 5, activity = 0.1, windows = (10.0, 40.0), bands = (1.0, 2.0), cash = 1000.0, holdings = 10, exitrule = NoExit(), rounding = RoundHalfTowardZero(), reading = ReadIntentions(), fill = FillAtAnyPrice(), seed = 1))))
     @test traderpolicy(market, 1).bins == 5
 end
+
+@testset "a market at 39 bins, the largest number of bins" begin
+    market = smallmarket(N = 256, bins = 39)
+    @test market.number_of_bins == 39
+    @test all(0 .<= market.rules .<= 3^39 - 1)                          # every rule number fits the 39 bins
+    record = simulate(market, 20).record
+    @test size(record, 1) == 20
+    shares = binshares(market)                                          # one share for each bin from -19 to 19
+    @test length(shares) == 39 && sum(shares) ≈ 1.0
+    @test traderpolicy(market, 1).bins == 39
+end

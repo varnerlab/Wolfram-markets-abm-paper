@@ -108,7 +108,7 @@ The bins run from `-B` to `B`, where the number of bins `bins` is `2B + 1`. The 
 name of bin `0` is `zero`, and the name of bin `k` is `buy<k>`.
 
 ### Arguments
-- `bins::Int64`: the number of bins, an odd number of at least 1.
+- `bins::Int64`: the number of bins, an odd number from 3 to 39, as the market allows.
 
 ### Returns
 - `Vector{Symbol}`: the names `sell<B>` down to `sell1`, then `zero`, then `buy1` up to `buy<B>`.
@@ -117,26 +117,34 @@ name of bin `0` is `zero`, and the name of bin `k` is `buy<k>`.
 ```julia
 bincolumns(5)   # [:sell2, :sell1, :zero, :buy1, :buy2]
 ```
+
+### Throws
+- `ArgumentError`: when `bins` is not an odd number from 3 to 39.
 """
 function bincolumns(bins::Int64)::Vector{Symbol}
+
+    # check the number of bins: an odd number from 3 to 39, as the market allows -
+    if (bins < 3 || bins > 39 || iseven(bins))
+        throw(ArgumentError("bins must be an odd number from 3 to 39, but it is $(bins)"))
+    end
 
     # the number of bins on each side of bin 0 -
     B = div(bins - 1, 2)
 
     # the names of the bins below bin 0, from the lowest bin up -
-    names = Symbol[]
+    columns = Symbol[]
     for k in B:-1:1
-        push!(names, Symbol("sell", k))
+        push!(columns, Symbol("sell", k))
     end
 
     # the name of bin 0 -
-    push!(names, :zero)
+    push!(columns, :zero)
 
     # the names of the bins above bin 0 -
     for k in 1:B
-        push!(names, Symbol("buy", k))
+        push!(columns, Symbol("buy", k))
     end
-    return names
+    return columns
 end
 
 """
@@ -246,9 +254,9 @@ function runcase(settings::NamedTuple, phases::Vector; snapshots::Vector{Int64} 
     counts = Matrix{Int64}[]
     taken = NamedTuple[]
     leavers = DataFrame()
-    names = bincolumns(Int64(settings.bins))
+    columns = bincolumns(Int64(settings.bins))
     bins = DataFrame(step = Int64[])
-    for name in names
+    for name in columns
         bins[!, name] = Float64[]
     end
     bins[!, :nonzero] = Float64[]
