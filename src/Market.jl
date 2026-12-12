@@ -81,7 +81,7 @@ takes its draws in a fixed order:
 4. One uniform draw for the band width, scaled into the range `market.bands`.
 
 Draws 2 to 4 happen for every player, price-sensitive or social, so that every entry uses the same number
-of random numbers, `1 + 9 ⋅ (market.number_of_colors - 2) + 2`. The function draws from no other stream.
+of random numbers, `1 + market.number_of_bins ⋅ (market.number_of_colors - 2) + 2`. The function draws from no other stream.
 A step uses the base rules only of a social player, and the window and the band width only of a
 price-sensitive player. The new player starts with the cash `market.startcash`, the shares
 `market.startholdings`, color `0`, and a Hold intention: the entry `market.lastorders[i]` becomes `0`, so
@@ -171,7 +171,7 @@ Return the bin of a social player, a player who reads the traders it follows, as
 to `B`, with halves rounded toward bin `0`. In a step, the player looks at each trader it follows with the
 chance of an attention weight, and adds up the last intentions, Buy (`1`), Hold (`0`), or Sell (`-1`), of
 the traders it looks at. The sum `total` then runs from `-largest` to `largest`, where `largest` is the
-largest possible sum, the number of traders the player follows times the largest shown value. The bin is
+largest possible sum, `S ⋅ m` for a player that follows `m` traders, with `S` the largest value that one followed trader can show. The bin is
 the value `B ⋅ total / largest` rounded to the nearest whole number. A value exactly halfway between two
 whole numbers goes toward `0`: the value `1.5` becomes bin `1`, and the value `-1.5` becomes bin `-1`. The
 function uses whole-number arithmetic only. A player who follows no one has `largest` equal to `0` and bin
@@ -227,7 +227,7 @@ Return the bin of a social player, a player who reads the traders it follows, as
 to `B`, with halves rounded down, toward Sell. In a step, the player looks at each trader it follows with
 the chance of an attention weight, and adds up the last intentions, Buy (`1`), Hold (`0`), or Sell (`-1`),
 of the traders it looks at. The sum `total` then runs from `-largest` to `largest`, where `largest` is the
-largest possible sum, the number of traders the player follows times the largest shown value. The bin is
+largest possible sum, `S ⋅ m` for a player that follows `m` traders, with `S` the largest value that one followed trader can show. The bin is
 the value `B ⋅ total / largest` rounded to the nearest whole number. A value exactly halfway between two
 whole numbers goes down: the value `1.5` becomes bin `1`, and the value `-1.5` becomes bin `-2`. The bin is
 `cld(2 ⋅ B ⋅ total - largest, 2 ⋅ largest)`, the ceiling of `B ⋅ total / largest - 1/2`, computed in whole
@@ -279,7 +279,7 @@ Return the bin of a social player, a player who reads the traders it follows, as
 to `B`, with halves rounded away from bin `0`. In a step, the player looks at each trader it follows with
 the chance of an attention weight, and adds up the last intentions, Buy (`1`), Hold (`0`), or Sell (`-1`),
 of the traders it looks at. The sum `total` then runs from `-largest` to `largest`, where `largest` is the
-largest possible sum, the number of traders the player follows times the largest shown value. The bin is
+largest possible sum, `S ⋅ m` for a player that follows `m` traders, with `S` the largest value that one followed trader can show. The bin is
 the value `B ⋅ total / largest` rounded to the nearest whole number. A value exactly halfway between two
 whole numbers goes away from `0`: the value `1.5` becomes bin `2`, and the value `-1.5` becomes bin `-2`.
 The function uses whole-number arithmetic only. A player who follows no one has `largest` equal to `0` and
@@ -342,9 +342,10 @@ the player in seat `i`, with the colors running from `-K` to `K` and
 1. Attention: for each trader in the follow list `market.graph.followed[i]`, in the order of the list,
    one draw `rand(market.attentionrng)`. When the draw is below the attention weight of that trader,
    the player looks at that trader and adds the last intention of that trader to the sum `total`.
-2. The bin: `neighborhoodbin(total, length(market.graph.followed[i]), 4, market.rounding)`.
+2. The bin: `neighborhoodbin(total, length(market.graph.followed[i]), B, market.rounding)`, with
+   `B = div(market.number_of_bins - 1, 2)`.
 3. The ladder: a player at the Sell end `-K` or the Buy end `K` returns to color `0`. A player at a
-   middle color `s`, from `-K + 1` to `K - 1`, moves by the signal `rulesignal(market.rules[i, s + K], bin)`
+   middle color `s`, from `-K + 1` to `K - 1`, moves by the signal `rulesignal(market.rules[i, s + K], bin, market.number_of_bins)`
    of the base rule of that player for color `s`.
 4. News: one draw `u = rand(market.newsrng)`. With `ν = market.news`, the chance of news, the color moves
    one step up when `u < ν / 2` and one step down when `ν / 2 ≤ u < ν`, and is then kept inside `-K` to
@@ -383,6 +384,8 @@ function _updatesocial!(market::MySocialMarketModel, orders::Vector{Int64}, pani
     graph = market.graph # whom each seat follows, and its attention weights
     N = length(graph.followed) # the number of seats
     K = div(market.number_of_colors - 1, 2) # the colors run from -K to K
+    B = div(market.number_of_bins - 1, 2) # the bins run from -B to B
+    bins = market.number_of_bins # the number of bins
     news = market.news # the chance of news
 
     # go through the seats in seat order -
@@ -406,7 +409,7 @@ function _updatesocial!(market::MySocialMarketModel, orders::Vector{Int64}, pani
         if (market.pricesensitive[i] == false)
 
             # 2. the bin, from the sum and the number of traders that seat i follows -
-            bin = neighborhoodbin(total, length(followed), 4, market.rounding)
+            bin = neighborhoodbin(total, length(followed), B, market.rounding)
 
             # 3. the ladder: an end color returns to 0, and a middle color s moves by the signal of its base rule -
             s = market.colors[i] # the color of the player in seat i at the start of the step
@@ -414,7 +417,7 @@ function _updatesocial!(market::MySocialMarketModel, orders::Vector{Int64}, pani
             if (s == -K || s == K)
                 color = 0
             else
-                color = s + rulesignal(market.rules[i, s + K], bin) # column s + K holds the base rule of color s
+                color = s + rulesignal(market.rules[i, s + K], bin, bins) # column s + K holds the base rule of color s
             end
 
             # 4. news: one step up when u < news / 2, one step down when news / 2 ≤ u < news, kept between -K and K -
@@ -1030,14 +1033,13 @@ end
     _seattraits(market::MySocialMarketModel, i::Int64) -> NamedTuple
 
 Return the four traits of the policy of the player in seat `i`: the mean signal, the signal slope, the
-Hold share, and the resting signal. The mean signal of a base rule is the mean of its nine signals, the
-signal slope of a base rule is the least-squares slope of its nine signals against the bin `b`, the Hold
-share of a base rule is the share of its nine signals that are Hold, and the resting signal of a base rule
+Hold share, and the resting signal. The mean signal of a base rule is the mean of its signals, the
+signal slope of a base rule is the least-squares slope of its signals against the bin `b`, the Hold
+share of a base rule is the share of its signals that are Hold, and the resting signal of a base rule
 is its signal at bin `0`. Each trait of the policy is the mean, over the base rules in row `i` of
-`market.rules`, of the trait that `ruletraits(...)` returns for each base rule, the same mean that
-`policytraits(...)` takes over the base rules of a policy. The function reads the traits of each base rule
-from the table `_TRAITTABLE`, which the module builds once when it loads, so the function does not
-allocate. A price-sensitive player has base rules too, which a step does not use, and the function returns
+`market.rules`, of the trait that `ruletraits(rule, market.number_of_bins)` returns for each base rule, the
+same mean that `policytraits(...)` takes over the base rules of a policy. The function reads the traits of
+each base rule from its rule number, which does not allocate. A price-sensitive player has base rules too, which a step does not use, and the function returns
 their traits. The leaver log of `step!(...)` and the record of `simulate(...)` both take the traits of a
 seat from this helper, which is private to the market code.
 
@@ -1065,13 +1067,13 @@ function _seattraits(market::MySocialMarketModel, i::Int64)::NamedTuple
     holdshare = 0.0 # the sum of the Hold shares of the base rules
     rest = 0.0 # the sum of the resting signals of the base rules
 
-    # add up the traits of the base rules in row i; row R + 1 of the table holds the traits of rule R -
+    # add up the traits of the base rules in row i, each read from its rule number -
     for c in 1:number
-        row = market.rules[i, c] + 1
-        meansignal += _TRAITTABLE[row, 1]
-        slope += _TRAITTABLE[row, 2]
-        holdshare += _TRAITTABLE[row, 3]
-        rest += _TRAITTABLE[row, 4]
+        traits = ruletraits(market.rules[i, c], market.number_of_bins)
+        meansignal += traits.meansignal
+        slope += traits.slope
+        holdshare += traits.holdshare
+        rest += traits.rest
     end
 
     # divide by the number of base rules, to get the means -
@@ -1263,9 +1265,9 @@ the new player enters:
 - `age`: the number of steps since the player entered, `t - market.born[i]`.
 - `pricesensitive`: whether the player is price-sensitive.
 - `meansignal`, `slope`, `holdshare`, and `rest`: the mean signal, the signal slope, the Hold share, and the
-  resting signal of the policy of the player. The mean signal of a base rule is the mean of its nine
-  signals, the signal slope of a base rule is the least-squares slope of its nine signals against the bin
-  `b`, the Hold share of a base rule is the share of its nine signals that are Hold, and the resting signal
+  resting signal of the policy of the player. The mean signal of a base rule is the mean of its
+  signals, the signal slope of a base rule is the least-squares slope of its signals against the bin
+  `b`, the Hold share of a base rule is the share of its signals that are Hold, and the resting signal
   of a base rule is its signal at bin `0`. Each trait of the policy is the mean, over the base rules in row
   `i` of `market.rules`, of the trait that `ruletraits(...)` returns, as `_seattraits(market, i)` computes
   it. A price-sensitive player has base rules too, which a step does not use.

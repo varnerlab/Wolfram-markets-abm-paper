@@ -32,7 +32,7 @@ end
 @testset "entry mix" begin
     market = smallmarket(exitrule = RandomTurnover(0.01), mix = (lean = 0.0, conformity = 0.0, hold = 0.0, pricesensitive = 0.0))
     before = simulate(market, 300)
-    setentrymix!(market, build(MyEntryMixModel, (colors = 5, lean = -1.0, conformity = 0.0, hold = 0.0, pricesensitive = 0.0)))
+    setentrymix!(market, build(MyEntryMixModel, (colors = 5, bins = 9, lean = -1.0, conformity = 0.0, hold = 0.0, pricesensitive = 0.0)))
     after = simulate(market, 600)
     @test after.record.meansignal[end] < before.record.meansignal[end] - 0.2   # the mean signal of the market falls
     @test after.record.price[end] < before.record.price[end]
@@ -78,7 +78,7 @@ end
 
 @testset "an entry mix with another number of colors" begin
     market = smallmarket()
-    @test_throws ArgumentError setentrymix!(market, build(MyEntryMixModel, (colors = 7, lean = 0.0, conformity = 0.0, hold = 0.0, pricesensitive = 0.0)))
+    @test_throws ArgumentError setentrymix!(market, build(MyEntryMixModel, (colors = 7, bins = 9, lean = 0.0, conformity = 0.0, hold = 0.0, pricesensitive = 0.0)))
 end
 
 @testset "step! keeps the step count" begin
@@ -179,9 +179,9 @@ end
             # the market at the end of the step, after new players are seated -
             price = dealerprice(twin.dealer)
             seated = .!twin.pricesensitive
-            meansignal = [sum(ruletraits(r).meansignal for r in twin.rules[i, :]) / 3 for i in 1:1024 if seated[i]]
-            slope = [sum(ruletraits(r).slope for r in twin.rules[i, :]) / 3 for i in 1:1024 if seated[i]]
-            holdshare = [sum(ruletraits(r).holdshare for r in twin.rules[i, :]) / 3 for i in 1:1024 if seated[i]]
+            meansignal = [sum(ruletraits(r, 9).meansignal for r in twin.rules[i, :]) / 3 for i in 1:1024 if seated[i]]
+            slope = [sum(ruletraits(r, 9).slope for r in twin.rules[i, :]) / 3 for i in 1:1024 if seated[i]]
+            holdshare = [sum(ruletraits(r, 9).holdshare for r in twin.rules[i, :]) / 3 for i in 1:1024 if seated[i]]
 
             row = run.record[t, :]
             wrong["buyshare"] += row.buyshare != buyshare

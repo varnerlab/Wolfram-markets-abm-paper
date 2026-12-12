@@ -32,9 +32,9 @@ include("Files.jl"); # saverun, loadrun, savegraph, and loadgraph
 
 # export the public names -
 export MyQueue; # a first-in-first-out queue that holds items of type T
-export rulesignals; # the nine signals of a base rule, from its rule number
-export rulenumber; # the rule number of nine signals
-export rulesignal; # one signal of a base rule, read from a table
+export rulesignals; # the signals of a base rule, from its rule number and the number of bins
+export rulenumber; # the rule number of a vector of signals
+export rulesignal; # one signal of a base rule, read from one base-3 digit of its rule number
 export ruletraits; # the mean signal, signal slope, Hold share, and resting signal of a base rule
 export MyTraderPolicyModel; # the policy of a trader: one base rule for each middle color
 export MyEntryMixModel; # the distribution from which a new trader draws its base rules
@@ -68,7 +68,7 @@ export step!; # runs one step of the market: intentions, orders, fills, then lea
 export simulate; # runs many steps, and records each step, the colors, snapshots, and the players who leave
 export setentrymix!; # replaces the entry mix, from which the new players draw
 export setstartingbudget!; # replaces the cash and the shares with which a new player starts
-export binshares; # the share of the social players at each of the nine bins, when each looks at every trader it follows
+export binshares; # the share of the social players at each bin, when each looks at every trader it follows
 export traderpolicy; # the policy of the player in a seat, built from the rules of the market
 export saverun; # writes a run into a folder: record.csv, leavers.csv, and snapshots.jld2
 export loadrun; # reads a run back from its folder

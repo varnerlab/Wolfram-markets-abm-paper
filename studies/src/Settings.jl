@@ -32,7 +32,7 @@ market of the CHEME 5800 L16a lecture.
 ### Returns
 - `NamedTuple`: the fields `side`, the number of traders along one side of the square of traders;
   `kind`, the name of the kind of social graph; `mean_followed`, `attention`, `rewire`, and `graphseed`, the settings of the social graph;
-  `price`, `depth`, and `limit_per_trader`, the settings of the dealer; `colors`, `lean`, `conformity`, `hold`, and `pricesensitive`,
+  `price`, `depth`, and `limit_per_trader`, the settings of the dealer; `colors`, `bins`, `lean`, `conformity`, `hold`, and `pricesensitive`,
   the settings of the entry mix; `news`, `patience`, `activity`, `windows`, `bands`, `cash`, and `holdings`, the settings of the market;
   `exit`, the name of the exit rule; `turnover`, the exit chance used only by the exit rule `"turnover"`;
   `rounding`, the name of the bin rounding; and `seed`, the seed of the market.
@@ -48,7 +48,7 @@ function baselinesettings()::NamedTuple
     # the settings of the quick start of README.md at 256 x 256 traders, and the turnover chance -
     return (side = 256, kind = "preferential", mean_followed = 4, attention = (0.5, 1.0), rewire = 0.1, graphseed = 1,
         price = 100.0, depth = 5.0, limit_per_trader = 10 / 225,
-        colors = 5, lean = 0.0, conformity = 0.0, hold = 0.0, pricesensitive = 20 / 225,
+        colors = 5, bins = 9, lean = 0.0, conformity = 0.0, hold = 0.0, pricesensitive = 20 / 225,
         news = 0.01, patience = 5, activity = 0.1, windows = (10.0, 40.0), bands = (1.0, 2.0),
         cash = 1000.0, holdings = 10, exit = "empty", turnover = 0.001, rounding = "zero", seed = 1)
 end
@@ -164,7 +164,7 @@ end
 Build the entry mix, the distribution from which every new player draws its policy, from the settings.
 
 ### Arguments
-- `settings::NamedTuple`: the settings, with the fields `colors`, `lean`, `conformity`, `hold`, and `pricesensitive`.
+- `settings::NamedTuple`: the settings, with the fields `colors`, `bins`, `lean`, `conformity`, `hold`, and `pricesensitive`.
 
 ### Returns
 - `MyEntryMixModel`: the entry mix.
@@ -177,7 +177,7 @@ mix = buildentrymix(baselinesettings());
 function buildentrymix(settings::NamedTuple)::MyEntryMixModel
 
     # build the entry mix from the five settings of the entry mix -
-    return build(MyEntryMixModel, (colors = settings.colors, lean = settings.lean, conformity = settings.conformity,
+    return build(MyEntryMixModel, (colors = settings.colors, bins = settings.bins, lean = settings.lean, conformity = settings.conformity,
         hold = settings.hold, pricesensitive = settings.pricesensitive))
 end
 
@@ -216,7 +216,7 @@ function buildmarket(settings::NamedTuple)::MySocialMarketModel
     mix = buildentrymix(settings)
 
     # the market -
-    return build(MySocialMarketModel, (graph = graph, dealer = dealer, entrymix = mix, colors = settings.colors,
+    return build(MySocialMarketModel, (graph = graph, dealer = dealer, entrymix = mix, colors = settings.colors, bins = settings.bins,
         news = settings.news, patience = settings.patience, activity = settings.activity, windows = settings.windows,
         bands = settings.bands, cash = settings.cash, holdings = settings.holdings,
         exitrule = exitrule(settings.exit, settings.turnover), rounding = binrounding(settings.rounding), seed = settings.seed))

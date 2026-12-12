@@ -21,33 +21,36 @@
 Build the policy of a trader from a base rule for each middle color, and fill the table of next
 colors with the ladder. The colors run from `-K` to `K`, with `K = div(colors - 1, 2)`. A trader
 with a middle color `s` moves one color up on a Buy signal (`1`), stays on a Hold signal (`0`), and
-moves one color down on a Sell signal (`-1`): its next color is `s` plus the signal. The signal for
-bin `b` is the base-3 digit of the rule number `rules[s]` at position `b + 4`, minus one. A trader
+moves one color down on a Sell signal (`-1`): its next color is `s` plus the signal. The bins run from
+`-B` to `B`, with `B = div(bins - 1, 2)`. The signal for bin `b` is the base-3 digit of the rule number
+`rules[s]` at position `b + B`, minus one. A trader
 at the Buy end `K` or the Sell end `-K` returns to color `0`.
 
 ### Arguments
 - `modeltype::Type{MyTraderPolicyModel}`: the type of model to build.
 - `data::NamedTuple`: the settings, with the fields
     - `colors::Int64`: the number of colors, an odd number at least `3`.
+    - `bins::Int64`: the number of bins, an odd number from `3` to `39`.
     - `rules::Dict{Int64, Int64}`: middle color `s` => the rule number of its base rule, from `0` to
-      `3^9 - 1`, for every middle color `-K + 1` to `K - 1` and no other color.
+      `3^bins - 1`, for every middle color `-K + 1` to `K - 1` and no other color.
 
 ### Returns
-- `MyTraderPolicyModel`: a policy with its `colors`, `rules`, and `table` set.
+- `MyTraderPolicyModel`: a policy with its `colors`, `bins`, `rules`, and `table` set.
 
 ### Throws
-- `ArgumentError`: `colors` is even or less than `3`, `rules` does not have exactly the middle
-  colors as its keys, or a rule number is outside `0` to `3^9 - 1`.
+- `ArgumentError`: `colors` is even or less than `3`, `bins` is not an odd number from `3` to `39`, `rules`
+  does not have exactly the middle colors as its keys, or a rule number is outside `0` to `3^bins - 1`.
 
 ### Example
 ```julia
-policy = build(MyTraderPolicyModel, (colors = 5, rules = Dict(-1 => 6426, 0 => 6426, 1 => 6426)));
+policy = build(MyTraderPolicyModel, (colors = 5, bins = 9, rules = Dict(-1 => 6426, 0 => 6426, 1 => 6426)));
 ```
 """
 function build(modeltype::Type{MyTraderPolicyModel}, data::NamedTuple)::MyTraderPolicyModel
 
     # initialize -
     colors = data.colors # the number of colors
+    bins = data.bins # the number of bins
     rules = Dict{Int64, Int64}(data.rules) # middle color => the rule number of its base rule
 
     # check the number of colors: a Buy end, a Sell end, and a color 0 halfway between them -
@@ -56,27 +59,31 @@ function build(modeltype::Type{MyTraderPolicyModel}, data::NamedTuple)::MyTrader
     end
     K = div(colors - 1, 2) # the colors run from -K, the Sell end, to K, the Buy end
 
+    # check the number of bins: an odd number, so that the bins run from -B to B -
+    _checkbins(bins)
+    B = div(bins - 1, 2) # the bins run from -B to B
+
     # check that there is one base rule for each middle color, and none for the ends -
     if (sort(collect(keys(rules))) != collect((-K + 1):(K - 1)))
         throw(ArgumentError("rules needs one base rule for each middle color $(-K + 1) to $(K - 1), and no other color"))
     end
 
-    # check that each rule number has nine base-3 digits -
+    # check that each rule number has one base-3 digit for each bin -
     for s in (-K + 1):(K - 1)
-        if (rules[s] < 0 || rules[s] >= 3^9)
-            throw(ArgumentError("the base rule of color $(s) must be between 0 and 3^9 - 1"))
+        if (rules[s] < 0 || rules[s] >= 3 * _POWERS[bins])
+            throw(ArgumentError("the base rule of color $(s) must be between 0 and 3^$(bins) - 1"))
         end
     end
 
-    # fill the table of next colors. Row s + K + 1 holds own color s, and column b + 5 holds bin b,
+    # fill the table of next colors. Row s + K + 1 holds own color s, and column b + B + 1 holds bin b,
     # because Julia counts rows and columns from 1 -
-    table = zeros(Int64, colors, 9) # one row per own color, one column per bin
+    table = zeros(Int64, colors, bins) # one row per own color, one column per bin
     for s in (-K):K
-        for b in -4:4
+        for b in (-B):B
             if (s == -K || s == K)
-                table[s + K + 1, b + 5] = 0 # an end of the ladder: the trader returns to color 0
+                table[s + K + 1, b + B + 1] = 0 # an end of the ladder: the trader returns to color 0
             else
-                table[s + K + 1, b + 5] = s + rulesignal(rules[s], b) # the color moves by the signal
+                table[s + K + 1, b + B + 1] = s + rulesignal(rules[s], b, bins) # the color moves by the signal
             end
         end
     end
@@ -84,6 +91,7 @@ function build(modeltype::Type{MyTraderPolicyModel}, data::NamedTuple)::MyTrader
     # build and fill the model -
     model = MyTraderPolicyModel() # an empty policy
     model.colors = colors # the number of colors
+    model.bins = bins # the number of bins
     model.rules = rules # the base rule of each middle color
     model.table = table # the next color from the policy and the ladder
 
@@ -167,8 +175,8 @@ end
     build(modeltype::Type{MyEntryMixModel}, data::NamedTuple) -> MyEntryMixModel
 
 Build the entry mix, the distribution from which a new trader draws its base rules. For middle
-color `s` and bin `b`, the chance of signal `a` is `exp(h_s ⋅ a + J_s ⋅ (b / 4) ⋅ a - μ_s ⋅ |a|)`
-divided by the sum of that expression over the three signals, where `h_s`, `J_s`, and `μ_s` are the
+color `s` and bin `b`, with the bins running from `-B` to `B` and `B = div(bins - 1, 2)`, the chance of signal
+`a` is `exp(h_s ⋅ a + J_s ⋅ (b / B) ⋅ a - μ_s ⋅ |a|)` divided by the sum of that expression over the three signals, where `h_s`, `J_s`, and `μ_s` are the
 lean, the conformity, and the Hold preference of color `s`. The largest exponent is subtracted
 before `exp`, so that large settings cannot overflow.
 
@@ -176,6 +184,7 @@ before `exp`, so that large settings cannot overflow.
 - `modeltype::Type{MyEntryMixModel}`: the type of model to build.
 - `data::NamedTuple`: the settings, with the fields
     - `colors::Int64`: the number of colors, an odd number at least `3`.
+    - `bins::Int64`: the number of bins, an odd number from `3` to `39`.
     - `lean`: the lean `h_s`, either one real number that every middle color uses, for example `0` or
       `0.2`, or a `Dict` with `Int64` keys and real values, with one number for each middle color.
       The builder stores every number as a `Float64`.
@@ -184,17 +193,17 @@ before `exp`, so that large settings cannot overflow.
     - `pricesensitive::Float64`: the chance, from `0` to `1`, that a new trader is price-sensitive.
 
 ### Returns
-- `MyEntryMixModel`: a mix with its `colors`, `lean`, `conformity`, `hold`, `pricesensitive`, and
+- `MyEntryMixModel`: a mix with its `colors`, `bins`, `lean`, `conformity`, `hold`, `pricesensitive`, and
   `chances` set.
 
 ### Throws
-- `ArgumentError`: `colors` is even or less than `3`, a `Dict` setting does not have exactly the
+- `ArgumentError`: `colors` is even or less than `3`, `bins` is not an odd number from `3` to `39`, a `Dict` setting does not have exactly the
   middle colors as its keys, a lean, conformity, or Hold preference is not finite (`NaN`, `Inf`, or
   `-Inf`), or `pricesensitive` is not a number from `0` to `1` (for example `NaN` or `1.5`).
 
 ### Example
 ```julia
-mix = build(MyEntryMixModel, (colors = 5, lean = Dict(-1 => -0.2, 0 => 0.0, 1 => 0.2),
+mix = build(MyEntryMixModel, (colors = 5, bins = 9, lean = Dict(-1 => -0.2, 0 => 0.0, 1 => 0.2),
     conformity = 0.0, hold = 0.0, pricesensitive = 0.0));
 ```
 """
@@ -202,16 +211,19 @@ function build(modeltype::Type{MyEntryMixModel}, data::NamedTuple)::MyEntryMixMo
 
     # initialize -
     colors = data.colors # the number of colors
+    bins = data.bins # the number of bins
     pricesensitive = Float64(data.pricesensitive) # the chance that a new trader is price-sensitive
 
-    # check the number of colors and the chance -
+    # check the number of colors, the number of bins, and the chance -
     if (colors < 3 || iseven(colors))
         throw(ArgumentError("colors must be an odd number, at least 3"))
     end
+    _checkbins(bins)
     if ((0.0 <= pricesensitive && pricesensitive <= 1.0) == false) # a chance from 0 to 1; NaN fails too
         throw(ArgumentError("pricesensitive must be between 0 and 1, but it is $(pricesensitive)"))
     end
     K = div(colors - 1, 2) # the colors run from -K to K
+    B = div(bins - 1, 2) # the bins run from -B to B
 
     # turn each setting into one Float64 for each middle color -
     lean = _percolor(data.lean, colors)
@@ -227,28 +239,28 @@ function build(modeltype::Type{MyEntryMixModel}, data::NamedTuple)::MyEntryMixMo
         end
     end
 
-    # fill the chances: middle color s + K, bin b + 5, signal a + 2 -
-    chances = zeros(Float64, colors - 2, 9, 3)
+    # fill the chances: middle color s + K, bin b + B + 1, signal a + 2 -
+    chances = zeros(Float64, colors - 2, bins, 3)
     exponents = zeros(Float64, 3) # the exponent of each of the three signals
     for s in (-K + 1):(K - 1)
-        for b in -4:4
+        for b in (-B):B
 
             # the exponent of each signal a = -1, 0, 1 -
             for a in -1:1
-                exponents[a + 2] = lean[s] * a + conformity[s] * (b / 4) * a - hold[s] * abs(a)
+                exponents[a + 2] = lean[s] * a + conformity[s] * (b / B) * a - hold[s] * abs(a)
             end
 
             # subtract the largest exponent, so that exp cannot overflow -
             largest = maximum(exponents)
             total = 0.0
             for a in -1:1
-                chances[s + K, b + 5, a + 2] = exp(exponents[a + 2] - largest)
-                total += chances[s + K, b + 5, a + 2]
+                chances[s + K, b + B + 1, a + 2] = exp(exponents[a + 2] - largest)
+                total += chances[s + K, b + B + 1, a + 2]
             end
 
             # divide by the sum, so that the three chances add up to 1 -
             for a in -1:1
-                chances[s + K, b + 5, a + 2] = chances[s + K, b + 5, a + 2] / total
+                chances[s + K, b + B + 1, a + 2] = chances[s + K, b + B + 1, a + 2] / total
             end
         end
     end
@@ -256,6 +268,7 @@ function build(modeltype::Type{MyEntryMixModel}, data::NamedTuple)::MyEntryMixMo
     # build and fill the model -
     model = MyEntryMixModel() # an empty mix
     model.colors = colors # the number of colors
+    model.bins = bins # the number of bins
     model.lean = lean # the lean of each middle color
     model.conformity = conformity # the conformity of each middle color
     model.hold = hold # the Hold preference of each middle color
@@ -443,8 +456,9 @@ new player starts at the dealer's price `P`, and the spread `σ`, the average di
     - `dealer::MyDealerModel`: the dealer, built for as many traders as the graph has seats. The market
       keeps its own copy of the dealer and changes only that copy, so two markets built from one dealer do
       not share it, and the dealer itself does not change.
-    - `entrymix::MyEntryMixModel`: the entry mix, with the same number of colors as the market.
+    - `entrymix::MyEntryMixModel`: the entry mix, with the same number of colors and the same number of bins as the market.
     - `colors::Int64`: the number of hidden colors, an odd number at least `3`.
+    - `bins::Int64`: the number of bins, an odd number from `3` to `39`.
     - `news::Float64`: the chance of a random move of one color, from `0` to `1`.
     - `patience::Int64`: the steps an order waits before it is canceled, at least `1`.
     - `activity::Float64`: the chance that a price-sensitive player acts in a step, from `0` to `1`.
@@ -463,7 +477,7 @@ new player starts at the dealer's price `P`, and the spread `σ`, the average di
 - `MySocialMarketModel`: a market with a player in every seat, two empty queues, and `steps = 0`.
 
 ### Throws
-- `ArgumentError`: `colors` is even or less than `3`, the entry mix has a different number of colors,
+- `ArgumentError`: `colors` is even or less than `3`, `bins` is not an odd number from `3` to `39`, the entry mix has a different number of colors or a different number of bins,
   `news`, `activity`, or the chance of a `RandomTurnover` exit rule is not a number from `0` to `1`
   (for example `NaN` or `1.5`), the dealer was built for a number of traders other than the number of
   seats, `patience` is not a finite number at least `1`, `windows` does not satisfy
@@ -476,9 +490,9 @@ graph = build(MySocialGraphModel, (kind = PreferentialSocialGraph(), number_of_t
     mean_followed = 4, attention = (0.5, 1.0), rewire = 0.1, seed = 1));
 dealer = build(MyDealerModel, (price = 100.0, depth = 5.0, number_of_traders = 1024,
     limit_per_trader = 10 / 225));
-mix = build(MyEntryMixModel, (colors = 5, lean = 0.0, conformity = 0.0, hold = 0.0,
+mix = build(MyEntryMixModel, (colors = 5, bins = 9, lean = 0.0, conformity = 0.0, hold = 0.0,
     pricesensitive = 20 / 225));
-market = build(MySocialMarketModel, (graph = graph, dealer = dealer, entrymix = mix, colors = 5,
+market = build(MySocialMarketModel, (graph = graph, dealer = dealer, entrymix = mix, colors = 5, bins = 9,
     news = 0.01, patience = 5, activity = 0.1, windows = (10.0, 40.0), bands = (1.0, 2.0), cash = 1000.0,
     holdings = 10, exitrule = NoExit(), rounding = RoundHalfTowardZero(), seed = 1)); # a closed market
 ```
@@ -489,6 +503,7 @@ function build(modeltype::Type{MySocialMarketModel}, data::NamedTuple)::MySocial
     graph = data.graph # the social graph
     N = length(graph.followed) # the number of seats, one for each trader of the graph
     colors = data.colors # the number of hidden colors
+    bins = data.bins # the number of bins
     exitrule = data.exitrule # how players leave
 
     # check the number of colors: a Buy end, a Sell end, and a color 0 halfway between them -
@@ -496,9 +511,15 @@ function build(modeltype::Type{MySocialMarketModel}, data::NamedTuple)::MySocial
         throw(ArgumentError("colors must be an odd number, at least 3"))
     end
 
-    # check that the entry mix draws base rules for the middle colors of this market -
+    # check the number of bins: an odd number, so that the bins run from -B to B -
+    _checkbins(bins)
+
+    # check that the entry mix draws base rules for the middle colors and the bins of this market -
     if (data.entrymix.colors != colors)
         throw(ArgumentError("the entry mix has $(data.entrymix.colors) colors, but the market has $(colors)"))
+    end
+    if (data.entrymix.bins != bins)
+        throw(ArgumentError("the entry mix has $(data.entrymix.bins) bins, but the market has $(bins)"))
     end
 
     # check the chances: news, activity, and the chance of random turnover; NaN fails the first two checks too -
@@ -558,6 +579,7 @@ function build(modeltype::Type{MySocialMarketModel}, data::NamedTuple)::MySocial
     model.graph = graph # the social graph
     model.dealer = dealer # the market's own copy of the dealer
     model.number_of_colors = colors # the number of hidden colors
+    model.number_of_bins = bins # the number of bins
     model.rules = zeros(Int64, N, colors - 2) # one row per seat, one column per middle color
     model.pricesensitive = fill(false, N) # whether the player in each seat is price-sensitive
     model.colors = zeros(Int64, N) # the hidden color of each player

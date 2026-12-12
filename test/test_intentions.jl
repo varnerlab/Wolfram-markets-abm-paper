@@ -44,8 +44,8 @@ end
     graph.followed = [[2, 3], [1, 3], Int64[]]
     graph.attention = [[1.0, 1.0], [1.0, 1.0], Float64[]]
     dealer = build(MyDealerModel, (price = 100.0, depth = 5.0, number_of_traders = 3, limit_per_trader = 10 / 225))
-    mix = build(MyEntryMixModel, (colors = 5, lean = 0.0, conformity = 0.0, hold = 0.0, pricesensitive = 0.0))
-    market = build(MySocialMarketModel, (graph = graph, dealer = dealer, entrymix = mix, colors = 5, news = 0.0, patience = 5,
+    mix = build(MyEntryMixModel, (colors = 5, bins = 9, lean = 0.0, conformity = 0.0, hold = 0.0, pricesensitive = 0.0))
+    market = build(MySocialMarketModel, (graph = graph, dealer = dealer, entrymix = mix, colors = 5, bins = 9, news = 0.0, patience = 5,
         activity = 0.1, windows = (10.0, 40.0), bands = (1.0, 2.0), cash = 1000.0, holdings = 10, exitrule = NoExit(),
         rounding = RoundHalfTowardZero(), seed = 1))
 

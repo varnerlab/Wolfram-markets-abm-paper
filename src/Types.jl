@@ -28,29 +28,31 @@
 
 The policy of a trader in the social-graph market. Each trader has a hidden color from `-K`, the
 Sell end, to `K`, the Buy end, with `K = div(colors - 1, 2)`. In each step, the trader reads a bin
-from `-4` to `4` from the traders it follows, and the policy gives a signal, Buy (`1`), Hold (`0`),
-or Sell (`-1`), from the trader's own middle color and that bin. The policy stores one base rule
-for each middle color `-K + 1` to `K - 1`: the base-3 digit of the rule number at position `b + 4`,
-minus one, is the signal for bin `b`. The ladder then adds the signal to the color, and a trader at
+from `-B` to `B` from the traders it follows, with `B = div(bins - 1, 2)`, and the policy gives a signal,
+Buy (`1`), Hold (`0`), or Sell (`-1`), from the trader's own middle color and that bin. The policy stores
+one base rule for each middle color `-K + 1` to `K - 1`: the base-3 digit of the rule number at position
+`b + B`, minus one, is the signal for bin `b`. The ladder then adds the signal to the color, and a trader at
 either end returns to the middle color `0`. Call an instance `policy` like a function,
 `policy(s, b)`, to get the signal for own color `s` and bin `b`.
 
 ### Fields
 - `colors::Int64`: the number of colors, an odd number at least `3`.
+- `bins::Int64`: the number of bins, an odd number from `3` to `39`.
 - `rules::Dict{Int64, Int64}`: middle color `s` => the rule number of the base rule that gives its
-  signals, from `0` to `3^9 - 1`.
-- `table::Matrix{Int64}`: the next color from the policy and the ladder, of size `colors × 9`. Row
-  `s + K + 1` holds own color `s`, and column `b + 5` holds bin `b`. The table is filled when the
+  signals, from `0` to `3^bins - 1`.
+- `table::Matrix{Int64}`: the next color from the policy and the ladder, of size `colors × bins`. Row
+  `s + K + 1` holds own color `s`, and column `b + B + 1` holds bin `b`. The table is filled when the
   policy is built, so build a new policy to change a base rule.
 
 ### How to create one
-Call `build(MyTraderPolicyModel, (colors = 5, rules = Dict(-1 => 6426, 0 => 6426, 1 => 6426)))`,
+Call `build(MyTraderPolicyModel, (colors = 5, bins = 9, rules = Dict(-1 => 6426, 0 => 6426, 1 => 6426)))`,
 defined in Factory.jl.
 """
 mutable struct MyTraderPolicyModel
 
     # data -
     colors::Int64 # the number of colors
+    bins::Int64 # the number of bins
     rules::Dict{Int64, Int64} # middle color => the rule number of its base rule
     table::Matrix{Int64} # the next color from the policy and the ladder: own color (row) and bin (column)
 
@@ -62,29 +64,31 @@ end
     mutable struct MyEntryMixModel
 
 The distribution from which a new trader draws its base rules. For middle color `s` and bin `b`,
-the chance of signal `a` is proportional to `exp(h_s ⋅ a + J_s ⋅ (b / 4) ⋅ a - μ_s ⋅ |a|)`, where
+the chance of signal `a` is proportional to `exp(h_s ⋅ a + J_s ⋅ (b / B) ⋅ a - μ_s ⋅ |a|)`, with `B = div(bins - 1, 2)`, where
 `h_s` is the lean (a positive value favors Buy), `J_s` is the conformity (a positive value favors
 the signal that has the sign of the bin), and `μ_s` is the Hold preference of middle color `s`.
 
 ### Fields
 - `colors::Int64`: the number of colors, an odd number at least `3`.
+- `bins::Int64`: the number of bins, an odd number from `3` to `39`.
 - `lean::Dict{Int64, Float64}`: middle color `s` => the lean `h_s`.
 - `conformity::Dict{Int64, Float64}`: middle color `s` => the conformity `J_s`.
 - `hold::Dict{Int64, Float64}`: middle color `s` => the Hold preference `μ_s`.
 - `pricesensitive::Float64`: the chance, from `0` to `1`, that a new trader is price-sensitive.
-- `chances::Array{Float64, 3}`: the chance of each signal, of size `(colors - 2) × 9 × 3`. Index
-  `s + K` holds middle color `s`, index `b + 5` holds bin `b`, and index `a + 2` holds signal `a`. The
+- `chances::Array{Float64, 3}`: the chance of each signal, of size `(colors - 2) × bins × 3`. Index
+  `s + K` holds middle color `s`, index `b + B + 1` holds bin `b`, and index `a + 2` holds signal `a`. The
   table is filled when the entry mix is built, so a change to `lean`, `conformity`, or `hold` afterward
   changes no chance; build a new entry mix to change a setting.
 
 ### How to create one
-Call `build(MyEntryMixModel, (colors = 5, lean = 0.0, conformity = 0.0, hold = 0.0, pricesensitive = 0.0))`,
+Call `build(MyEntryMixModel, (colors = 5, bins = 9, lean = 0.0, conformity = 0.0, hold = 0.0, pricesensitive = 0.0))`,
 defined in Factory.jl.
 """
 mutable struct MyEntryMixModel
 
     # data -
     colors::Int64 # the number of colors
+    bins::Int64 # the number of bins
     lean::Dict{Int64, Float64} # middle color => the lean h_s
     conformity::Dict{Int64, Float64} # middle color => the conformity J_s
     hold::Dict{Int64, Float64} # middle color => the Hold preference μ_s
@@ -279,14 +283,13 @@ end
     abstract type AbstractBinRounding end
 
 The family of bin roundings. The bin of a social trader, a trader who reads the traders it follows, is
-the value `4 ⋅ total / followed` rounded to a whole number from `-4` to `4`. Here `total` is the sum of
-the intentions, Buy (`1`), Hold (`0`), or Sell (`-1`), that the trader sees from the last step, and
-`followed` is the number of traders it follows. A bin rounding says which way a value exactly halfway
-between two whole numbers goes. The members are [`RoundHalfTowardZero`](@ref), the default,
-[`RoundHalfDown`](@ref), and [`RoundHalfAwayFromZero`](@ref). A half occurs only for a trader whose number
-of followed traders `followed` is a multiple of 8, so the three roundings give the same bins on a grid
-social graph, where every trader follows 4 traders. We pass a member as the `rounding` setting of
-`build(MySocialMarketModel, ...)`.
+the value `B ⋅ total / largest` rounded to a whole number from `-B` to `B`, with `B = div(bins - 1, 2)`.
+Here `total` is the sum of the values that the trader sees from the last step, and `largest` is the largest
+possible sum: `S ⋅ m` for a trader that follows `m` traders, where `S` is the largest value that one followed
+trader can show. A bin rounding says which way a value exactly halfway between two whole numbers goes. The
+members are [`RoundHalfTowardZero`](@ref), the default, [`RoundHalfDown`](@ref), and
+[`RoundHalfAwayFromZero`](@ref). A half occurs exactly when `2 ⋅ B ⋅ total / largest` is an odd whole
+number. We pass a member as the `rounding` setting of `build(MySocialMarketModel, ...)`.
 """
 abstract type AbstractBinRounding end
 
@@ -347,9 +350,11 @@ agree.
 - `dealer::MyDealerModel`: the dealer, which fills the orders that are left over and sets the price. The
   market holds its own copy of the dealer that the builder was given, so two markets never share a dealer.
 - `number_of_colors::Int64`: the number of hidden colors, an odd number at least `3`.
+- `number_of_bins::Int64`: the number of bins, an odd number from `3` to `39`. A social player reads a bin
+  from `-B` to `B` from the traders it follows, with `B = div(number_of_bins - 1, 2)`.
 - `rules::Matrix{Int64}`: the base rules, of size `N × (number_of_colors - 2)`, where `N` is the number
   of seats. Row `i` and column `s + K` hold the rule number of the player in seat `i` for middle color
-  `s`. A price-sensitive player has base rules too, which a step does not use.
+  `s`, from `0` to `3^number_of_bins - 1`. The rule numbers are the only stored form of the base rules. A price-sensitive player has base rules too, which a step does not use.
 - `pricesensitive::Vector{Bool}`: whether the player in each seat is price-sensitive.
 - `colors::Vector{Int64}`: the hidden color of the player in each seat, from `-K` to `K`.
 - `lastorders::Vector{Int64}`: the intention of the player in each seat in the last step: Buy (`1`),
@@ -399,7 +404,7 @@ The four fields `window`, `band`, `average`, and `spread` have one entry per sea
 entry only where the player in the seat is price-sensitive.
 
 ### How to create one
-Call `build(MySocialMarketModel, (graph = graph, dealer = dealer, entrymix = mix, colors = 5, news = 0.01, patience = 5, activity = 0.1, windows = (10.0, 40.0), bands = (1.0, 2.0), cash = 1000.0, holdings = 10, exitrule = NoExit(), rounding = RoundHalfTowardZero(), seed = 1))`,
+Call `build(MySocialMarketModel, (graph = graph, dealer = dealer, entrymix = mix, colors = 5, bins = 9, news = 0.01, patience = 5, activity = 0.1, windows = (10.0, 40.0), bands = (1.0, 2.0), cash = 1000.0, holdings = 10, exitrule = NoExit(), rounding = RoundHalfTowardZero(), seed = 1))`,
 defined in Factory.jl.
 """
 mutable struct MySocialMarketModel
@@ -408,6 +413,7 @@ mutable struct MySocialMarketModel
     graph::MySocialGraphModel # whom each seat follows
     dealer::MyDealerModel # the dealer that fills the orders left over and sets the price
     number_of_colors::Int64 # the number of hidden colors
+    number_of_bins::Int64 # the number of bins
 
     # the players in the seats -
     rules::Matrix{Int64} # seat i, column s + K => the rule number of the base rule for middle color s

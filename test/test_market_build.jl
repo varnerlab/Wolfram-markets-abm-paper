@@ -16,14 +16,14 @@ end
     @test market.rules != smallmarket(seed = 2).rules
     @test isempty(market.buyqueue) && isempty(market.sellqueue) && market.steps == 0
     @test_throws ArgumentError smallmarket(exitrule = RandomTurnover(1.5))
-    @test_throws ArgumentError smallmarket(mix = (colors = 3, lean = 0.0, conformity = 0.0, hold = 0.0, pricesensitive = 0.0))   # the market has 5 colors
+    @test_throws ArgumentError smallmarket(mix = (colors = 3, bins = 9, lean = 0.0, conformity = 0.0, hold = 0.0, pricesensitive = 0.0))   # the market has 5 colors
 end
 
 @testset "the market keeps its own copy of the dealer" begin
     @test build(MyDealerModel, (price = 100.0, depth = 5.0, number_of_traders = 225, limit_per_trader = 10 / 225)).number_of_traders == 225
     graph = build(MySocialGraphModel, (kind = PreferentialSocialGraph(), number_of_traders = 1024, mean_followed = 4, attention = (0.5, 1.0), rewire = 0.1, seed = 1))
-    mix = build(MyEntryMixModel, (colors = 5, lean = 0.0, conformity = 0.0, hold = 0.0, pricesensitive = 20 / 225))
-    marketsettings(dealer) = (graph = graph, dealer = dealer, entrymix = mix, colors = 5, news = 0.01, patience = 5, activity = 0.1,
+    mix = build(MyEntryMixModel, (colors = 5, bins = 9, lean = 0.0, conformity = 0.0, hold = 0.0, pricesensitive = 20 / 225))
+    marketsettings(dealer) = (graph = graph, dealer = dealer, entrymix = mix, colors = 5, bins = 9, news = 0.01, patience = 5, activity = 0.1,
         windows = (10.0, 40.0), bands = (1.0, 2.0), cash = 1000.0, holdings = 10, exitrule = NoExit(), rounding = RoundHalfTowardZero(), seed = 1)
     small = build(MyDealerModel, (price = 100.0, depth = 5.0, number_of_traders = 225, limit_per_trader = 10 / 225))
     @test_throws ArgumentError build(MySocialMarketModel, marketsettings(small))         # a dealer for 225 traders, a graph of 1,024
@@ -41,8 +41,8 @@ end
 @testset "news and activity are numbers from 0 to 1" begin
     graph = build(MySocialGraphModel, (kind = GridSocialGraph(), number_of_traders = 16, mean_followed = 4, attention = (0.5, 1.0), rewire = 0.1, seed = 1))
     dealer = build(MyDealerModel, (price = 100.0, depth = 5.0, number_of_traders = 16, limit_per_trader = 10 / 225))
-    mix = build(MyEntryMixModel, (colors = 5, lean = 0.0, conformity = 0.0, hold = 0.0, pricesensitive = 0.0))
-    base = (graph = graph, dealer = dealer, entrymix = mix, colors = 5, news = 0.01, patience = 5, activity = 0.1, windows = (10.0, 40.0),
+    mix = build(MyEntryMixModel, (colors = 5, bins = 9, lean = 0.0, conformity = 0.0, hold = 0.0, pricesensitive = 0.0))
+    base = (graph = graph, dealer = dealer, entrymix = mix, colors = 5, bins = 9, news = 0.01, patience = 5, activity = 0.1, windows = (10.0, 40.0),
         bands = (1.0, 2.0), cash = 1000.0, holdings = 10, exitrule = NoExit(), rounding = RoundHalfTowardZero(), seed = 1)
     for bad in (NaN, Inf, -0.1, 1.5)
         @test_throws ArgumentError build(MySocialMarketModel, merge(base, (news = bad,)))
@@ -57,8 +57,8 @@ end
 @testset "the market builder rejects NaN, Inf, and -Inf" begin
     graph = build(MySocialGraphModel, (kind = GridSocialGraph(), number_of_traders = 16, mean_followed = 4, attention = (0.5, 1.0), rewire = 0.1, seed = 1))
     dealer = build(MyDealerModel, (price = 100.0, depth = 5.0, number_of_traders = 16, limit_per_trader = 10 / 225))
-    mix = build(MyEntryMixModel, (colors = 5, lean = 0.0, conformity = 0.0, hold = 0.0, pricesensitive = 0.0))
-    base = (graph = graph, dealer = dealer, entrymix = mix, colors = 5, news = 0.01, patience = 5, activity = 0.1, windows = (10.0, 40.0),
+    mix = build(MyEntryMixModel, (colors = 5, bins = 9, lean = 0.0, conformity = 0.0, hold = 0.0, pricesensitive = 0.0))
+    base = (graph = graph, dealer = dealer, entrymix = mix, colors = 5, bins = 9, news = 0.01, patience = 5, activity = 0.1, windows = (10.0, 40.0),
         bands = (1.0, 2.0), cash = 1000.0, holdings = 10, exitrule = NoExit(), rounding = RoundHalfTowardZero(), seed = 1)
     for bad in (NaN, Inf, -Inf)
         @test_throws ArgumentError build(MySocialMarketModel, merge(base, (exitrule = RandomTurnover(bad),)))
@@ -107,4 +107,24 @@ end
         @test_throws ArgumentError smallmarket(windows = windows)
     end
     @test occursin("(40.0, 10.0)", errormessage(() -> smallmarket(windows = (40.0, 10.0))))
+end
+
+@testset "a market at 5 bins" begin
+    market = smallmarket(N = 64, bins = 5)
+    @test market.number_of_bins == 5
+    @test all(0 .<= market.rules .< 243)
+    SocialGraphMarkets._enter!(market, 3, 9)
+    other = Xoshiro(0)
+    Random.seed!(other, (UInt128(market.entryseed) << 64) + (UInt128(3) << 32) + UInt128(9))
+    for _ in 1:(1 + 5 * 3 + 2); rand(other); end                         # 1 + bins ⋅ (colors - 2) + 2 draws
+    @test rand(market.entryrng) == rand(other)
+    record = simulate(market, 50).record
+    @test size(record, 1) == 50
+    shares = binshares(market)
+    @test length(shares) == 5 && sum(shares) ≈ 1.0
+    nine = build(MyEntryMixModel, (colors = 5, bins = 9, lean = 0.0, conformity = 0.0, hold = 0.0, pricesensitive = 0.0))
+    @test occursin("bins", errormessage(() -> setentrymix!(market, nine)))
+    @test occursin("bins", errormessage(() -> build(MySocialMarketModel, (graph = market.graph, dealer = market.dealer, entrymix = nine, colors = 5, bins = 5, news = 0.01,
+        patience = 5, activity = 0.1, windows = (10.0, 40.0), bands = (1.0, 2.0), cash = 1000.0, holdings = 10, exitrule = NoExit(), rounding = RoundHalfTowardZero(), seed = 1))))
+    @test traderpolicy(market, 1).bins == 5
 end

@@ -13,7 +13,7 @@
 #   simulate(market, number_of_steps; panicgroup, panicsteps, snapshots, leavers)   runs the market and records each step
 #   setentrymix!(market, mix)                       replaces the entry mix, from which the new players draw
 #   setstartingbudget!(market, cash, holdings)      replaces the cash and the shares with which a new player starts
-#   binshares(market)                               the share of the social players at each of the nine bins
+#   binshares(market)                               the share of the social players at each bin
 #   traderpolicy(market, i)                         the policy of the player in seat i
 #
 # Private helpers:
@@ -78,8 +78,8 @@ end
 Return the trait means of the market: the means, over the social players of the market, of the mean
 signal, the signal slope, and the Hold share of the policy of each player. The social players are the
 players in the seats with `market.pricesensitive[i] == false`. The mean signal of a base rule is the mean of
-its nine signals, the signal slope of a base rule is the least-squares slope of its nine signals against the
-bin `b`, and the Hold share of a base rule is the share of its nine signals that are Hold. The traits of the
+its signals, the signal slope of a base rule is the least-squares slope of its signals against the
+bin `b`, and the Hold share of a base rule is the share of its signals that are Hold. The traits of the
 policy of the player in seat `i` come from `_seattraits(market, i)`: each trait is the mean, over the base
 rules of that player, of the trait that `ruletraits(...)` returns. In a market with no social player, the
 three trait means are `0.0`. The function makes one pass over the seats and does not allocate. This helper
@@ -198,9 +198,9 @@ at the end of the step before. The function counts `panicsocial` before it calls
 function `step!(...)` takes the color counts after it stores the intentions of the step and before any
 player leaves, so a player who sells its last share and then leaves in that step still counts. The trait
 means are the means, over the social players, of the mean signal, the signal slope, and the Hold share of
-the policy of each player. The mean signal of a base rule is the mean of its nine signals, the signal slope
-of a base rule is the least-squares slope of its nine signals against the bin `b`, the Hold share of a base
-rule is the share of its nine signals that are Hold, and each trait of a policy is the mean of that trait
+the policy of each player. The mean signal of a base rule is the mean of its signals, the signal slope
+of a base rule is the least-squares slope of its signals against the bin `b`, the Hold share of a base
+rule is the share of its signals that are Hold, and each trait of a policy is the mean of that trait
 over the base rules of the policy. The trait means, the share of the players who can buy, the share of the
 players who can sell, and the number of price-sensitive players describe the market at the end of the step,
 after new players have taken the seats of the players who left. The base rules in the seats change only
@@ -444,26 +444,29 @@ function between two runs of `simulate(...)`, to change the mix of the players w
 
 ### Arguments
 - `market::MySocialMarketModel`: the market; the function changes `market.entrymix`.
-- `mix::MyEntryMixModel`: the new entry mix, with the same number of colors as the market.
+- `mix::MyEntryMixModel`: the new entry mix, with the same number of colors and the same number of bins as the market.
 
 ### Returns
 - `MySocialMarketModel`: the same market, with the new entry mix.
 
 ### Throws
-- `ArgumentError`: the entry mix `mix` has a different number of colors from the market.
+- `ArgumentError`: the entry mix `mix` has a different number of colors or a different number of bins from the market.
 
 ### Example
 ```julia
-# market comes from build(MySocialMarketModel, ...) with 5 colors and an open exit rule
-mix = build(MyEntryMixModel, (colors = 5, lean = -1.0, conformity = 0.0, hold = 0.0, pricesensitive = 0.0));
+# market comes from build(MySocialMarketModel, ...) with 5 colors, 9 bins, and an open exit rule
+mix = build(MyEntryMixModel, (colors = 5, bins = 9, lean = -1.0, conformity = 0.0, hold = 0.0, pricesensitive = 0.0));
 setentrymix!(market, mix);   # the players who enter from now on draw base rules with the lean h_s = -1, which favors Sell
 ```
 """
 function setentrymix!(market::MySocialMarketModel, mix::MyEntryMixModel)::MySocialMarketModel
 
-    # check that the mix draws base rules for the middle colors of this market -
+    # check that the mix draws base rules for the middle colors and the bins of this market -
     if (mix.colors != market.number_of_colors)
         throw(ArgumentError("the entry mix has $(mix.colors) colors, but the market has $(market.number_of_colors)"))
+    end
+    if (mix.bins != market.number_of_bins)
+        throw(ArgumentError("the entry mix has $(mix.bins) bins, but the market has $(market.number_of_bins)"))
     end
 
     # replace the entry mix -
@@ -526,29 +529,31 @@ Return the share of the social players at each bin when every social player look
 A social player is a player whose seat has `market.pricesensitive[i] == false`. For the social player in seat
 `i`, the sum `total` is the sum of the intentions `market.lastorders[j]`, the intentions that the traders
 showed in the last step, over the traders `j` in `market.graph.followed[i]`, and the bin is
-`neighborhoodbin(total, followed, 4, market.rounding)`, where `followed` is the number of traders that seat `i`
-follows. The function ignores the attention weights, so a player looks at all the traders it follows, and the
-function draws no random number. Entry `b + 5` of the result is the number of social players with bin `b`,
-divided by the number of social players, for the bins `b = -4, ..., 4`. When no player is social, all nine
-entries are `0.0`. The function does not change the market.
+`neighborhoodbin(total, followed, B, market.rounding)`, where `followed` is the number of traders that seat `i`
+follows and `B = div(market.number_of_bins - 1, 2)`. The function ignores the attention weights, so a player looks at all the traders it follows, and the
+function draws no random number. Entry `b + B + 1` of the result is the number of social players with bin `b`,
+divided by the number of social players, for the bins `b = -B, ..., B`. When no player is social, all
+`market.number_of_bins` entries are `0.0`. The function does not change the market.
 
 ### Arguments
 - `market::MySocialMarketModel`: the market; the function does not change it.
 
 ### Returns
-- `Vector{Float64}`: the nine shares, in the order of the bins `-4` to `4`, which sum to `1.0` when at least one player is social.
+- `Vector{Float64}`: the `market.number_of_bins` shares, in the order of the bins `-B` to `B`, which sum to `1.0` when at least one player is social.
 
 ### Example
 ```julia
 # market comes from build(MySocialMarketModel, ...) and has run for some steps
 shares = binshares(market);
-shares[5]   # the share of the social players at bin 0, when every social player looks at every trader it follows
+shares[5]   # with nine bins, the share of the social players at bin 0, when every social player looks at every trader it follows
 ```
 """
 function binshares(market::MySocialMarketModel)::Vector{Float64}
 
-    # count the social players at each bin; entry b + 5 holds bin b -
-    counts = zeros(Int64, 9)
+    # count the social players at each bin; entry b + B + 1 holds bin b -
+    bins = market.number_of_bins # the number of bins
+    B = div(bins - 1, 2) # the bins run from -B to B
+    counts = zeros(Int64, bins)
     number_of_social = 0
     for i in 1:length(market.pricesensitive)
 
@@ -564,19 +569,19 @@ function binshares(market::MySocialMarketModel)::Vector{Float64}
         end
 
         # read the bin of the player from the sum, and count the player at that bin -
-        bin = neighborhoodbin(total, length(market.graph.followed[i]), 4, market.rounding)
-        counts[bin + 5] += 1
+        bin = neighborhoodbin(total, length(market.graph.followed[i]), B, market.rounding)
+        counts[bin + B + 1] += 1
         number_of_social += 1
     end
 
-    # with no social player, return nine zeros -
-    shares = zeros(Float64, 9)
+    # with no social player, return zeros -
+    shares = zeros(Float64, bins)
     if (number_of_social == 0)
         return shares
     end
 
     # divide each count by the number of social players -
-    for k in 1:9
+    for k in 1:bins
         shares[k] = counts[k] / number_of_social
     end
 
@@ -626,5 +631,5 @@ function traderpolicy(market::MySocialMarketModel, i::Int64)::MyTraderPolicyMode
     end
 
     # build the policy from the base rules -
-    return build(MyTraderPolicyModel, (colors = market.number_of_colors, rules = rules))
+    return build(MyTraderPolicyModel, (colors = market.number_of_colors, bins = market.number_of_bins, rules = rules))
 end
