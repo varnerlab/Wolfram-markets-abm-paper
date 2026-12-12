@@ -209,10 +209,13 @@ end
 """
     mutable struct MyDealerModel
 
-The constant-product dealer of the market. Orders at the fronts of the buy queue and the sell queue trade
-with each other, and the dealer fills the orders that are left over. The dealer keeps the product of its
-cash and its shares fixed. The price of the dealer is its cash divided by its shares, the value that
-`dealerprice(...)` returns.
+The constant-product dealer of the market. The dealer keeps the product of its cash `W` and its shares `Q`
+fixed, and the price of the dealer is its cash divided by its shares, `W / Q`, the value that
+`dealerprice(...)` returns. In each step, the orders in the buy queue and the sell queue that can trade at the
+dealer's price under the fill rule of the market trade with each other in their order of arrival. The dealer
+then fills the orders that are left over and can trade at its price for one share, `W / (Q - 1)` for a Buy
+order and `W / (Q + 1)` for a Sell order. Under `FillAtAnyPrice()`, every order can trade, so the orders at
+the fronts of the two queues trade with each other, and the dealer fills the orders that are left over.
 
 ### Fields
 - `cash::Float64`: the dealer's cash `W`.
@@ -493,8 +496,9 @@ agree.
 
 ### Fields
 - `graph::MySocialGraphModel`: the social graph: whom each seat follows, and its attention weights.
-- `dealer::MyDealerModel`: the dealer, which fills the orders that are left over and sets the price. The
-  market holds its own copy of the dealer that the builder was given, so two markets never share a dealer.
+- `dealer::MyDealerModel`: the dealer, which fills the orders that are left over and can trade at its price
+  for one share under the fill rule of the market, and sets the price. The market holds its own copy of the
+  dealer that the builder was given, so two markets never share a dealer.
 - `number_of_colors::Int64`: the number of hidden colors, an odd number at least `3`.
 - `number_of_bins::Int64`: the number of bins, an odd number from `3` to `39`. A social player reads a bin
   from `-B` to `B` from the traders it follows, with `B = div(number_of_bins - 1, 2)`.
@@ -576,7 +580,7 @@ mutable struct MySocialMarketModel
 
     # the parts of the market -
     graph::MySocialGraphModel # whom each seat follows
-    dealer::MyDealerModel # the dealer that fills the orders left over and sets the price
+    dealer::MyDealerModel # the dealer that fills the orders left over that can trade, and sets the price
     number_of_colors::Int64 # the number of hidden colors
     number_of_bins::Int64 # the number of bins
     reading::AbstractReading # what a social player reads from the traders it follows

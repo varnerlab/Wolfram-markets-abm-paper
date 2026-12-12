@@ -83,7 +83,7 @@ function build(modeltype::Type{MyTraderPolicyModel}, data::NamedTuple)::MyTrader
     for s in (-K):K
         for b in (-B):B
             if (s == -K || s == K)
-                table[s + K + 1, b + B + 1] = 0 # an end of the ladder: the trader returns to color 0
+                table[s + K + 1, b + B + 1] = 0 # an end: back to color 0, unless an order of the trader waits in a market
             else
                 table[s + K + 1, b + B + 1] = s + rulesignal(rules[s], b, bins) # the color moves by the signal
             end
