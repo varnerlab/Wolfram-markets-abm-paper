@@ -3,7 +3,7 @@
 #
 # A first-in-first-out (FIFO) queue: the item added first is the first item removed, like a
 # checkout line. The market keeps its pending orders in a `MyQueue`. The queue stores its items
-# in an ordinary `Vector` held in a private `items` field. Beside the methods of this file, only
+# in an ordinary `Vector` held in a private `items` field. Besides the methods of this file, only
 # the order functions of the market in Market.jl reach the field `items` directly.
 #
 # Public types and functions:
