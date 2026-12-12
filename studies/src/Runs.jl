@@ -20,6 +20,7 @@
 #
 #   codecommit()                              the commit of the code, with `-dirty` for a tracked change
 #   phaseends(phases)                         the last step of each phase
+#   bincolumns(bins)                          the names of the columns of the bin shares
 #   runcase(settings, phases)                 runs one market through a list of phases
 #   savecase(folder, case, result, commit)    saves a case and its result into a folder
 #   loadcase(folder)                          reads a saved case back
@@ -100,6 +101,45 @@ function phaseends(phases::Vector)::Vector{Int64}
 end
 
 """
+    bincolumns(bins::Int64) -> Vector{Symbol}
+
+Return the names of the columns of the table of bin shares, one for each bin from the lowest bin to the highest bin.
+The bins run from `-B` to `B`, where the number of bins `bins` is `2B + 1`. The name of bin `-k` is `sell<k>`, the
+name of bin `0` is `zero`, and the name of bin `k` is `buy<k>`.
+
+### Arguments
+- `bins::Int64`: the number of bins, an odd number of at least 1.
+
+### Returns
+- `Vector{Symbol}`: the names `sell<B>` down to `sell1`, then `zero`, then `buy1` up to `buy<B>`.
+
+### Example
+```julia
+bincolumns(5)   # [:sell2, :sell1, :zero, :buy1, :buy2]
+```
+"""
+function bincolumns(bins::Int64)::Vector{Symbol}
+
+    # the number of bins on each side of bin 0 -
+    B = div(bins - 1, 2)
+
+    # the names of the bins below bin 0, from the lowest bin up -
+    names = Symbol[]
+    for k in B:-1:1
+        push!(names, Symbol("sell", k))
+    end
+
+    # the name of bin 0 -
+    push!(names, :zero)
+
+    # the names of the bins above bin 0 -
+    for k in 1:B
+        push!(names, Symbol("buy", k))
+    end
+    return names
+end
+
+"""
     tabledict(table::NamedTuple) -> Dict{String, Any}
 
 Return a NamedTuple as a Dict with string keys, with each tuple turned into a Vector, because a TOML file has
@@ -138,9 +178,10 @@ Run one market through a list of phases. The function builds the market from the
 phase. Before each later phase, the function sets the entry mix and the starting budget of new players from the
 settings merged with every phase up to and including that phase. Inside a phase, the function runs the market in
 pieces that end at every step that is a multiple of `binevery` and at the last step of the phase. After each piece,
-the function reads the bin shares: the shares of the social players in each of the nine bins from -4 to 4, where the
-bin of a social player is the rounded sum, rescaled to the range -4 to 4, of the intentions (Buy 1, Hold 0, Sell -1)
-that the traders whom the social player follows showed in the last step. The record equals the record of one call of
+the function reads the bin shares: the shares of the social players in each of the bins from `-B` to `B`, where the
+number of bins `settings.bins` is `2B + 1`. The bin of a social player is the scaled, rounded sum of the values that
+the traders whom the social player follows show: their intentions (Buy 1, Hold 0, Sell -1) when `settings.reading`
+is `"intention"`, and their colors when `settings.reading` is `"color"`. The record equals the record of one call of
 `simulate(...)` when the phases change no setting.
 
 ### Arguments
@@ -156,8 +197,7 @@ that the traders whom the social player follows showed in the last step. The rec
 ### Returns
 - `NamedTuple`: the fields `record`, the joined record of every step; `colorcounts`, the joined color counts;
   `snapshots`, every snapshot; `leavers`, the empty table of leavers of the last piece; and `bins`, the table with one row
-  per piece and the columns `step`, `sell4`, `sell3`, `sell2`, `sell1`, `zero`, `buy1`, `buy2`, `buy3`, `buy4`, and `nonzero`
-  (1 minus `zero`).
+  per piece and the columns `step`, then `bincolumns(settings.bins)`, then `nonzero` (1 minus `zero`).
 
 ### Example
 ```julia
@@ -205,8 +245,12 @@ function runcase(settings::NamedTuple, phases::Vector; snapshots::Vector{Int64} 
     counts = Matrix{Int64}[]
     taken = NamedTuple[]
     leavers = DataFrame()
-    bins = DataFrame(step = Int64[], sell4 = Float64[], sell3 = Float64[], sell2 = Float64[], sell1 = Float64[],
-        zero = Float64[], buy1 = Float64[], buy2 = Float64[], buy3 = Float64[], buy4 = Float64[], nonzero = Float64[])
+    names = bincolumns(Int64(settings.bins))
+    bins = DataFrame(step = Int64[])
+    for name in names
+        bins[!, name] = Float64[]
+    end
+    bins[!, :nonzero] = Float64[]
 
     # run the phases in order -
     phaseend = 0
@@ -232,8 +276,12 @@ function runcase(settings::NamedTuple, phases::Vector; snapshots::Vector{Int64} 
 
             # read the bin shares after the piece -
             shares = binshares(market)
-            push!(bins, (step = Int64(market.steps), sell4 = shares[1], sell3 = shares[2], sell2 = shares[3], sell1 = shares[4],
-                zero = shares[5], buy1 = shares[6], buy2 = shares[7], buy3 = shares[8], buy4 = shares[9], nonzero = 1.0 - shares[5]))
+            row = Any[Int64(market.steps)]
+            for share in shares
+                push!(row, share)
+            end
+            push!(row, 1.0 - shares[div(length(shares) + 1, 2)])
+            push!(bins, row)
         end
     end
 
@@ -300,7 +348,8 @@ Read a case that `savecase(...)` saved into the folder `folder`.
 - `folder::String`: the folder of the case.
 
 ### Returns
-- `NamedTuple`: the fields `settings`, the Dict of the table `settings`; `phases`, the Vector of Dicts of the
+- `NamedTuple`: the fields `settings`, the Dict of the table `settings`, to which the function adds each of the entries
+  `bins`, `reading`, `fill`, `tolerance`, and `fillchance` that the file lacks, with its value in `baselinesettings()`; `phases`, the Vector of Dicts of the
   array of tables `phases`; `record`, the record of the run; and `bins`, the table of bin shares.
 
 ### Example
@@ -322,11 +371,20 @@ function loadcase(folder::String)::NamedTuple
     # the settings and the phases -
     document = TOML.parsefile(joinpath(folder, "settings.toml"))
 
-    # the table of bin shares, with the types that the runner wrote -
+    # a case saved before the settings for bins, reading, and fill existed lacks them; add each with its baseline value -
+    baseline = tabledict(baselinesettings())
+    for key in ["bins", "reading", "fill", "tolerance", "fillchance"]
+        if (haskey(document["settings"], key) == false)
+            document["settings"][key] = baseline[key]
+        end
+    end
+
+    # the table of bin shares, with the types that the runner wrote, for the saved number of bins -
     types = Dict{Symbol, DataType}(:step => Int64)
-    for name in [:sell4, :sell3, :sell2, :sell1, :zero, :buy1, :buy2, :buy3, :buy4, :nonzero]
+    for name in bincolumns(Int64(document["settings"]["bins"]))
         types[name] = Float64
     end
+    types[:nonzero] = Float64
     bins = CSV.read(joinpath(folder, "bins.csv"), DataFrame; types = types)
 
     # the record of the run -

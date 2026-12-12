@@ -82,3 +82,29 @@
     again = loadcase(joinpath(folder, "two"))
     @test again.record == result.record && again.bins == result.bins
 end
+
+@testset "the table of bin shares at 5 and 9 bins" begin
+    @test bincolumns(9) == [:sell4, :sell3, :sell2, :sell1, :zero, :buy1, :buy2, :buy3, :buy4]
+    @test bincolumns(5) == [:sell2, :sell1, :zero, :buy1, :buy2]
+    settings = merge(baselinesettings(), (side = 16, bins = 5, reading = "color", rounding = "away", fill = "limit", tolerance = 0.002))
+    result = runcase(settings, [(steps = 120,)]; binevery = 50)
+    @test propertynames(result.bins) == [:step, :sell2, :sell1, :zero, :buy1, :buy2, :nonzero]
+    @test all(isapprox.(result.bins.nonzero, 1.0 .- result.bins.zero))
+end
+
+@testset "a case saved before the new settings still loads" begin
+    settings = merge(baselinesettings(), (side = 16,))
+    case = (name = "old", settings = settings, phases = [(steps = 120,)], snapshots = Int64[])
+    folder = mktempdir()
+    savecase(joinpath(folder, "old"), case, runcase(settings, case.phases; binevery = 50), "test")
+    path = joinpath(folder, "old", "settings.toml")
+    document = TOML.parsefile(path)
+    for key in ("bins", "reading", "fill", "tolerance", "fillchance")
+        delete!(document["settings"], key)                 # the file as the pilots of 2026-12-10 wrote it
+    end
+    f = open(path, "w"); TOML.print(f, document); close(f)
+    loaded = loadcase(joinpath(folder, "old"))
+    @test loaded.settings["bins"] == 9 && loaded.settings["reading"] == "intention" && loaded.settings["fill"] == "any"
+    checksavedcase(loaded, case)                           # throws when the saved settings differ from the case
+    @test propertynames(loaded.bins)[2] == :sell4
+end
