@@ -1,7 +1,7 @@
 @testset "settings" begin
     s = baselinesettings()
     @test s.side == 256 && s.kind == "preferential" && s.exit == "empty"
-    @test s.colors == 5 && s.bins == 9
+    @test s.colors == 5 && s.bins == 9 && s.maxstep == 1
     @test s.cash == 1000.0 && s.holdings == 10 && s.pricesensitive == 20 / 225
     @test s.news == 0.01 && s.turnover == 0.001 && s.limit_per_trader == 10 / 225
 
@@ -33,9 +33,13 @@
     graph = build(MySocialGraphModel, (kind = PreferentialSocialGraph(), number_of_traders = 256,
         mean_followed = 4, attention = (0.5, 1.0), rewire = 0.1, seed = 3))
     dealer = build(MyDealerModel, (price = 100.0, depth = 5.0, number_of_traders = 256, limit_per_trader = 10 / 225))
-    mix = build(MyEntryMixModel, (colors = 5, bins = 9, lean = 0.0, conformity = 0.0, hold = 0.0, pricesensitive = 20 / 225))
-    byhand = build(MySocialMarketModel, (graph = graph, dealer = dealer, entrymix = mix, colors = 5, bins = 9, news = 0.01,
+    mix = build(MyEntryMixModel, (colors = 5, bins = 9, maxstep = 1, lean = 0.0, conformity = 0.0, hold = 0.0, pricesensitive = 20 / 225))
+    byhand = build(MySocialMarketModel, (graph = graph, dealer = dealer, entrymix = mix, colors = 5, bins = 9, maxstep = 1, news = 0.01,
         patience = 5, activity = 0.1, windows = (10.0, 40.0), bands = (1.0, 2.0), cash = 1000.0, holdings = 10,
         exitrule = ExitWhenEmpty(), rounding = RoundHalfTowardZero(), reading = ReadIntentions(), fill = FillAtAnyPrice(), seed = 3))
     @test simulate(market, 50; leavers = false).record == simulate(byhand, 50; leavers = false).record
+
+    # the setting maxstep reaches the market
+    wide = buildmarket(merge(baselinesettings(), (side = 16, bins = 5, maxstep = 2)))
+    @test wide.maxstep == 2
 end

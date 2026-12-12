@@ -103,12 +103,24 @@ end
     savecase(joinpath(folder, "old"), case, runcase(settings, case.phases; binevery = 50), "test")
     path = joinpath(folder, "old", "settings.toml")
     document = TOML.parsefile(path)
-    for key in ("bins", "reading", "fill", "tolerance", "fillchance")
+    for key in ("bins", "maxstep", "reading", "fill", "tolerance", "fillchance")
         delete!(document["settings"], key)                 # the file as the pilots of 2026-12-10 wrote it
     end
     f = open(path, "w"); TOML.print(f, document); close(f)
     loaded = loadcase(joinpath(folder, "old"))
-    @test loaded.settings["bins"] == 9 && loaded.settings["reading"] == "intention" && loaded.settings["fill"] == "any"
+    @test loaded.settings["bins"] == 9 && loaded.settings["maxstep"] == 1 && loaded.settings["reading"] == "intention" && loaded.settings["fill"] == "any"
     checksavedcase(loaded, case)                           # throws when the saved settings differ from the case
     @test propertynames(loaded.bins)[2] == :sell4
+end
+
+@testset "a case with the largest step 2 is saved and loaded" begin
+    settings = merge(baselinesettings(), (side = 16, bins = 5, maxstep = 2))
+    case = (name = "wide", settings = settings, phases = [(steps = 60,)], snapshots = Int64[])
+    folder = mktempdir()
+    result = runcase(settings, case.phases; binevery = 50)
+    savecase(joinpath(folder, "wide"), case, result, "test")
+    loaded = loadcase(joinpath(folder, "wide"))
+    @test loaded.settings["maxstep"] == 2
+    @test loaded.record == result.record
+    checksavedcase(loaded, case)
 end

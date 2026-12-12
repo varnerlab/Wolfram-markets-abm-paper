@@ -358,7 +358,7 @@ Read a case that `savecase(...)` saved into the folder `folder`.
 
 ### Returns
 - `NamedTuple`: the fields `settings`, the Dict of the table `settings`, to which the function adds each of the
-  entries `bins`, `reading`, `fill`, `tolerance`, and `fillchance` that the file lacks, with its value in
+  entries `bins`, `maxstep`, `reading`, `fill`, `tolerance`, and `fillchance` that the file lacks, with its value in
   `baselinesettings()`; `phases`, the Vector of Dicts of the array of tables `phases`; `record`, the record of the
   run; and `bins`, the table of bin shares.
 
@@ -381,10 +381,10 @@ function loadcase(folder::String)::NamedTuple
     # the settings and the phases -
     document = TOML.parsefile(joinpath(folder, "settings.toml"))
 
-    # a case saved before the settings bins, reading, fill, tolerance, and fillchance existed lacks them; add each
+    # a case saved before the settings bins, maxstep, reading, fill, tolerance, and fillchance existed lacks them; add each
     # missing entry with its baseline value -
     baseline = tabledict(baselinesettings())
-    for key in ["bins", "reading", "fill", "tolerance", "fillchance"]
+    for key in ["bins", "maxstep", "reading", "fill", "tolerance", "fillchance"]
         if (haskey(document["settings"], key) == false)
             document["settings"][key] = baseline[key]
         end
