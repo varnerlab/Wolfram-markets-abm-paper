@@ -37,6 +37,22 @@ end
     @test_throws ArgumentError SocialGraphMarkets._enter!(market, 9, -1)
 end
 
+@testset "an entry with the largest step 2 takes 1 + bins ⋅ (colors - 2) + 2 draws from its own stream only" begin
+    market = smallmarket(bins = 5, maxstep = 2)                        # five colors, five bins, and five signals at each bin
+    before = streams(market)
+    for q in (0.0, 1.0)                                                # a social player, then a price-sensitive player
+        setentrymix!(market, build(MyEntryMixModel, (colors = 5, bins = 5, maxstep = 2, lean = 0.0, conformity = 0.0, hold = 0.0, pricesensitive = q)))
+        SocialGraphMarkets._enter!(market, 9, 77)
+        @test market.pricesensitive[9] == (q == 1.0)
+        reference = Xoshiro((UInt128(market.entryseed) << 64) + (UInt128(9) << 32) + UInt128(77))
+        for k in 1:(1 + 5 * 3 + 2)                                     # one draw, five per base rule, the window, the band
+            rand(reference)
+        end
+        @test market.entryrng == reference
+    end
+    @test streams(market) == before                                    # the other five streams are untouched
+end
+
 @testset "random turnover draws from its own stream" begin
     a = smallmarket(exitrule = RandomTurnover(0.01))
     b = smallmarket(exitrule = RandomTurnover(0.01), mix = (lean = -0.5, conformity = 2.0, hold = 0.3, pricesensitive = 0.5))

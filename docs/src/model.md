@@ -355,8 +355,10 @@ lean ``h_s`` favors Buy signals, and a negative lean ``h_s`` favors Sell signals
 it follows, and a negative conformity ``J_s`` favors the signals of the opposite sign. A positive Hold
 preference ``\mu_s`` favors the Hold signal and, with ``D \ge 2``, small signals over large ones. The
 factor ``b/B`` runs from ``-1`` at bin ``-B`` to ``1`` at bin ``B``, so the conformity ``J_s`` acts with
-the same strength at the end bins for every number of bins. The factor ``a/D`` runs from ``-1`` at the
-signal ``-D`` to ``1`` at the signal ``D``, so the three settings act with the same strength on the
+the same strength at the end bins for every number of bins. The lean ``h_s`` and the conformity ``J_s``
+multiply the factor ``a/D``, which runs from ``-1`` at the signal ``-D`` to ``1`` at the signal ``D``,
+and the Hold preference ``\mu_s`` multiplies the factor ``|a|/D``, which runs from ``0`` at the Hold
+signal to ``1`` at the signals ``-D`` and ``D``, so the three settings act with the same strength on the
 largest signals ``-D`` and ``D`` for every largest step ``D``. Each setting is either one finite real
 number, which every middle color uses, or a `Dict` with one finite real number for each middle color
 ``s``. With ``h_s = J_s = \mu_s = 0``, each of the ``2D + 1`` signals has the chance ``1/(2D + 1)`` at
@@ -764,7 +766,7 @@ names the type that the method builds.
 | | `rewire` | `MySocialGraphModel` | the chance that a link of the small-world graph moves |
 | | `seed` | `MySocialGraphModel`, `MySocialMarketModel` | the seed of the graph, and the seed of the master generator of the market, from which the seven random streams of the market take their seeds |
 | ``C`` | `colors` | `MyEntryMixModel`, `MySocialMarketModel` | the number of colors, ``C = 2K + 1``, an odd number at least ``3`` |
-| ``2B + 1`` | `bins` | `MyEntryMixModel`, `MySocialMarketModel` | the number of bins, an odd number at least ``3``, and at most ``39`` for ``D = 1``, ``27`` for ``D = 2``, ``21`` for ``D = 3``, and ``19`` for ``D = 4`` |
+| ``2B + 1`` | `bins` | `MyEntryMixModel`, `MySocialMarketModel` | the number of bins, an odd number at least ``3``, and at most ``39`` for ``D = 1``, ``27`` for ``D = 2``, ``21`` for ``D = 3``, ``19`` for ``D = 4``, and fewer for a larger ``D`` |
 | ``D`` | `maxstep` | `MyEntryMixModel`, `MySocialMarketModel` | the largest step, the largest number of colors that a base rule moves a social player in one step, a whole number from ``1`` to ``2K - 1`` |
 | ``h_s`` | `lean` | `MyEntryMixModel` | the lean of middle color ``s`` |
 | ``J_s`` | `conformity` | `MyEntryMixModel` | the conformity of middle color ``s`` |

@@ -18,7 +18,10 @@ Write a run, the NamedTuple that `simulate(...)` returns, into the folder `folde
 folder if it does not exist, and replaces the files of the same names if they exist. It writes three files:
 `record.csv` (the record), `leavers.csv` (the players who left), and `snapshots.jld2` (the color counts and
 the snapshots, as plain arrays). The CSV files hold each `Float64` as the shortest text that reads back to
-the same number, so `loadrun(...)` returns the values without any rounding.
+the same number, so `loadrun(...)` returns the values without any rounding. The field `rules` of each
+snapshot in `snapshots.jld2` holds rule numbers, and a rule number means a base rule only together with the
+number of bins `bins` and the largest step `maxstep` of the market, which the file does not hold, so the
+reader of a saved run needs the settings `bins` and `maxstep` of the market that made the run.
 
 ### Arguments
 - `folder::String`: the folder to write into.

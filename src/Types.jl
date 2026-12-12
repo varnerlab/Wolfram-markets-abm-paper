@@ -78,10 +78,11 @@ The distribution from which a new trader draws its base rules. A signal of a bas
 `a` from `-D` to `D`, where `D` is the largest step, the setting `maxstep`. For middle color `s` and bin
 `b`, with the bins running from `-B` to `B` and `B = div(bins - 1, 2)`, the chance of signal `a` is
 proportional to `exp(h_s ⋅ (a / D) + J_s ⋅ (b / B) ⋅ (a / D) - μ_s ⋅ (|a| / D))`, where `h_s` is the lean
-(a positive value favors Buy), `J_s` is the conformity (a positive value favors the signal that has the sign
-of the bin), and `μ_s` is the Hold preference of middle color `s`. The factor `a / D` runs from `-1` to `1`
-for every largest step `D`, so the three settings act with the same strength on the largest signal for
-every largest step.
+(a positive value favors Buy), `J_s` is the conformity (a positive value favors the signals that have the
+sign of the bin), and `μ_s` is the Hold preference of middle color `s`. The lean `h_s` and the conformity
+`J_s` multiply the factor `a / D`, which runs from `-1` to `1`, and the Hold preference `μ_s` multiplies the
+factor `|a| / D`, which runs from `0` to `1`, so the three settings act with the same strength on the
+largest signals `-D` and `D` for every largest step `D`.
 
 ### Fields
 - `colors::Int64`: the number of colors, an odd number at least `3`.

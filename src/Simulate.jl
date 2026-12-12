@@ -195,7 +195,10 @@ private to `simulate(...)`.
     - `cash`: a copy of `market.cash`, the cash of the player in each seat.
     - `holdings`: a copy of `market.holdings`, the shares that the player in each seat owns.
     - `age`: the number of steps since the player in each seat entered, `t - market.born[i]` for seat `i`.
-    - `rules`: a copy of the matrix `market.rules`, the base rules of the player in each seat.
+    - `rules`: a copy of the matrix `market.rules`, the base rules of the player in each seat. A rule number
+      means a base rule only together with the number of bins and the largest step, and the snapshot holds
+      neither, so the reader of a snapshot, or of a run saved with `saverun(...)`, needs the number of bins
+      `market.number_of_bins` and the largest step `market.maxstep` of the market that made the run.
     - `pricesensitive`: a copy of `market.pricesensitive`, whether the player in each seat is price-sensitive.
 
 ### Example
@@ -323,8 +326,11 @@ them.
       empty DataFrame with the same ten typed columns.
 
 ### Throws
-- `ArgumentError`: the number of steps `number_of_steps` is negative, or a seat of `panicgroup` is outside
-  `1` to the number of seats.
+- `ArgumentError`: the number of steps `number_of_steps` is negative, a seat of `panicgroup` is outside `1`
+  to the number of seats, or a rule number in `market.rules` is outside `0` to `market.powers[end] - 1`, for
+  example a rule number written into `market.rules` for another number of bins or another largest step. The
+  function finds each of these errors before the first step, so the market is unchanged when the function
+  throws.
 
 ### Example
 ```julia

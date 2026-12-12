@@ -75,6 +75,19 @@ end
         @test_throws ArgumentError rulesignals(last + 1, bins, maxstep)
     end
     @test rulenumber(fill(2, 27), 2) == 7450580596923828124
+
+    # interior rule numbers at the largest number of bins of each largest step: the rule number that holds at every bin,
+    # and two fixed rule numbers, each of which has every signal from -maxstep to maxstep at some bin -
+    for (maxstep, bins, others) in ((2, 27, (1234567890123456789, 6000000000000000001)), (3, 21, (123456789012345678, 543210987654321098)))
+        last = (2 * maxstep + 1)^bins - 1
+        @test rulesignals(div(last, 2), bins, maxstep) == zeros(Int64, bins)
+        for rule in others
+            @test sort(unique(rulesignals(rule, bins, maxstep))) == collect(-maxstep:maxstep)
+        end
+        for rule in (div(last, 2), others...)
+            @test rulenumber(rulesignals(rule, bins, maxstep), maxstep) == rule
+        end
+    end
     @test_throws ArgumentError rulesignals(0, 29, 2)                            # 5^29 does not fit in an Int64
     @test_throws ArgumentError rulesignals(0, 41, 1)
     @test_throws ArgumentError rulesignals(0, 5, 0)

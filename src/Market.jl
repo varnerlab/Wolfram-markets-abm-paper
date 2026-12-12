@@ -1802,6 +1802,11 @@ the new player enters:
 ### Throws
 - `ArgumentError`: a buffer `colorcount` is given that does not have `market.number_of_colors` entries.
   The function checks the buffer first, so the market is unchanged when it throws.
+- `ArgumentError`: the base rule that a social player at a middle color uses has a rule number outside `0` to
+  `market.powers[end] - 1`, or, when a log `leaverlog` is given, a base rule of a player who leaves has such a
+  rule number, for example a rule number written into `market.rules` for another number of bins or another
+  largest step. The function reads each rule number only when the step uses it, so the market can be partly
+  changed when the function throws.
 
 ### Example
 ```julia

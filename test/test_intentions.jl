@@ -70,8 +70,9 @@ end
     end
 end
 
-@testset "social update with the largest step 2, three traders by hand" begin
-    # the three traders of the test set "social update, three traders by hand", with five bins and the largest step 2 -
+# the three traders of the test set "social update, three traders by hand", with five bins and the largest step 2, and
+# with rule 2930, [-2, -1, 0, 1, 2], in every base rule, so that the signal equals the bin -
+function threetraderswithstep2()
     graph = MySocialGraphModel()
     graph.kind = RandomSocialGraph()
     graph.followed = [[2, 3], [1, 3], Int64[]]
@@ -81,13 +82,25 @@ end
     market = build(MySocialMarketModel, (graph = graph, dealer = dealer, entrymix = mix, colors = 5, bins = 5, maxstep = 2, news = 0.0, patience = 5,
         activity = 0.1, windows = (10.0, 40.0), bands = (1.0, 2.0), cash = 1000.0, holdings = 10, exitrule = NoExit(),
         rounding = RoundHalfTowardZero(), reading = ReadIntentions(), fill = FillAtAnyPrice(), seed = 1))
-    market.rules .= 2930                                                    # rule 2930 is [-2, -1, 0, 1, 2]: the signal equals the bin
+    market.rules .= 2930
+    return market
+end
+
+@testset "social update with the largest step 2, three traders by hand" begin
+    market = threetraderswithstep2()
 
     market.colors = [0, 1, -1]; market.lastorders = [1, 1, 1]
     orders = fill(0, 3)
     SocialGraphMarkets._updatesocial!(market, orders, nothing)
     # seats 1 and 2 read two Buy intentions: bin 2, signal 2. Seat 3 follows no one: bin 0, signal 0.
     @test market.colors == [2, 2, -1] && orders == [1, 1, 0]      # seat 1 jumps to the Buy end, seat 2 stops at it
+
+    # the same start in a whole step: the two players who reach the Buy end place Buy orders in that step -
+    stepped = threetraderswithstep2()
+    stepped.colors = [0, 1, -1]; stepped.lastorders = [1, 1, 1]
+    result = step!(stepped, 1)
+    @test stepped.colors == [2, 2, -1] && stepped.lastorders == [1, 1, 0]
+    @test result.buys == 2 && result.sells == 0 && result.rejected == 0
 
     market.colors = [-1, 0, 0]; market.lastorders = [-1, -1, 0]
     orders = fill(0, 3)

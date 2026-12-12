@@ -14,9 +14,10 @@ helpers of the rule numbers. With ``D`` the largest step, the setting `maxstep`,
 `_checkbins(bins, maxstep)` checks the number of bins and the largest step, the function
 `_rulepowers(bins, maxstep)` computes the powers of ``2D + 1`` that weight the digits of a rule number,
 and the function `_rulesignal(rule, b, powers, maxstep)`, which a step of the market calls, reads one
-signal of a base rule with those powers. The section on `src/Market.jl` holds the five helpers of the
-fill rules, `_orderlimit(rule, side, price)`, `_tiesplayer(rule)`, `_cancelpanicbuys!(market, panic)`,
-`_drawfills!(market)`, and `_cantrade(rule, market, order, price)`.
+signal of a base rule with the powers that `_rulepowers(bins, maxstep)` returns. The section on
+`src/Market.jl` holds the five helpers of the fill rules, `_orderlimit(rule, side, price)`,
+`_tiesplayer(rule)`, `_cancelpanicbuys!(market, panic)`, `_drawfills!(market)`, and
+`_cantrade(rule, market, order, price)`.
 
 ## Builders (`src/Factory.jl`)
 

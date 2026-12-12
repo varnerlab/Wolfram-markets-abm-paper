@@ -16,8 +16,10 @@
 # and `rulesignals(R, bins, maxstep)[1]` is the signal at bin -B and
 # `rulesignals(R, bins, maxstep)[bins]` is the signal at bin B. A rule number means a different base
 # rule at a different largest step D. Every rule number must fit in an Int64, so the number of bins
-# is at most 39 for D = 1, 27 for D = 2, 21 for D = 3, and 19 for D = 4. Every function reads the
-# digits of the rule number in base 2D + 1 in a loop, so no table of rules is stored.
+# is at most 39 for D = 1, 27 for D = 2, 21 for D = 3, and 19 for D = 4. No table of rules is
+# stored: the functions rulesignals(...) and ruletraits(...) read every digit of a rule number in
+# base 2D + 1 in a loop, and the functions rulesignal(...) and _rulesignal(...) read only the digit
+# of the bin b that they take as an argument.
 #
 # Public functions:
 #

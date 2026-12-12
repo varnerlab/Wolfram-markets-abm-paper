@@ -87,6 +87,13 @@ end
     @test_throws ArgumentError build(MyTraderPolicyModel, (colors = 5, bins = 5, maxstep = 0, rules = Dict(-1 => 0, 0 => 0, 1 => 0)))
     @test_throws ArgumentError build(MyTraderPolicyModel, (colors = 3, bins = 5, maxstep = 2, rules = Dict(0 => 0)))
 
+    # the rule numbers of five bins run from 0 to 5^5 - 1 = 3124 with the largest step 2, and from 0 to 3^5 - 1 = 242
+    # with the largest step 1 -
+    @test_throws ArgumentError build(MyTraderPolicyModel, (colors = 5, bins = 5, maxstep = 2, rules = Dict(-1 => 0, 0 => 3125, 1 => 0)))   # one past the last
+    @test_throws ArgumentError build(MyTraderPolicyModel, (colors = 5, bins = 5, maxstep = 2, rules = Dict(-1 => 0, 0 => -1, 1 => 0)))
+    @test_throws ArgumentError build(MyTraderPolicyModel, (colors = 5, bins = 5, maxstep = 1, rules = Dict(-1 => 0, 0 => 243, 1 => 0)))    # one past the last
+    @test build(MyTraderPolicyModel, (colors = 5, bins = 5, maxstep = 2, rules = Dict(-1 => 3124, 0 => 3124, 1 => 3124))).rules[0] == 3124
+
     settings = (colors = 5, bins = 5, maxstep = 2, lean = 0.0, conformity = 0.0, hold = 0.0, pricesensitive = 0.0)
     uniform = build(MyEntryMixModel, settings)
     @test size(uniform.chances) == (3, 5, 5) && all(uniform.chances .≈ 1 / 5)

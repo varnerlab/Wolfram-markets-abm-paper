@@ -190,13 +190,14 @@ end
 @testset "a player and its order stay together" begin
     # the two fill rules that tie a player to its order, each with an exit rule, and a panic group of seats 1 to 100 in
     # steps 101 to 120. Each case runs with five bins, once with the largest step 1 and once with the largest step 2 -
-    panicbuys = 0                                                       # the waiting Buy orders of the panic group at the panic steps
     for (rule, exitrule) in ((LimitPriceFill(0.002), ExitWhenEmpty()), (ChanceFill(0.3), RandomTurnover(0.01))), maxstep in (1, 2)
         market = smallmarket(N = 1024, bins = 5, maxstep = maxstep, reading = ReadColors(), rounding = RoundHalfAwayFromZero(), exitrule = exitrule,
             fill = rule, mix = (lean = 0.0, conformity = 2.0, hold = 0.0, pricesensitive = 20 / 225))
+        K = div(market.number_of_colors - 1, 2)                         # the colors run from -K, the Sell end, to K, the Buy end
         panic = falses(1024)
         panic[1:100] .= true
         waited = 0                                                      # the orders that waited at the end of a step, over the run
+        panicbuys = 0                                                   # the waiting Buy orders of the panic group at the panic steps of this run
         for t in 1:300
             if (101 <= t <= 120)
                 panicbuys += count(order -> panic[order.trader], market.buyqueue.items)
@@ -208,10 +209,18 @@ end
             @test allunique(seats)
             @test findall(market.waiting) == sort(seats)
             waited += length(seats)
+
+            # every social player whose order waits is at the end of the ladder on the side of its order: the Buy end K
+            # for a Buy order and the Sell end -K for a Sell order -
+            buyers = [order.trader for order in market.buyqueue.items if !market.pricesensitive[order.trader]]
+            sellers = [order.trader for order in market.sellqueue.items if !market.pricesensitive[order.trader]]
+            @test all(==(K), market.colors[buyers]) && all(==(-K), market.colors[sellers])
         end
         @test waited > 0                                                # the run has orders that wait
+        if rule isa ChanceFill
+            @test panicbuys > 0                                         # the panic cancels waiting Buy orders in some steps of this run
+        end
     end
-    @test panicbuys > 0                                                 # the panic cancels waiting Buy orders in some steps
 end
 
 @testset "rejected settings" begin

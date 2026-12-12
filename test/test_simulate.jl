@@ -238,3 +238,54 @@ end
     run = simulate(market, 3)
     @test all(==(1.0), run.record.meansignal) && all(==(0.0), run.record.meanslope) && all(==(0.0), run.record.meanholdshare)
 end
+
+@testset "runs, a new entry mix, and policy traits with a largest step above 1" begin
+
+    # the trait means of the social players, from the rule numbers in market.rules, with the same sums in seat order as the record -
+    function traitmeansfromrules(market)
+        (social, meansignal, slope, holdshare) = (0, 0.0, 0.0, 0.0)
+        number = size(market.rules, 2)
+        for i in 1:size(market.rules, 1)
+            if (market.pricesensitive[i] == false)
+                (a, b, c) = (0.0, 0.0, 0.0)
+                for r in market.rules[i, :]
+                    traits = ruletraits(r, market.number_of_bins, market.maxstep)
+                    (a, b, c) = (a + traits.meansignal, b + traits.slope, c + traits.holdshare)
+                end
+                (social, meansignal, slope, holdshare) = (social + 1, meansignal + a / number, slope + b / number, holdshare + c / number)
+            end
+        end
+        return (meansignal / social, slope / social, holdshare / social)
+    end
+
+    # the largest step 3, which is 2K - 1, at five colors, and the largest step 2 at seven colors, where a player at color
+    # -1 with the signal 2 lands on the middle color 1. Players leave and enter in each run of 100 steps -
+    for (colors, maxstep) in ((5, 3), (7, 2))
+        market = smallmarket(N = 400, colors = colors, bins = 5, maxstep = maxstep, exitrule = RandomTurnover(0.05))
+        run = simulate(market, 100)
+        K = div(colors - 1, 2)                                                       # the colors run from -K to K
+        @test sum(run.record.left) > 0                                               # players leave, and new players enter
+        @test all(-K .<= market.colors .<= K)                                        # every color is on the ladder
+        @test all(0 .<= market.rules .< (2 * maxstep + 1)^5)                         # every rule number is in range for five bins
+        last = run.record[end, :]
+        @test (last.meansignal, last.meanslope, last.meanholdshare) == traitmeansfromrules(market)   # bit for bit
+    end
+
+    # a new entry mix with the largest step 2 of the market and a strong Sell lean: the new players draw rule numbers in
+    # range, and the mean signal of the record falls -
+    market = smallmarket(N = 400, bins = 5, maxstep = 2, exitrule = RandomTurnover(0.05), mix = (lean = 0.0, conformity = 0.0, hold = 0.0, pricesensitive = 0.0))
+    before = simulate(market, 100)
+    setentrymix!(market, build(MyEntryMixModel, (colors = 5, bins = 5, maxstep = 2, lean = -3.0, conformity = 0.0, hold = 0.0, pricesensitive = 0.0)))
+    after = simulate(market, 200)
+    entered = [i for i in 1:400 if market.born[i] > 100]                             # the players who entered after the change
+    @test length(entered) > 0 && all(0 .<= market.rules[entered, :] .< 5^5)
+    @test after.record.meansignal[end] < before.record.meansignal[end] - 0.5
+
+    # a policy drawn from an entry mix with the largest step 2 has the largest step 2, and a policy whose three base
+    # rules are rule 2930, [-2, -1, 0, 1, 2], has the traits of rule 2930 -
+    mix = build(MyEntryMixModel, (colors = 5, bins = 5, maxstep = 2, lean = 0.0, conformity = 0.0, hold = 0.0, pricesensitive = 0.0))
+    drawn = drawpolicy(Xoshiro(3), mix)
+    @test drawn.maxstep == 2 && drawn.bins == 5 && all(r -> 0 <= r < 5^5, values(drawn.rules))
+    traits = policytraits(build(MyTraderPolicyModel, (colors = 5, bins = 5, maxstep = 2, rules = Dict(-1 => 2930, 0 => 2930, 1 => 2930))))
+    @test traits.meansignal == 0.0 && traits.slope == 1.0 && traits.holdshare ≈ 0.2 && traits.rest == 0.0
+end

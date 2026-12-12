@@ -90,15 +90,17 @@ proportional to
 $$\exp\!\Big(h_s\,\frac{a}{D} + J_s\,\frac{b}{B}\,\frac{a}{D} - \mu_s\,\frac{|a|}{D}\Big),$$
 
 where $h_s$ is the lean, $J_s$ is the conformity, and $\mu_s$ is the Hold preference of middle color
-$s$. The factor $a/D$ runs from $-1$ to $1$ for every largest step $D$, as the factor $b/B$ runs from
-$-1$ to $1$ for every number of bins, so the three settings act with the same strength on the largest
-signal for every largest step $D$. With $D = 1$ the chances are the chances of the package now. With
-$h_s = J_s = \mu_s = 0$, each of the $2D + 1$ signals has the chance $1/(2D+1)$ at every bin. As an
-example, with $D = 2$, $h_s = \mu_s = 0$, and $J_s = 2$, the chances of the signals $-2, -1, 0, 1, 2$ at
-the bin $b = B$ are $0.012$, $0.032$, $0.086$, $0.234$, and $0.636$. The random number of a bin chooses
-the signal by the running sum of the chances from the signal $-D$ upward, which for $D = 1$ is the
-comparison of the package now, so a new player with $D = 1$ draws the base rules that it draws now. The
-entry of a new player still uses $1 + (2B+1)(2K-1) + 2$ random numbers.
+$s$. The lean $h_s$ and the conformity $J_s$ multiply the factor $a/D$, which runs from $-1$ to $1$ for
+every largest step $D$, as the factor $b/B$ runs from $-1$ to $1$ for every number of bins. The Hold
+preference $\mu_s$ multiplies the factor $|a|/D$, which runs from $0$ to $1$. The three settings
+therefore act with the same strength on the largest signals $-D$ and $D$ for every largest step $D$.
+With $D = 1$ the chances are the chances of the package now. With $h_s = J_s = \mu_s = 0$, each of the
+$2D + 1$ signals has the chance $1/(2D+1)$ at every bin. As an example, with $D = 2$, $h_s = \mu_s = 0$,
+and $J_s = 2$, the chances of the signals $-2, -1, 0, 1, 2$ at the bin $b = B$ are $0.012$, $0.032$,
+$0.086$, $0.234$, and $0.636$. The random number of a bin chooses the signal by the running sum of the
+chances from the signal $-D$ upward, which for $D = 1$ is the comparison of the package now, so a new
+player with $D = 1$ draws the base rules that it draws now. The entry of a new player still uses
+$1 + (2B+1)(2K-1) + 2$ random numbers.
 
 ### 3.4 Traits
 
