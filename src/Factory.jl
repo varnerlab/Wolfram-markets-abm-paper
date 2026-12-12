@@ -456,7 +456,7 @@ new player starts at the dealer's price `P`, and the spread `σ`, the average di
     - `holdings::Int64`: the starting shares of each player, `0` or more.
     - `exitrule::AbstractExitRule`: the exit rule, `NoExit()` for a closed market, or `ExitWhenEmpty()` or
       `RandomTurnover(chance)` for an open market.
-    - `rounding::AbstractBinRounding`: the bin rounding, `RoundHalfTowardZero()` or `RoundHalfDown()`.
+    - `rounding::AbstractBinRounding`: the bin rounding, `RoundHalfTowardZero()`, `RoundHalfDown()`, or `RoundHalfAwayFromZero()`.
     - `seed::Int64`: the seed of the master generator.
 
 ### Returns

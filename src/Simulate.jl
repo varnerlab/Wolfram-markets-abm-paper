@@ -526,7 +526,7 @@ Return the share of the social players at each bin when every social player look
 A social player is a player whose seat has `market.pricesensitive[i] == false`. For the social player in seat
 `i`, the sum `total` is the sum of the intentions `market.lastorders[j]`, the intentions that the traders
 showed in the last step, over the traders `j` in `market.graph.followed[i]`, and the bin is
-`neighborhoodbin(total, followed, market.rounding)`, where `followed` is the number of traders that seat `i`
+`neighborhoodbin(total, followed, 4, market.rounding)`, where `followed` is the number of traders that seat `i`
 follows. The function ignores the attention weights, so a player looks at all the traders it follows, and the
 function draws no random number. Entry `b + 5` of the result is the number of social players with bin `b`,
 divided by the number of social players, for the bins `b = -4, ..., 4`. When no player is social, all nine
@@ -564,7 +564,7 @@ function binshares(market::MySocialMarketModel)::Vector{Float64}
         end
 
         # read the bin of the player from the sum, and count the player at that bin -
-        bin = neighborhoodbin(total, length(market.graph.followed[i]), market.rounding)
+        bin = neighborhoodbin(total, length(market.graph.followed[i]), 4, market.rounding)
         counts[bin + 5] += 1
         number_of_social += 1
     end

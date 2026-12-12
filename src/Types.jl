@@ -17,8 +17,8 @@
 #   MyDealerModel           the constant-product dealer that fills orders and sets the price
 #   AbstractExitRule        the family of exit rules, with the tags NoExit, ExitWhenEmpty, and
 #                           RandomTurnover
-#   AbstractBinRounding     the family of bin roundings, with the tags RoundHalfTowardZero and
-#                           RoundHalfDown
+#   AbstractBinRounding     the family of bin roundings, with the tags RoundHalfTowardZero,
+#                           RoundHalfDown, and RoundHalfAwayFromZero
 #   MySocialMarketModel     the market: the graph, the dealer, the two queues, and the state of
 #                           the player in each seat
 # ------------------------------------------------------------------------------------------------ #
@@ -282,11 +282,11 @@ The family of bin roundings. The bin of a social trader, a trader who reads the 
 the value `4 ⋅ total / followed` rounded to a whole number from `-4` to `4`. Here `total` is the sum of
 the intentions, Buy (`1`), Hold (`0`), or Sell (`-1`), that the trader sees from the last step, and
 `followed` is the number of traders it follows. A bin rounding says which way a value exactly halfway
-between two whole numbers goes. The members are [`RoundHalfTowardZero`](@ref), the default, and
-[`RoundHalfDown`](@ref). A half occurs only for a trader whose number of followed traders `followed` is
-a multiple of 8, so the two roundings give the same bins on a grid social graph, where every trader
-follows 4 traders. We pass a
-member as the `rounding` setting of `build(MySocialMarketModel, ...)`.
+between two whole numbers goes. The members are [`RoundHalfTowardZero`](@ref), the default,
+[`RoundHalfDown`](@ref), and [`RoundHalfAwayFromZero`](@ref). A half occurs only for a trader whose number
+of followed traders `followed` is a multiple of 8, so the three roundings give the same bins on a grid
+social graph, where every trader follows 4 traders. We pass a member as the `rounding` setting of
+`build(MySocialMarketModel, ...)`.
 """
 abstract type AbstractBinRounding end
 
@@ -308,6 +308,14 @@ A tag for the bin rounding that sends a half down, toward Sell: the value `1.5` 
 value `-1.5` becomes bin `-2`.
 """
 struct RoundHalfDown <: AbstractBinRounding end
+
+"""
+    struct RoundHalfAwayFromZero <: AbstractBinRounding
+
+A tag for the bin rounding that sends a half away from bin `0`: the value `1.5` becomes bin `2`, and the
+value `-1.5` becomes bin `-2`. This rounding treats Buy and Sell alike.
+"""
+struct RoundHalfAwayFromZero <: AbstractBinRounding end
 
 """
     mutable struct MySocialMarketModel
@@ -370,7 +378,7 @@ agree.
   is price-sensitive and its base rules.
 - `exitrule::AbstractExitRule`: the exit rule, which says when a player leaves: `NoExit()`,
   `ExitWhenEmpty()`, or `RandomTurnover(chance)`.
-- `rounding::AbstractBinRounding`: the bin rounding, `RoundHalfTowardZero()` or `RoundHalfDown()`.
+- `rounding::AbstractBinRounding`: the bin rounding, `RoundHalfTowardZero()`, `RoundHalfDown()`, or `RoundHalfAwayFromZero()`.
 - `startcash::Float64`: the cash of a new player.
 - `startholdings::Int64`: the shares of a new player.
 - `steps::Int64`: the number of steps the market has run.

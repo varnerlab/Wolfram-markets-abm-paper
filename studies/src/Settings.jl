@@ -130,10 +130,10 @@ end
 Return the bin rounding with the given name.
 
 ### Arguments
-- `name::String`: the name of the bin rounding, `"zero"` or `"down"`.
+- `name::String`: the name of the bin rounding, `"zero"`, `"down"`, or `"away"`.
 
 ### Returns
-- `AbstractBinRounding`: the bin rounding, `RoundHalfTowardZero()` for `"zero"`, or `RoundHalfDown()` for `"down"`.
+- `AbstractBinRounding`: the bin rounding, `RoundHalfTowardZero()` for `"zero"`, `RoundHalfDown()` for `"down"`, or `RoundHalfAwayFromZero()` for `"away"`.
 
 ### Example
 ```julia
@@ -141,7 +141,7 @@ binrounding("zero")   # RoundHalfTowardZero()
 ```
 
 ### Throws
-- `ArgumentError`: when `name` is not one of the two names; the message lists the allowed names.
+- `ArgumentError`: when `name` is not one of the three names; the message lists the allowed names.
 """
 function binrounding(name::String)::AbstractBinRounding
 
@@ -150,10 +150,12 @@ function binrounding(name::String)::AbstractBinRounding
         return RoundHalfTowardZero()
     elseif (name == "down")
         return RoundHalfDown()
+    elseif (name == "away")
+        return RoundHalfAwayFromZero()
     end
 
-    # the name is not one of the two names -
-    throw(ArgumentError("unknown bin rounding \"$(name)\"; the allowed names are \"zero\" and \"down\""))
+    # the name is not one of the three names -
+    throw(ArgumentError("unknown bin rounding \"$(name)\"; the allowed names are \"zero\", \"down\", and \"away\""))
 end
 
 """

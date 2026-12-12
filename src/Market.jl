@@ -10,7 +10,7 @@
 # Public functions:
 #
 #   dealerprice(dealer)                             the price of the dealer, its cash divided by its shares
-#   neighborhoodbin(total, followed, rounding)      the bin, from -4 to 4, of a social player
+#   neighborhoodbin(total, largest, B, rounding)    the bin, from -B to B, of a social player
 #   step!(market, t; panic, leaverlog, colorcount)  runs step t: intentions, orders, fills, then leaving and entering
 #
 # Private helpers:
@@ -165,101 +165,167 @@ function _enter!(market::MySocialMarketModel, i::Int64, t::Int64)::Nothing
 end
 
 """
-    neighborhoodbin(total::Int64, followed::Int64, rounding::RoundHalfTowardZero) -> Int64
+    neighborhoodbin(total::Int64, largest::Int64, B::Int64, rounding::RoundHalfTowardZero) -> Int64
 
-Return the bin of a social player, a player who reads the traders it follows, as a whole number from `-4`
-to `4`, with halves rounded toward bin `0`. In a step, the player looks at each trader it follows with the
+Return the bin of a social player, a player who reads the traders it follows, as a whole number from `-B`
+to `B`, with halves rounded toward bin `0`. In a step, the player looks at each trader it follows with the
 chance of an attention weight, and adds up the last intentions, Buy (`1`), Hold (`0`), or Sell (`-1`), of
-the traders it looks at. The sum `total` then runs from `-followed` to `followed`, where `followed` is the
-number of traders the player follows. The bin is the value `4 ⋅ total / followed` rounded to the nearest
-whole number. A value exactly halfway between two whole numbers goes toward `0`: the value `1.5` becomes
-bin `1`, and the value `-1.5` becomes bin `-1`. The function uses whole-number arithmetic only. A player
-who follows no one has bin `0`, and for a player who follows 4 traders, the bin is the sum `total` itself.
+the traders it looks at. The sum `total` then runs from `-largest` to `largest`, where `largest` is the
+largest possible sum, the number of traders the player follows times the largest shown value. The bin is
+the value `B ⋅ total / largest` rounded to the nearest whole number. A value exactly halfway between two
+whole numbers goes toward `0`: the value `1.5` becomes bin `1`, and the value `-1.5` becomes bin `-1`. The
+function uses whole-number arithmetic only. A player who follows no one has `largest` equal to `0` and bin
+`0`, and when `largest` equals `B`, the bin is the sum `total` itself.
 
 ### Arguments
-- `total::Int64`: the sum of the last intentions that the player sees, from `-followed` to `followed`.
-- `followed::Int64`: the number of traders the player follows, `0` or more.
+- `total::Int64`: the sum of the last intentions that the player sees, from `-largest` to `largest`.
+- `largest::Int64`: the largest possible sum, `0` or more.
+- `B::Int64`: the largest bin, `1` or more. The bins run from `-B` to `B`.
 - `rounding::RoundHalfTowardZero`: the bin rounding, `RoundHalfTowardZero()`.
 
 ### Returns
-- `Int64`: the bin, from `-4` to `4`.
+- `Int64`: the bin, from `-B` to `B`.
 
 ### Throws
-- `ArgumentError`: `followed` is negative, or `total` is outside `-followed` to `followed`.
+- `ArgumentError`: `largest` is negative, `B` is less than `1`, or `total` is outside `-largest` to `largest`.
 
 ### Example
 ```julia
-neighborhoodbin(3, 8, RoundHalfTowardZero())    # 1: the value 1.5 goes toward 0
-neighborhoodbin(-3, 8, RoundHalfTowardZero())   # -1: the value -1.5 goes toward 0
+neighborhoodbin(3, 8, 4, RoundHalfTowardZero())    # 1: the value 1.5 goes toward 0
+neighborhoodbin(-3, 8, 4, RoundHalfTowardZero())   # -1: the value -1.5 goes toward 0
 ```
 """
-function neighborhoodbin(total::Int64, followed::Int64, rounding::RoundHalfTowardZero)::Int64
+function neighborhoodbin(total::Int64, largest::Int64, B::Int64, rounding::RoundHalfTowardZero)::Int64
 
-    # check the arguments: a player sees at most one intention from each trader it follows -
-    if (followed < 0 || abs(total) > followed)
-        throw(ArgumentError("total must be between -followed and followed, but total is $(total) and followed is $(followed)"))
+    # check the arguments: the sum cannot be larger than the largest possible sum, and the bins need B of 1 or more -
+    if (largest < 0 || abs(total) > largest)
+        throw(ArgumentError("total must be between -largest and largest, but total is $(total) and largest is $(largest)"))
+    end
+    if (B < 1)
+        throw(ArgumentError("B must be 1 or more, but B is $(B)"))
     end
 
     # a player who follows no one has bin 0 -
-    if (followed == 0)
+    if (largest == 0)
         return 0
     end
 
-    # round x = 4 ⋅ total / followed with a half toward 0. For x ≥ 0 the bin is ceil(x - 1/2), and for x < 0
+    # round x = B ⋅ total / largest with a half toward 0. For x ≥ 0 the bin is ceil(x - 1/2), and for x < 0
     # the bin is floor(x + 1/2). The functions cld(a, b) and fld(a, b) are the ceiling and the floor of a / b, in
     # whole numbers -
     if (total >= 0)
-        return cld(8 * total - followed, 2 * followed)
+        return cld(2 * B * total - largest, 2 * largest)
     else
-        return fld(8 * total + followed, 2 * followed)
+        return fld(2 * B * total + largest, 2 * largest)
     end
 end
 
 """
-    neighborhoodbin(total::Int64, followed::Int64, rounding::RoundHalfDown) -> Int64
+    neighborhoodbin(total::Int64, largest::Int64, B::Int64, rounding::RoundHalfDown) -> Int64
 
-Return the bin of a social player, a player who reads the traders it follows, as a whole number from `-4`
-to `4`, with halves rounded down, toward Sell. In a step, the player looks at each trader it follows with
+Return the bin of a social player, a player who reads the traders it follows, as a whole number from `-B`
+to `B`, with halves rounded down, toward Sell. In a step, the player looks at each trader it follows with
 the chance of an attention weight, and adds up the last intentions, Buy (`1`), Hold (`0`), or Sell (`-1`),
-of the traders it looks at. The sum `total` then runs from `-followed` to `followed`, where `followed` is
-the number of traders the player follows. The bin is the value `4 ⋅ total / followed` rounded to the
-nearest whole number. A value exactly halfway between two whole numbers goes down: the value `1.5` becomes
-bin `1`, and the value `-1.5` becomes bin `-2`. The bin is `cld(8 ⋅ total - followed, 2 ⋅ followed)`,
-the ceiling of `4 ⋅ total / followed - 1/2`, computed in whole numbers. A player who follows no one has
-bin `0`, and for a player who follows 4 traders, the bin is the sum `total` itself.
+of the traders it looks at. The sum `total` then runs from `-largest` to `largest`, where `largest` is the
+largest possible sum, the number of traders the player follows times the largest shown value. The bin is
+the value `B ⋅ total / largest` rounded to the nearest whole number. A value exactly halfway between two
+whole numbers goes down: the value `1.5` becomes bin `1`, and the value `-1.5` becomes bin `-2`. The bin is
+`cld(2 ⋅ B ⋅ total - largest, 2 ⋅ largest)`, the ceiling of `B ⋅ total / largest - 1/2`, computed in whole
+numbers. A player who follows no one has `largest` equal to `0` and bin `0`, and when `largest` equals `B`,
+the bin is the sum `total` itself.
 
 ### Arguments
-- `total::Int64`: the sum of the last intentions that the player sees, from `-followed` to `followed`.
-- `followed::Int64`: the number of traders the player follows, `0` or more.
+- `total::Int64`: the sum of the last intentions that the player sees, from `-largest` to `largest`.
+- `largest::Int64`: the largest possible sum, `0` or more.
+- `B::Int64`: the largest bin, `1` or more. The bins run from `-B` to `B`.
 - `rounding::RoundHalfDown`: the bin rounding, `RoundHalfDown()`.
 
 ### Returns
-- `Int64`: the bin, from `-4` to `4`.
+- `Int64`: the bin, from `-B` to `B`.
 
 ### Throws
-- `ArgumentError`: `followed` is negative, or `total` is outside `-followed` to `followed`.
+- `ArgumentError`: `largest` is negative, `B` is less than `1`, or `total` is outside `-largest` to `largest`.
 
 ### Example
 ```julia
-neighborhoodbin(3, 8, RoundHalfDown())    # 1: the value 1.5 goes down
-neighborhoodbin(-3, 8, RoundHalfDown())   # -2: the value -1.5 goes down, toward Sell
+neighborhoodbin(3, 8, 4, RoundHalfDown())    # 1: the value 1.5 goes down
+neighborhoodbin(-3, 8, 4, RoundHalfDown())   # -2: the value -1.5 goes down, toward Sell
 ```
 """
-function neighborhoodbin(total::Int64, followed::Int64, rounding::RoundHalfDown)::Int64
+function neighborhoodbin(total::Int64, largest::Int64, B::Int64, rounding::RoundHalfDown)::Int64
 
-    # check the arguments: a player sees at most one intention from each trader it follows -
-    if (followed < 0 || abs(total) > followed)
-        throw(ArgumentError("total must be between -followed and followed, but total is $(total) and followed is $(followed)"))
+    # check the arguments: the sum cannot be larger than the largest possible sum, and the bins need B of 1 or more -
+    if (largest < 0 || abs(total) > largest)
+        throw(ArgumentError("total must be between -largest and largest, but total is $(total) and largest is $(largest)"))
+    end
+    if (B < 1)
+        throw(ArgumentError("B must be 1 or more, but B is $(B)"))
     end
 
     # a player who follows no one has bin 0 -
-    if (followed == 0)
+    if (largest == 0)
         return 0
     end
 
-    # round x = 4 ⋅ total / followed with a half down: the bin is ceil(x - 1/2) = cld(8 ⋅ total - followed, 2 ⋅ followed).
+    # round x = B ⋅ total / largest with a half down: the bin is ceil(x - 1/2) = cld(2 ⋅ B ⋅ total - largest, 2 ⋅ largest).
     # The function cld(a, b) is the ceiling of a / b, in whole numbers -
-    return cld(8 * total - followed, 2 * followed)
+    return cld(2 * B * total - largest, 2 * largest)
+end
+
+"""
+    neighborhoodbin(total::Int64, largest::Int64, B::Int64, rounding::RoundHalfAwayFromZero) -> Int64
+
+Return the bin of a social player, a player who reads the traders it follows, as a whole number from `-B`
+to `B`, with halves rounded away from bin `0`. In a step, the player looks at each trader it follows with
+the chance of an attention weight, and adds up the last intentions, Buy (`1`), Hold (`0`), or Sell (`-1`),
+of the traders it looks at. The sum `total` then runs from `-largest` to `largest`, where `largest` is the
+largest possible sum, the number of traders the player follows times the largest shown value. The bin is
+the value `B ⋅ total / largest` rounded to the nearest whole number. A value exactly halfway between two
+whole numbers goes away from `0`: the value `1.5` becomes bin `2`, and the value `-1.5` becomes bin `-2`.
+The function uses whole-number arithmetic only. A player who follows no one has `largest` equal to `0` and
+bin `0`, and when `largest` equals `B`, the bin is the sum `total` itself.
+
+### Arguments
+- `total::Int64`: the sum of the last intentions that the player sees, from `-largest` to `largest`.
+- `largest::Int64`: the largest possible sum, `0` or more.
+- `B::Int64`: the largest bin, `1` or more. The bins run from `-B` to `B`.
+- `rounding::RoundHalfAwayFromZero`: the bin rounding, `RoundHalfAwayFromZero()`.
+
+### Returns
+- `Int64`: the bin, from `-B` to `B`.
+
+### Throws
+- `ArgumentError`: `largest` is negative, `B` is less than `1`, or `total` is outside `-largest` to `largest`.
+
+### Example
+```julia
+neighborhoodbin(3, 8, 4, RoundHalfAwayFromZero())    # 2: the value 1.5 goes away from 0
+neighborhoodbin(-3, 8, 4, RoundHalfAwayFromZero())   # -2: the value -1.5 goes away from 0
+```
+"""
+function neighborhoodbin(total::Int64, largest::Int64, B::Int64, rounding::RoundHalfAwayFromZero)::Int64
+
+    # check the arguments: the sum cannot be larger than the largest possible sum, and the bins need B of 1 or more -
+    if (largest < 0 || abs(total) > largest)
+        throw(ArgumentError("total must be between -largest and largest, but total is $(total) and largest is $(largest)"))
+    end
+    if (B < 1)
+        throw(ArgumentError("B must be 1 or more, but B is $(B)"))
+    end
+
+    # a player who follows no one has bin 0 -
+    if (largest == 0)
+        return 0
+    end
+
+    # round x = B ⋅ total / largest with a half away from 0. For x ≥ 0 the bin is floor(x + 1/2), and for x < 0
+    # the bin is ceil(x - 1/2). The functions fld(a, b) and cld(a, b) are the floor and the ceiling of a / b, in
+    # whole numbers -
+    if (total >= 0)
+        return fld(2 * B * total + largest, 2 * largest)
+    else
+        return cld(2 * B * total - largest, 2 * largest)
+    end
 end
 
 """
@@ -276,7 +342,7 @@ the player in seat `i`, with the colors running from `-K` to `K` and
 1. Attention: for each trader in the follow list `market.graph.followed[i]`, in the order of the list,
    one draw `rand(market.attentionrng)`. When the draw is below the attention weight of that trader,
    the player looks at that trader and adds the last intention of that trader to the sum `total`.
-2. The bin: `neighborhoodbin(total, length(market.graph.followed[i]), market.rounding)`.
+2. The bin: `neighborhoodbin(total, length(market.graph.followed[i]), 4, market.rounding)`.
 3. The ladder: a player at the Sell end `-K` or the Buy end `K` returns to color `0`. A player at a
    middle color `s`, from `-K + 1` to `K - 1`, moves by the signal `rulesignal(market.rules[i, s + K], bin)`
    of the base rule of that player for color `s`.
@@ -340,7 +406,7 @@ function _updatesocial!(market::MySocialMarketModel, orders::Vector{Int64}, pani
         if (market.pricesensitive[i] == false)
 
             # 2. the bin, from the sum and the number of traders that seat i follows -
-            bin = neighborhoodbin(total, length(followed), market.rounding)
+            bin = neighborhoodbin(total, length(followed), 4, market.rounding)
 
             # 3. the ladder: an end color returns to 0, and a middle color s moves by the signal of its base rule -
             s = market.colors[i] # the color of the player in seat i at the start of the step

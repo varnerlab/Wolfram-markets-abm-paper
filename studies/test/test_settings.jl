@@ -9,6 +9,7 @@
     @test exitrule("closed", 0.001) isa NoExit
     @test exitrule("turnover", 0.001) == RandomTurnover(0.001)
     @test binrounding("down") isa RoundHalfDown
+    @test binrounding("away") isa RoundHalfAwayFromZero
     @test_throws ArgumentError graphkind("ring")
     @test_throws ArgumentError exitrule("open", 0.001)
 

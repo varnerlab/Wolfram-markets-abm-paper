@@ -61,8 +61,9 @@ export RandomTurnover; # the player in each seat leaves with a fixed chance in e
 export AbstractBinRounding; # the family of bin roundings
 export RoundHalfTowardZero; # tag: the bin rounds a half toward bin 0 (the default)
 export RoundHalfDown; # tag: the bin rounds a half down, toward Sell
+export RoundHalfAwayFromZero; # tag: the bin rounds a half away from bin 0
 export MySocialMarketModel; # the market: the graph, the dealer, the queues, and the player in each seat
-export neighborhoodbin; # the bin, from -4 to 4, of a social player, from the intentions it sees
+export neighborhoodbin; # the bin, from -B to B, of a social player, from the intentions it sees
 export step!; # runs one step of the market: intentions, orders, fills, then leaving and entering
 export simulate; # runs many steps, and records each step, the colors, snapshots, and the players who leave
 export setentrymix!; # replaces the entry mix, from which the new players draw
