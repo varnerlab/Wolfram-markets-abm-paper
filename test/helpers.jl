@@ -18,3 +18,19 @@ end
 
 # the record without its column panicsocial, which a run with a panic group fills in every step -
 nopanicsocial(record) = record[:, filter(!=("panicsocial"), names(record))]
+
+# the four reference cases: each has a name, the keywords of smallmarket(...), the number of steps, and the keywords of simulate(...) -
+function referencecases()
+    cases = []
+    push!(cases, (name = "preferential-empty", market = (kind = PreferentialSocialGraph(), seed = 1, exitrule = ExitWhenEmpty()), steps = 400, run = (snapshots = [400],)))
+    push!(cases, (name = "grid-turnover", market = (kind = GridSocialGraph(), seed = 2, exitrule = RandomTurnover(0.01), rounding = RoundHalfDown(),
+        mix = (lean = -0.2, conformity = 2.0, hold = 0.5, pricesensitive = 20 / 225)), steps = 400, run = (snapshots = [200, 400],)))
+    push!(cases, (name = "smallworld-panic", market = (kind = SmallWorldSocialGraph(), seed = 3, exitrule = NoExit(), colors = 7), steps = 400,
+        run = (panicgroup = collect(1:20), panicsteps = 101:120, snapshots = [400])))
+    push!(cases, (name = "random-three-colors", market = (kind = RandomSocialGraph(), seed = 4, exitrule = ExitWhenEmpty(), colors = 3,
+        mix = (lean = 0.0, conformity = 0.0, hold = 0.0, pricesensitive = 0.0)), steps = 400, run = (snapshots = [400],)))
+    return cases
+end
+
+# build the market of a reference case, run it, and return the run -
+referencerun(case) = simulate(smallmarket(; case.market...), case.steps; case.run...)
