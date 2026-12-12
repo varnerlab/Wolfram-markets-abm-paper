@@ -108,7 +108,9 @@ The bins run from `-B` to `B`, where the number of bins `bins` is `2B + 1`. The 
 name of bin `0` is `zero`, and the name of bin `k` is `buy<k>`.
 
 ### Arguments
-- `bins::Int64`: the number of bins, an odd number from 3 to 39, as the market allows.
+- `bins::Int64`: the number of bins, an odd number from 3 to 39, the range that the market allows with the largest
+  step `maxstep = 1`. With a largest step above `1`, the market allows fewer bins, and the market builder checks
+  that limit.
 
 ### Returns
 - `Vector{Symbol}`: the names `sell<B>` down to `sell1`, then `zero`, then `buy1` up to `buy<B>`.
@@ -123,7 +125,7 @@ bincolumns(5)   # [:sell2, :sell1, :zero, :buy1, :buy2]
 """
 function bincolumns(bins::Int64)::Vector{Symbol}
 
-    # check the number of bins: an odd number from 3 to 39, as the market allows -
+    # check the number of bins: an odd number from 3 to 39, the range that the market allows with maxstep = 1 -
     if (bins < 3 || bins > 39 || iseven(bins))
         throw(ArgumentError("bins must be an odd number from 3 to 39, but it is $(bins)"))
     end

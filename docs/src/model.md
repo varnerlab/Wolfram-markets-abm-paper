@@ -14,13 +14,16 @@ market, players leave under the exit rule of the market, for example when a play
 cash is below the dealer's price, and a new player takes the seat of each player who leaves. The section
 [Settings and their names in the code](@ref) lists every setting of the model with its symbol.
 
-Three settings choose what a social player reads, how finely the player sorts what it reads, and when an
-order can trade. The setting `reading` chooses whether a social player reads the intentions or the colors
-of the traders it follows (see [The shown value](@ref)), the setting `bins` gives the number of bins into
-which a social player sorts what it reads (see [The sum and the bin](@ref)), and the setting `fill`
-chooses the fill rule (see [The fill rule and orders that wait](@ref)). The market of the CHEME 5800 L16a
-lecture reads intentions, uses nine bins, and uses the fill rule `FillAtAnyPrice()`, under which every
-order can trade at any price, and the [Quick start](quickstart.md) uses the same three settings.
+Four settings choose what a social player reads, how finely the player sorts what it reads, how far the
+player can move in answer to what it reads, and when an order can trade. The setting `reading` chooses
+whether a social player reads the intentions or the colors of the traders it follows (see
+[The shown value](@ref)), the setting `bins` gives the number of bins into which a social player sorts
+what it reads (see [The sum and the bin](@ref)), the setting `maxstep` gives the largest step ``D``, the
+largest number of colors that a social player moves in one step in answer to what it reads (see
+[The base rule, the rule number, and the policy](@ref)), and the setting `fill` chooses the fill rule (see
+[The fill rule and orders that wait](@ref)). The market of the CHEME 5800 L16a lecture reads intentions,
+uses nine bins and the largest step ``D = 1``, and uses the fill rule `FillAtAnyPrice()`, under which
+every order can trade at any price, and the [Quick start](quickstart.md) uses the same four settings.
 
 ## The social graph
 
@@ -147,9 +150,10 @@ follows at least one trader, whatever its number of followed traders ``m_i`` and
 shown value ``S``.
 
 The bins are the whole numbers from ``-B`` to ``B``, and the setting `bins` gives the number of bins
-``2B + 1``, an odd number from ``3`` to ``39``. For a player who follows at least one trader, the bin
-``b_i(t)`` is the scaled average ``z_i(t) / (S m_i)`` on a scale from ``-B`` to ``B``, rounded to the
-nearest whole number:
+``2B + 1``, an odd number at least ``3``, and at most ``39`` with the largest step ``D = 1`` and fewer
+with a larger ``D`` (see [The base rule, the rule number, and the policy](@ref)). For a player who
+follows at least one trader, the bin ``b_i(t)`` is the scaled average ``z_i(t) / (S m_i)`` on a scale
+from ``-B`` to ``B``, rounded to the nearest whole number:
 
 ```math
 b_i(t) = \operatorname{round}\left(\frac{B\, z_i(t)}{S\, m_i}\right) \in \{-B, -B + 1, \dots, B\}
@@ -228,25 +232,44 @@ market, and the function draws no random number. Price-sensitive players are not
 
 ## The base rule, the rule number, and the policy
 
-A base rule gives a signal ``a_b`` for each of the ``2B + 1`` bins ``b = -B, \dots, B``: Buy (``1``),
-Hold (``0``), or Sell (``-1``). There are ``3^{2B+1}`` base rules. The rule number ``R`` of a base rule
-reads its ``2B + 1`` signals as the digits of a number in base 3, with the signal ``a_{-B}`` at bin
-``-B`` as the lowest digit:
+A base rule gives a signal ``a_b`` for each of the ``2B + 1`` bins ``b = -B, \dots, B``. The setting
+`maxstep` gives the largest step ``D``, and each signal ``a_b`` is a whole number of colors from ``-D``
+to ``D``: a positive signal is a Buy signal, a negative signal is a Sell signal, and the signal ``0`` is
+the Hold signal. The size ``|a_b|`` of a signal is the number of colors that the signal moves a player at
+a middle color, and a move that would pass an end of the ladder stops at that end (see
+[The ladder and the news](@ref)). With ``D = 1``, every signal is Sell (``-1``), Hold (``0``), or Buy
+(``1``), and a base rule moves a player one color at most in a step. The largest step ``D`` is a whole
+number from ``1`` to ``2K - 1``, the distance from the lowest middle color ``-K + 1`` to the Buy end
+``K``. A signal of a size above ``2K - 1`` passes an end of the ladder from every middle color, so the
+builders of the policy, the entry mix, and the market reject a largest step above ``2K - 1``, and with
+``C = 3`` colors, ``K = 1``, the only largest step is ``D = 1``.
+
+There are ``(2D + 1)^{2B+1}`` base rules. The rule number ``R`` of a base rule reads its ``2B + 1``
+signals as the digits of a number in base ``2D + 1``, with the signal ``a_{-B}`` at bin ``-B`` as the
+lowest digit:
 
 ```math
-R = \sum_{b=-B}^{B} \left(a_b + 1\right) 3^{\,b + B}
+R = \sum_{b=-B}^{B} \left(a_b + D\right) (2D + 1)^{\,b + B}
 ```
 
-The rule number ``R`` runs from ``0``, the base rule that signals Sell at every bin, to
-``3^{2B+1} - 1``, the base rule that signals Buy at every bin, and the rule number ``(3^{2B+1} - 1)/2``
-belongs to the base rule that signals Hold at every bin. With nine bins, ``B = 4``, there are
-``3^9 = 19{,}683`` base rules, and the rule number ``9{,}841`` signals Hold at every bin; with five bins,
-``B = 2``, there are ``3^5 = 243`` base rules, and the rule number ``121`` signals Hold at every bin. One
-rule number gives a different base rule at a different number of bins, so a rule number is stated
-together with the number of bins. The number of bins is at most ``39``, so that every rule number fits
-in a 64-bit whole number. The functions `rulesignals(R, bins)` and `rulenumber(signals)` convert between
-a rule number ``R`` and its ``2B + 1`` signals, where `bins` is the number of bins ``2B + 1``, and the
-function `rulesignal(R, b, bins)` returns the signal ``a_b`` of the base rule at bin ``b``.
+The rule number ``R`` runs from ``0``, the base rule that signals ``-D`` at every bin, to
+``(2D + 1)^{2B+1} - 1``, the base rule that signals ``D`` at every bin, and the rule number
+``((2D + 1)^{2B+1} - 1)/2`` belongs to the base rule that signals Hold at every bin. With the largest
+step ``D = 1`` and nine bins, ``B = 4``, there are ``3^9 = 19{,}683`` base rules, and the rule number
+``9{,}841`` signals Hold at every bin; with ``D = 1`` and five bins, ``B = 2``, there are
+``3^5 = 243`` base rules, and the rule number ``121`` signals Hold at every bin. With ``D = 2``, there
+are ``5^9 = 1{,}953{,}125`` base rules of nine bins and ``5^5 = 3{,}125`` base rules of five bins, and
+with five bins the rule number ``2{,}930`` gives the signals ``-2``, ``-1``, ``0``, ``1``, and ``2`` at
+the bins ``-2`` to ``2``: the signal of that base rule equals the bin, so the base rule moves a player
+further at a bin farther from bin ``0``. One rule number gives a different base rule at a
+different number of bins or a different largest step ``D``, so a rule number is stated together with the
+number of bins and the largest step ``D``. Every rule number must fit in a 64-bit whole number, so the
+number of bins is at most the largest odd number ``2B + 1`` with ``(2D + 1)^{2B+1} \le 2^{63} - 1``:
+``39`` for ``D = 1``, ``27`` for ``D = 2``, ``21`` for ``D = 3``, and ``19`` for ``D = 4``. The
+functions `rulesignals(R, bins, maxstep)` and `rulenumber(signals, maxstep)` convert between a rule
+number ``R`` and its ``2B + 1`` signals, where `bins` is the number of bins ``2B + 1`` and `maxstep` is
+the largest step ``D``, and the function `rulesignal(R, b, bins, maxstep)` returns the signal ``a_b`` of
+the base rule at bin ``b``.
 
 Four traits summarize a base rule: its mean signal, its signal slope, its Hold share, and its resting
 signal. The mean signal of a base rule is the mean of its ``2B + 1`` signals ``a_b``, and the signal
@@ -260,16 +283,21 @@ slope of a base rule is the least-squares slope of its ``2B + 1`` signals ``a_b`
 
 The divisor ``\sum_{b} b^{2} = B (B + 1) (2B + 1) / 3`` of the signal slope is ``60`` for nine bins and
 ``10`` for five bins. The Hold share of a base rule is the share of its ``2B + 1`` signals that are Hold,
-and its resting signal is ``a_0``, the signal at bin ``0``. The function `ruletraits(R, bins)` returns
-the four traits of the base rule with rule number ``R`` and the number of bins `bins`.
+and its resting signal is ``a_0``, the signal at bin ``0``. The traits are not divided by the largest
+step ``D``, so the mean signal and the resting signal are numbers of colors from ``-D`` to ``D``. With
+``D = 2`` and five bins, the base rule with rule number ``2{,}930`` has the mean signal ``0``, the signal
+slope ``1``, the Hold share ``0.2``, and the resting signal ``0``. The function
+`ruletraits(R, bins, maxstep)` returns the four traits of the base rule with rule number ``R``, the
+number of bins `bins`, and the largest step `maxstep`.
 
 A policy gives each middle color its own base rule. The policy ``\pi_i`` of the player in seat ``i``
 holds one rule number ``R_{i,s}`` for each of the ``C - 2 = 2K - 1`` middle colors
 ``s = -K + 1, \dots, K - 1``, so a policy holds ``(2K - 1)(2B + 1)`` signals. The signal
 ``\pi_i(s, b)`` of the policy for middle color ``s`` and bin ``b`` is the signal of the base rule
-``R_{i,s}`` at bin ``b``. The four traits of a policy are the means of the traits of its ``2K - 1`` base
-rules, which the function `policytraits(policy)` returns. Every player has a policy, and a step uses the
-policy ``\pi_i`` only when the player in seat ``i`` is social.
+``R_{i,s}`` at bin ``b``, and the base rules of every policy in a market have the largest step ``D`` of
+the market. The four traits of a policy are the means of the traits of its ``2K - 1`` base rules, which
+the function `policytraits(policy)` returns. Every player has a policy, and a step uses the policy
+``\pi_i`` only when the player in seat ``i`` is social.
 
 ## The ladder and the news
 
@@ -279,52 +307,66 @@ waits in a queue waits with that order and keeps its color, which is an end of t
 [The fill rule and orders that wait](@ref)). Under the fill rule `FillAtAnyPrice()`, no player waits with
 an order, even when its order is left in a queue. Every player at either end of the ladder who does not
 wait with an order returns to color ``0``. A player at a middle color moves by the signal
-``\pi_i(s_i(t - 1), b_i(t))`` of its policy for its own color and its bin: one color up on a Buy signal,
-no move on a Hold signal, and one color down on a Sell signal. The color ``s_i'(t)`` before news is:
+``\pi_i(s_i(t - 1), b_i(t))`` of its policy for its own color and its bin: up by the size of a Buy
+signal, not at all on the Hold signal, and down by the size of a Sell signal. A move that would pass an
+end of the ladder stops at that end, so the color stays between ``-K`` and ``K``. With ``K = 2`` and the
+largest step ``D = 2``, a player at color ``0`` with the signal ``2`` moves to color ``2``, the Buy end,
+and a player at color ``1`` with the signal ``2`` also stops at color ``2``. With ``D = 1``, a move from a
+middle color goes one color at most and never passes an end of the ladder. The color ``s_i'(t)`` before
+news is:
 
 ```math
 s_i'(t) =
 \begin{cases}
 s_i(t - 1) & \text{if the player waits with an order}, \\
 0 & \text{if } s_i(t - 1) = -K \text{ or } s_i(t - 1) = K \text{, and the player does not wait with an order}, \\
-s_i(t - 1) + \pi_i\left(s_i(t - 1),\, b_i(t)\right) & \text{otherwise.}
+\max\left(-K,\, \min\left(K,\, s_i(t - 1) + \pi_i\left(s_i(t - 1),\, b_i(t)\right)\right)\right) & \text{otherwise.}
 \end{cases}
 ```
 
 News then moves the color ``s_i'(t)`` at random, except the color of a player who waits with an order.
 With the news chance ``\nu`` (the setting `news`), the color ``s_i'(t)`` moves one color up with the
-chance ``\nu / 2`` and one color down with the chance ``\nu / 2``, and is then kept between ``-K`` and
-``K``. News applies also to a player who has just returned to color ``0`` from an end. The color after
-news is the new color ``s_i(t)``, which sets the intention ``x_i(t)`` of the step, except in a panic step:
-a social player in a seat of the panic group then moves to the Sell end ``-K``, whether or not it waits
-with an order (see [A forced panic](@ref)).
+chance ``\nu / 2`` and one color down with the chance ``\nu / 2``, whatever the largest step ``D``, and is
+then kept between ``-K`` and ``K``. News applies also to a player who has just returned to color ``0``
+from an end. The color after news is the new color ``s_i(t)``, which sets the intention ``x_i(t)`` of the
+step, except in a panic step: a social player in a seat of the panic group then moves to the Sell end
+``-K``, whether or not it waits with an order (see [A forced panic](@ref)). The two players at the colors
+``0`` and ``1`` in the example with ``K = 2`` and ``D = 2`` therefore intend to buy in step ``t`` when
+neither news nor a panic moves them.
 
 ## The entry mix
 
 Each new player draws its policy from the entry mix when it takes its seat. The entry mix draws the
 ``2B + 1`` signals of each base rule one bin at a time, from bin ``-B`` to bin ``B``, each independently
-of the others. For middle color ``s``, the chance of the signal ``a`` at bin ``b`` is proportional to
-``\exp\left(h_{s}\,a + J_{s}\,(b/B)\,a - \mu_{s}\,|a|\right)``, so that the chance is:
+of the others, with one random number for each bin. For middle color ``s``, the chance of the signal
+``a``, a whole number from ``-D`` to ``D``, at bin ``b`` is proportional to
+``\exp\left(h_{s}\,(a/D) + J_{s}\,(b/B)\,(a/D) - \mu_{s}\,(|a|/D)\right)``, so that the chance is:
 
 ```math
 p_s(a \mid b) =
-\frac{\exp\left(h_{s}\,a + J_{s}\,(b/B)\,a - \mu_{s}\,|a|\right)}
-{\sum_{a' \in \{-1, 0, 1\}} \exp\left(h_{s}\,a' + J_{s}\,(b/B)\,a' - \mu_{s}\,|a'|\right)}
+\frac{\exp\left(h_{s}\,(a/D) + J_{s}\,(b/B)\,(a/D) - \mu_{s}\,(|a|/D)\right)}
+{\sum_{a'=-D}^{D} \exp\left(h_{s}\,(a'/D) + J_{s}\,(b/B)\,(a'/D) - \mu_{s}\,(|a'|/D)\right)}
 ```
 
 The three settings of middle color ``s`` are the lean ``h_s`` (the setting `lean`), the conformity
 ``J_s`` (the setting `conformity`), and the Hold preference ``\mu_s`` (the setting `hold`). A positive
 lean ``h_s`` favors Buy signals, and a negative lean ``h_s`` favors Sell signals. A positive conformity
-``J_s`` favors the signal that has the sign of the bin ``b``, so that the player moves with the traders
-it follows, and a negative conformity ``J_s`` favors the signal of the opposite sign. The factor ``b/B``
-runs from ``-1`` at bin ``-B`` to ``1`` at bin ``B``, so the conformity ``J_s`` acts with the same
-strength at the end bins for every number of bins. A positive Hold preference ``\mu_s`` favors Hold
-signals. Each setting is either one finite real number, which every middle color uses, or a `Dict` with
-one finite real number for each middle color ``s``. With ``h_s = J_s = \mu_s = 0``, each signal has the
-chance ``1/3`` at every bin, so every one of the ``3^{2B+1}`` base rules is equally likely; this case is
-uniform entry. For any conformity ``J_s`` and Hold preference ``\mu_s``, a positive lean ``h_s`` gives the
-base rules drawn for middle color ``s`` a positive expected mean signal, and a negative lean ``h_s`` gives
-them a negative expected mean signal.
+``J_s`` favors the signals that have the sign of the bin ``b``, so that the player moves with the traders
+it follows, and a negative conformity ``J_s`` favors the signals of the opposite sign. A positive Hold
+preference ``\mu_s`` favors the Hold signal and, with ``D \ge 2``, small signals over large ones. The
+factor ``b/B`` runs from ``-1`` at bin ``-B`` to ``1`` at bin ``B``, so the conformity ``J_s`` acts with
+the same strength at the end bins for every number of bins. The factor ``a/D`` runs from ``-1`` at the
+signal ``-D`` to ``1`` at the signal ``D``, so the three settings act with the same strength on the
+largest signals ``-D`` and ``D`` for every largest step ``D``. Each setting is either one finite real
+number, which every middle color uses, or a `Dict` with one finite real number for each middle color
+``s``. With ``h_s = J_s = \mu_s = 0``, each of the ``2D + 1`` signals has the chance ``1/(2D + 1)`` at
+every bin, so every one of the ``(2D + 1)^{2B+1}`` base rules is equally likely; this case is uniform
+entry. With ``D = 2``, ``h_s = \mu_s = 0``, and ``J_s = 2``, the chances of the signals ``-2``, ``-1``,
+``0``, ``1``, and ``2`` at the bin ``b = B`` are ``0.012``, ``0.032``, ``0.086``, ``0.234``, and
+``0.636``, so the largest Buy signal ``2`` is the most likely signal at that bin. For any conformity
+``J_s`` and Hold preference ``\mu_s``, a positive lean ``h_s`` gives the base rules drawn for middle color
+``s`` a positive expected mean signal, and a negative lean ``h_s`` gives them a negative expected mean
+signal.
 
 The entry mix also holds the chance ``q`` (the setting `pricesensitive`) that a new player is
 price-sensitive. A price-sensitive player draws a policy too, which a step does not use, so that every
@@ -332,29 +374,33 @@ entry takes the same number of random numbers, ``1 + (2B + 1)(2K - 1) + 2`` (see
 The players who start the market draw from the entry mix in the same way, at step ``0``. The function
 `setentrymix!(market, mix)` replaces the entry mix between two runs: the players already in the seats
 keep their policies, and every player who enters later draws from the new entry mix, which must have the
-number of colors and the number of bins of the market.
+number of colors, the number of bins, and the largest step ``D`` of the market.
 
-## Sums, bins, and rules in three cases
+## Sums, bins, and rules in four cases
 
 The counts of the model follow from the largest shown value ``S``, the colors from ``-K`` to ``K``, the
-bins from ``-B`` to ``B``, and the number of followed traders ``m``. The table of this section gives the
-counts for three cases and in general. The earlier paper on a grid market, whose code is at the tag
-`grid-market-v1` of the repository, studied a grid market with no ladder: each trader read the intentions
-of its 4 neighbors on the grid, and one base rule turned their sum into the next intention of the trader.
-The second case of the table is the market of the [Quick start](quickstart.md), whose number of bins,
-reading, and fill rule are those of the CHEME 5800 L16a lecture.
+bins from ``-B`` to ``B``, the largest step ``D``, and the number of followed traders ``m``. The table of
+this section gives the counts for four cases and in general. The earlier paper on a grid market, whose
+code is at the tag `grid-market-v1` of the repository, studied a grid market with no ladder: each trader
+read the intentions of its 4 neighbors on the grid, and one base rule turned their sum, one of 9 values,
+into the next intention of the trader, Buy, Hold, or Sell, so that market had ``3^9`` base rules and no
+largest step. The second case of the table is the market of the [Quick start](quickstart.md), whose
+number of bins, largest step, reading, and fill rule are those of the CHEME 5800 L16a lecture.
 
-| Case | ``S`` | ``K`` | ``B`` | Sums of a player who follows ``m`` traders | Bins | Base rules | Signals of a policy |
-|:-----|:------|:------|:------|:-------------------------------------------|:-----|:-----------|:--------------------|
-| The grid market of the earlier paper (``m = 4``, no ladder) | 1 | | 4 | 9 | 9 | 19,683 | 9 |
-| The quick start (5 colors, nine bins, intentions read) | 1 | 2 | 4 | ``2m + 1`` | 9 | 19,683 | 27 |
-| Five colors and five bins, colors read | 2 | 2 | 2 | ``4m + 1`` | 5 | 243 | 15 |
-| General | ``S`` | ``K`` | ``B`` | ``2 S m + 1`` | ``2B + 1`` | ``3^{2B+1}`` | ``(2K - 1)(2B + 1)`` |
+| Case | ``S`` | ``K`` | ``B`` | ``D`` | Sums of a player who follows ``m`` traders | Bins | Base rules | Signals of a policy |
+|:-----|:------|:------|:------|:------|:-------------------------------------------|:-----|:-----------|:--------------------|
+| The grid market of the earlier paper (``m = 4``, no ladder) | 1 | | 4 | | 9 | 9 | 19,683 | 9 |
+| The quick start (5 colors, nine bins, largest step 1, intentions read) | 1 | 2 | 4 | 1 | ``2m + 1`` | 9 | 19,683 | 27 |
+| Five colors, five bins, largest step 1, colors read | 2 | 2 | 2 | 1 | ``4m + 1`` | 5 | 243 | 15 |
+| Five colors, five bins, largest step 2, colors read | 2 | 2 | 2 | 2 | ``4m + 1`` | 5 | 3,125 | 15 |
+| General | ``S`` | ``K`` | ``B`` | ``D`` | ``2 S m + 1`` | ``2B + 1`` | ``(2D + 1)^{2B+1}`` | ``(2K - 1)(2B + 1)`` |
 
 The number of sums grows with the number of followed traders ``m``, while the number of bins, the number
 of base rules, and the number of signals of a policy do not depend on ``m``. Players who follow different
 numbers of traders therefore draw their base rules from the same set of base rules, and two such players
-can hold the same base rule.
+can hold the same base rule. Of the counts in the table, the largest step ``D`` changes only the number
+of base rules, as the two cases with five colors and five bins show: a policy holds 15 signals under both
+largest steps, and each signal has 3 possible values with ``D = 1`` and 5 possible values with ``D = 2``.
 
 ## Price-sensitive players
 
@@ -535,16 +581,16 @@ the price ``P`` falls to its cash or below. The cash of a player grows only when
 share, so while the price ``P`` is above the starting cash, only the players who have sold shares can
 buy. Two sets of four runs of 256 × 256 traders show the price leveling off below that limit. Each set
 of four runs holds two runs on the preferential-attachment graph with `mean_followed = 4` and two runs on
-the grid, and every run uses ``C = 5`` colors, nine bins, intentions read, the bin rounding
-`RoundHalfTowardZero()`, the fill rule `FillAtAnyPrice()`, the conformity ``J_s = 0`` and the Hold
-preference ``\mu_s = 0`` at every middle color ``s``, and the news chance ``\nu = 0.01``. With the
-starting cash `1000.0`, the starting shares `10`, and the chance ``q = 20/225``, the lean ``h_s = 0.5``
-held for 10,000 steps raised the price above 332 in all four runs, to a peak between 338 and 341 about
-5,000 to 6,500 steps into the lean, and the price then stayed near 332, one third of the starting cash.
-With ``q = 0`` and new players who bring the starting cash `2000.0` and the starting shares `10`, the
-lean ``h_s = 0.5`` held for 2,000 steps raised the price to between 950 and 1,039, about half of that
-starting cash, and in three of the four runs the price stayed in that range for the last 280 to 430 steps
-of the lean. The price did not level off with every starting cash and starting shares: in four runs of
+the grid, and every run uses ``C = 5`` colors, nine bins, the largest step ``D = 1``, intentions read,
+the bin rounding `RoundHalfTowardZero()`, the fill rule `FillAtAnyPrice()`, the conformity ``J_s = 0``
+and the Hold preference ``\mu_s = 0`` at every middle color ``s``, and the news chance ``\nu = 0.01``.
+With the starting cash `1000.0`, the starting shares `10`, and the chance ``q = 20/225``, the lean
+``h_s = 0.5`` held for 10,000 steps raised the price above 332 in all four runs, to a peak between 338
+and 341 about 5,000 to 6,500 steps into the lean, and the price then stayed near 332, one third of the
+starting cash. With ``q = 0`` and new players who bring the starting cash `2000.0` and the starting
+shares `10`, the lean ``h_s = 0.5`` held for 2,000 steps raised the price to between 950 and 1,039, about
+half of that starting cash, and in three of the four runs the price stayed in that range for the last
+280 to 430 steps of the lean. The price did not level off with every starting cash and starting shares: in four runs of
 the same design with the starting cash `300.0`, the starting shares `3`, and ``q = 20/225``, the price
 was still rising when the lean ``h_s = 0.5`` of 10,000 steps ended, with a median over the last 1,000
 steps of 243.5 to 264.3, 81% to 88% of the starting cash.
@@ -663,10 +709,10 @@ from the entry stream, whether the new player is social or price-sensitive: one 
 price-sensitive, ``2B + 1`` draws for each of its ``2K - 1`` base rules, one draw for its averaging
 window, and one draw for its band width. The draws of a new player depend only on the entry seed, its
 seat, and its step. A seat that changes players at the same step in two runs with the same seed and the
-same entry mix, which fixes the number of colors ``C`` and the number of bins ``2B + 1``, therefore gets
-two new players that agree in whether they are price-sensitive and in their policies, whatever happened
-at the other seats. With the same settings `windows` and `bands`, the two new players also have the same
-averaging window and the same band width.
+same entry mix, which fixes the number of colors ``C``, the number of bins ``2B + 1``, and the largest
+step ``D``, therefore gets two new players that agree in whether they are price-sensitive and in their
+policies, whatever happened at the other seats. With the same settings `windows` and `bands`, the two new
+players also have the same averaging window and the same band width.
 
 The same settings and the same seeds give the same run on the version of Julia recorded in the file
 `Manifest.toml` of the repository, Julia 1.12.7. Another version of Julia can draw different random
@@ -718,7 +764,8 @@ names the type that the method builds.
 | | `rewire` | `MySocialGraphModel` | the chance that a link of the small-world graph moves |
 | | `seed` | `MySocialGraphModel`, `MySocialMarketModel` | the seed of the graph, and the seed of the master generator of the market, from which the seven random streams of the market take their seeds |
 | ``C`` | `colors` | `MyEntryMixModel`, `MySocialMarketModel` | the number of colors, ``C = 2K + 1``, an odd number at least ``3`` |
-| ``2B + 1`` | `bins` | `MyEntryMixModel`, `MySocialMarketModel` | the number of bins, an odd number from ``3`` to ``39`` |
+| ``2B + 1`` | `bins` | `MyEntryMixModel`, `MySocialMarketModel` | the number of bins, an odd number at least ``3``, and at most ``39`` for ``D = 1``, ``27`` for ``D = 2``, ``21`` for ``D = 3``, and ``19`` for ``D = 4`` |
+| ``D`` | `maxstep` | `MyEntryMixModel`, `MySocialMarketModel` | the largest step, the largest number of colors that a base rule moves a social player in one step, a whole number from ``1`` to ``2K - 1`` |
 | ``h_s`` | `lean` | `MyEntryMixModel` | the lean of middle color ``s`` |
 | ``J_s`` | `conformity` | `MyEntryMixModel` | the conformity of middle color ``s`` |
 | ``\mu_s`` | `hold` | `MyEntryMixModel` | the Hold preference of middle color ``s`` |

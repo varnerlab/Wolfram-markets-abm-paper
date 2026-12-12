@@ -33,11 +33,11 @@ The policy of a trader in the social-graph market. Each trader has a color from 
 `K`, the Buy end, with `K = div(colors - 1, 2)`. In each step, the trader reads a bin from `-B` to `B` from
 the traders it follows, with `B = div(bins - 1, 2)`, and the policy gives a signal from the trader's own
 middle color and that bin. A signal is a whole number from `-D` to `D`, where `D` is the largest step, the
-setting `maxstep`: a positive signal is a Buy signal, a negative signal is a Sell signal, the signal `0` is
-the Hold signal, and the size of the signal is the number of colors that the trader moves. The policy
-stores one base rule for each middle color `-K + 1` to `K - 1`: the digit of the rule number in base
-`2D + 1` at the power `b + B`, minus `D`, is the signal for bin `b`. The ladder then adds the signal to the
-color, and a step that would pass an end of the ladder stops at that end. A trader at either end returns
+setting `maxstep`: a positive signal is a Buy signal, a negative signal is a Sell signal, and the signal
+`0` is the Hold signal. The policy stores one base rule for each middle color `-K + 1` to `K - 1`: the
+digit of the rule number in base `2D + 1` at the power `b + B`, minus `D`, is the signal for bin `b`. The
+ladder then adds the signal to the color: the size of the signal is the number of colors that the trader
+moves, and a step that would pass an end of the ladder stops at that end. A trader at either end returns
 to the middle color `0`, except in a market with the fill rule `LimitPriceFill(tolerance)` or
 `ChanceFill(chance)`, where a trader whose order waits in a queue stays at its end unless a forced panic
 moves it to the Sell end (`AbstractFillRule`).

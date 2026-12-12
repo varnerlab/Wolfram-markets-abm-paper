@@ -32,14 +32,16 @@ market of the CHEME 5800 L16a lecture.
 - None.
 
 ### Returns
-- `NamedTuple`: the fields `side`, the number of traders along one side of the square of traders;
-  `kind`, the name of the kind of social graph; `mean_followed`, `attention`, `rewire`, and `graphseed`, the settings of the social graph;
-  `price`, `depth`, and `limit_per_trader`, the settings of the dealer; `colors`, `bins`, `maxstep`, `lean`, `conformity`, `hold`, and `pricesensitive`,
-  the settings of the entry mix, where `maxstep` is the largest number of colors that a social trader moves in one step; `news`, `patience`, `activity`, `windows`, `bands`, `cash`, and `holdings`, the settings of the market;
-  `exit`, the name of the exit rule; `turnover`, the exit chance used only by the exit rule `"turnover"`;
-  `rounding`, the name of the bin rounding; `reading`, the name of the reading, `"intention"` or `"color"`;
-  `fill`, the name of the fill rule, `"any"`, `"limit"`, or `"chance"`; `tolerance`, the tolerance used only by the fill rule
-  `"limit"`; `fillchance`, the chance of a fill used only by the fill rule `"chance"`; and `seed`, the seed of the market.
+- `NamedTuple`: the fields `side`, the number of traders along one side of the square of traders; `kind`, the name
+  of the kind of social graph; `mean_followed`, `attention`, `rewire`, and `graphseed`, the settings of the social
+  graph; `price`, `depth`, and `limit_per_trader`, the settings of the dealer; `colors`, `bins`, `maxstep`, `lean`,
+  `conformity`, `hold`, and `pricesensitive`, the settings of the entry mix; `news`, `patience`, `activity`,
+  `windows`, `bands`, `cash`, and `holdings`, the settings of the market; `exit`, the name of the exit rule;
+  `turnover`, the exit chance used only by the exit rule `"turnover"`; `rounding`, the name of the bin rounding;
+  `reading`, the name of the reading, `"intention"` or `"color"`; `fill`, the name of the fill rule, `"any"`,
+  `"limit"`, or `"chance"`; `tolerance`, the tolerance used only by the fill rule `"limit"`; `fillchance`, the chance
+  of a fill used only by the fill rule `"chance"`; and `seed`, the seed of the market. The field `maxstep` is the
+  largest step, the largest number of colors that a base rule moves a social trader in one step.
 
 ### Example
 ```julia

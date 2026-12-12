@@ -274,8 +274,8 @@ function build(modeltype::Type{MyEntryMixModel}, data::NamedTuple)::MyEntryMixMo
     for s in (-K + 1):(K - 1)
         for b in (-B):B
 
-            # the exponent of each signal a = -maxstep, ..., maxstep; each setting multiplies a / maxstep or
-            # |a| / maxstep, which runs from -1 to 1 -
+            # the exponent of each signal a = -maxstep, ..., maxstep; each setting multiplies a / maxstep, which
+            # runs from -1 to 1, or |a| / maxstep, which runs from 0 to 1 -
             for a in (-maxstep):maxstep
                 exponents[a + maxstep + 1] = lean[s] * (a / maxstep) + conformity[s] * (b / B) * (a / maxstep) - hold[s] * (abs(a) / maxstep)
             end

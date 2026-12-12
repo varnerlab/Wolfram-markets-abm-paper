@@ -7,16 +7,17 @@ and intends to buy at the Buy end, to sell at the Sell end, and to hold at every
 step, a social player reads the traders it follows, their intentions to buy, hold, or sell, or their
 colors, as a setting of the market chooses, and sorts the sum of what it reads into one of a fixed number
 of bins. Its own policy, a set of base rules, each of which maps a bin to a signal to buy, hold, or sell,
-then moves its color up or down the ladder. A price-sensitive player reads only the price. The intentions
-that the players can back with cash or a share become orders for one share. The fill rule of the market
-says when an order can trade: at any price, only inside the limit price of the order, or with a fixed
-chance in each step. The orders that can trade under the fill rule of the market are matched with each
-other, and a dealer that keeps the product of its cash and its shares fixed fills the orders that are left
-over and can trade, and sets the price. In an open market, players leave under the exit rule of the
-market, for example when a player owns no share or its cash is below the dealer's price. A new player
-then takes the place of each player who leaves, with a policy drawn from the entry mix, the distribution
-from which every new player draws its policy. The repository also holds the studies of the paper that
-uses the package, and the repository will hold the manuscript of the paper.
+then moves its color up or down the ladder by at most the largest step, a number of colors that a setting
+of the market chooses. A price-sensitive player reads only the price. The intentions that the players can
+back with cash or a share become orders for one share. The fill rule of the market says when an order can
+trade: at any price, only inside the limit price of the order, or with a fixed chance in each step. The
+orders that can trade under the fill rule of the market are matched with each other, and a dealer that
+keeps the product of its cash and its shares fixed fills the orders that are left over and can trade, and
+sets the price. In an open market, players leave under the exit rule of the market, for example when a
+player owns no share or its cash is below the dealer's price. A new player then takes the place of each
+player who leaves, with a policy drawn from the entry mix, the distribution from which every new player
+draws its policy. The repository also holds the studies of the paper that uses the package, and the
+repository will hold the manuscript of the paper.
 
 ## Install
 
@@ -42,14 +43,17 @@ of the quick start, which build an open market of 64 × 64 traders and run it fo
 ```julia
 using SocialGraphMarkets
 graph = build(MySocialGraphModel, (kind = PreferentialSocialGraph(), number_of_traders = 4096, mean_followed = 4, attention = (0.5, 1.0), rewire = 0.1, seed = 1));
-mix = build(MyEntryMixModel, (colors = 5, bins = 9, lean = 0.0, conformity = 0.0, hold = 0.0, pricesensitive = 20 / 225));
-market = build(MySocialMarketModel, (graph = graph, dealer = build(MyDealerModel, (price = 100.0, depth = 5.0, number_of_traders = 4096, limit_per_trader = 10 / 225)), entrymix = mix, colors = 5, bins = 9, news = 0.01, patience = 5, activity = 0.1, windows = (10.0, 40.0), bands = (1.0, 2.0), cash = 1000.0, holdings = 10, exitrule = ExitWhenEmpty(), rounding = RoundHalfTowardZero(), reading = ReadIntentions(), fill = FillAtAnyPrice(), seed = 1));
+mix = build(MyEntryMixModel, (colors = 5, bins = 9, maxstep = 1, lean = 0.0, conformity = 0.0, hold = 0.0, pricesensitive = 20 / 225));
+market = build(MySocialMarketModel, (graph = graph, dealer = build(MyDealerModel, (price = 100.0, depth = 5.0, number_of_traders = 4096, limit_per_trader = 10 / 225)), entrymix = mix, colors = 5, bins = 9, maxstep = 1, news = 0.01, patience = 5, activity = 0.1, windows = (10.0, 40.0), bands = (1.0, 2.0), cash = 1000.0, holdings = 10, exitrule = ExitWhenEmpty(), rounding = RoundHalfTowardZero(), reading = ReadIntentions(), fill = FillAtAnyPrice(), seed = 1));
 result = simulate(market, 1000);
 ```
 
-The market of the quick start has 5 colors and nine bins, its social players read the intentions of the
-traders they follow, and every order can trade at any price. The nine bins, the reading of intentions,
-and the fill rule `FillAtAnyPrice()` are those of the market of the CHEME 5800 L16a lecture. The table
+The market of the quick start has 5 colors, nine bins, and the largest step 1, its social players read
+the intentions of the traders they follow, and every order can trade at any price. With the largest step
+`maxstep = 1`, a base rule moves a social player one color at most in a step, as the section
+[The base rule, the rule number, and the policy](https://varnerlab.github.io/Wolfram-markets-abm-paper/dev/model/#The-base-rule,-the-rule-number,-and-the-policy)
+of the model page explains. The nine bins, the largest step 1, the reading of intentions, and the fill
+rule `FillAtAnyPrice()` are those of the market of the CHEME 5800 L16a lecture. The table
 `result.record` holds one row per step, with the dealer's price, the Buy share and the Sell share of the
 social players, the order counts, and the number of players who left. The section "Settings and their
 names in the code" of the model page of the documentation explains each setting.
