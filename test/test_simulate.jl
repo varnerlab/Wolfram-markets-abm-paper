@@ -198,3 +198,43 @@ end
         @test sum(run.record.left) > 0 && twin.cash == market.cash && twin.rules == market.rules   # the twin ran the same market
     end
 end
+
+@testset "the trait means are the traits of the players now in the seats" begin
+
+    # the same sums as the record, in seat order, from the rule numbers in a snapshot of the seats -
+    function meansfromrules(rules, pricesensitive, bins)
+        (social, meansignal, slope, holdshare) = (0, 0.0, 0.0, 0.0)
+        for i in 1:size(rules, 1)
+            if (pricesensitive[i] == false)
+                (a, b, c) = (0.0, 0.0, 0.0)
+                for r in rules[i, :]
+                    traits = ruletraits(r, bins)
+                    (a, b, c) = (a + traits.meansignal, b + traits.slope, c + traits.holdshare)
+                end
+                number = size(rules, 2)
+                (social, meansignal, slope, holdshare) = (social + 1, meansignal + a / number, slope + b / number, holdshare + c / number)
+            end
+        end
+        return (meansignal / social, slope / social, holdshare / social)
+    end
+
+    # new players take seats in most steps, and the record equals the sums over the rule numbers at every step, bit for bit -
+    for (exitrule, bins) in ((RandomTurnover(0.05), 9), (ExitWhenEmpty(), 5))
+        market = smallmarket(N = 400, exitrule = exitrule, bins = bins)
+        first = simulate(market, 60; snapshots = 1:60)
+        second = simulate(market, 60; snapshots = 61:120)   # a continued run starts from the players now in the seats
+        wrong = 0
+        for run in (first, second), (k, snapshot) in enumerate(run.snapshots)
+            row = run.record[k, :]
+            wrong += (row.meansignal, row.meanslope, row.meanholdshare) != meansfromrules(snapshot.rules, snapshot.pricesensitive, bins)
+        end
+        @test wrong == 0
+        @test sum(first.record.left) > 0 && sum(second.record.left) > 0 && length(first.snapshots) == 60 && length(second.snapshots) == 60
+    end
+
+    # rule numbers written into the market by hand before a run are the rule numbers the record reports -
+    market = smallmarket(N = 400, bins = 5)
+    market.rules .= 242                                    # rule 242 buys at every bin
+    run = simulate(market, 3)
+    @test all(==(1.0), run.record.meansignal) && all(==(0.0), run.record.meanslope) && all(==(0.0), run.record.meanholdshare)
+end

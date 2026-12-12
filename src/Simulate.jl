@@ -19,7 +19,8 @@
 # Private helpers:
 #
 #   _countseats(market)                             the price-sensitive players, and the players who can buy and sell
-#   _traitmeans(market)                             the means, over the social players, of three traits of their policies
+#   _storetraits!(traits, market, i)                stores three traits of the policy of the player in seat i
+#   _traitmeans(traits, market)                     the means, over the social players, of three traits of their policies
 #   _snapshot(market, t)                            copies of the state of every seat at the end of step t
 # ------------------------------------------------------------------------------------------------ #
 
@@ -73,19 +74,65 @@ function _countseats(market::MySocialMarketModel)::NamedTuple
 end
 
 """
-    _traitmeans(market::MySocialMarketModel) -> NamedTuple
+    _storetraits!(traits::Matrix{Float64}, market::MySocialMarketModel, i::Int64) -> Nothing
+
+Store three traits of the policy of the player in seat `i` in row `i` of the matrix `traits`: the mean
+signal in column `1`, the signal slope in column `2`, and the Hold share in column `3`. The three traits
+come from `_seattraits(market, i)`, which computes them from the rule numbers in row `i` of `market.rules`.
+The traits of a policy do not change while its player holds the seat, so `simulate(...)` calls this helper
+once for every seat before its first step, and once more for a seat each time a new player takes that seat.
+The matrix `traits` belongs to one call of `simulate(...)`; the market stores only the rule numbers. The
+function does not allocate. This helper is private to `simulate(...)`.
+
+### Arguments
+- `traits::Matrix{Float64}`: the stored traits, with one row for each seat and three columns; the function
+  changes row `i`.
+- `market::MySocialMarketModel`: the market; the function does not change it.
+- `i::Int64`: the seat, from `1` to the number of seats.
+
+### Returns
+- `nothing`.
+
+### Example
+```julia
+# market comes from build(MySocialMarketModel, ...)
+traits = zeros(Float64, length(market.cash), 3);
+SocialGraphMarkets._storetraits!(traits, market, 7);
+traits[7, 1]   # the mean signal of the policy of the player in seat 7
+```
+"""
+function _storetraits!(traits::Matrix{Float64}, market::MySocialMarketModel, i::Int64)::Nothing
+
+    # the traits of the policy of the player in seat i, computed from the rule numbers of that player -
+    seattraits = _seattraits(market, i)
+
+    # row i: the mean signal, the signal slope, and the Hold share -
+    traits[i, 1] = seattraits.meansignal
+    traits[i, 2] = seattraits.slope
+    traits[i, 3] = seattraits.holdshare
+
+    # return nothing: the function changes the matrix in place -
+    return nothing
+end
+
+"""
+    _traitmeans(traits::Matrix{Float64}, market::MySocialMarketModel) -> NamedTuple
 
 Return the trait means of the market: the means, over the social players of the market, of the mean
 signal, the signal slope, and the Hold share of the policy of each player. The social players are the
 players in the seats with `market.pricesensitive[i] == false`. The mean signal of a base rule is the mean of
 its signals, the signal slope of a base rule is the least-squares slope of its signals against the
 bin `b`, and the Hold share of a base rule is the share of its signals that are Hold. The traits of the
-policy of the player in seat `i` come from `_seattraits(market, i)`: each trait is the mean, over the base
-rules of that player, of the trait that `ruletraits(...)` returns. In a market with no social player, the
-three trait means are `0.0`. The function makes one pass over the seats and does not allocate. This helper
-is private to `simulate(...)`.
+policy of the player in seat `i` are read from row `i` of the matrix `traits`, where
+`_storetraits!(traits, market, i)` stored the three values that `_seattraits(market, i)` returns: each trait
+is the mean, over the base rules of that player, of the trait that `ruletraits(...)` returns. Row `i` of the
+matrix `traits` must hold the traits of the player who is in seat `i` now. In a market with no social
+player, the three trait means are `0.0`. The function makes one pass over the seats, in seat order, and does
+not allocate. This helper is private to `simulate(...)`.
 
 ### Arguments
+- `traits::Matrix{Float64}`: the stored traits, with one row for each seat; column `1` holds the mean signal,
+  column `2` the signal slope, and column `3` the Hold share; the function does not change it.
 - `market::MySocialMarketModel`: the market; the function does not change it.
 
 ### Returns
@@ -95,10 +142,14 @@ is private to `simulate(...)`.
 ### Example
 ```julia
 # market comes from build(MySocialMarketModel, ...)
-SocialGraphMarkets._traitmeans(market).meansignal   # the mean, over the social players, of the mean signal of each policy
+traits = zeros(Float64, length(market.cash), 3);
+for i in 1:length(market.cash)
+    SocialGraphMarkets._storetraits!(traits, market, i)
+end
+SocialGraphMarkets._traitmeans(traits, market).meansignal   # the mean, over the social players, of the mean signal of each policy
 ```
 """
-function _traitmeans(market::MySocialMarketModel)::NamedTuple
+function _traitmeans(traits::Matrix{Float64}, market::MySocialMarketModel)::NamedTuple
 
     # initialize -
     N = length(market.cash) # the number of seats
@@ -107,14 +158,13 @@ function _traitmeans(market::MySocialMarketModel)::NamedTuple
     slope = 0.0 # the sum of the signal slope over the social players
     holdshare = 0.0 # the sum of the Hold share over the social players
 
-    # add up the traits of the policy of each social player, in seat order -
+    # add up the stored traits of the policy of each social player, in seat order -
     for i in 1:N
         if (market.pricesensitive[i] == false)
-            traits = _seattraits(market, i)
             social += 1
-            meansignal += traits.meansignal
-            slope += traits.slope
-            holdshare += traits.holdshare
+            meansignal += traits[i, 1]
+            slope += traits[i, 2]
+            holdshare += traits[i, 3]
         end
     end
 
@@ -351,6 +401,12 @@ function simulate(market::MySocialMarketModel, number_of_steps::Int64; panicgrou
     leaverlog = _leaverlog() # ten typed columns; step!(...) adds one entry to each column for each player who leaves
     means = (meansignal = 0.0, slope = 0.0, holdshare = 0.0) # the trait means of the social players
 
+    # the traits of the policy of the player in each seat, computed once from the rule numbers of that player -
+    traits = zeros(Float64, N, 3) # row i: the mean signal, the signal slope, and the Hold share of seat i
+    for i in 1:N
+        _storetraits!(traits, market, i)
+    end
+
     # with leavers = false, step!(...) gets no log, and the leaver log stays empty -
     steplog = nothing
     if (leavers == true)
@@ -416,9 +472,19 @@ function simulate(market::MySocialMarketModel, number_of_steps::Int64; panicgrou
         columns.cansell[k] = counts.cansell / N
         columns.pricesensitive[k] = counts.pricesensitive
 
-        # 7. the trait means change only when a player leaves: compute them at the first step and after a leaver -
+        # 7. the trait means change only when a player leaves. A new player took seat i in this step when
+        # market.born[i] == t: store the traits of the policy of that player -
+        if (result.left > 0)
+            for i in 1:N
+                if (market.born[i] == t)
+                    _storetraits!(traits, market, i)
+                end
+            end
+        end
+
+        # compute the trait means at the first step and after a leaver, from the stored traits -
         if (k == 1 || result.left > 0)
-            means = _traitmeans(market)
+            means = _traitmeans(traits, market)
         end
         columns.meansignal[k] = means.meansignal
         columns.meanslope[k] = means.slope
