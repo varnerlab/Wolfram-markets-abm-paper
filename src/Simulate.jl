@@ -188,11 +188,10 @@ as `market.reading` says; a price-sensitive player reads the dealer's price. In 
 `panicsteps`, the players in the seats of `panicgroup` intend to sell, whether social or price-sensitive.
 Under the fill rules `LimitPriceFill(tolerance)` and `ChanceFill(chance)`, a Buy order of a player of the
 panic group that waits in the buy queue is canceled in a panic step, so that the player can place a Sell
-order. In every other step, the
-function passes no panic group to `step!(...)`. A run with an empty panic group, or with no panic step inside
-the run, is the same run as one without a panic. A run with a nonempty panic group and no panic step inside
-the run has the record of a run without a panic, except the column `panicsocial`, which counts the social
-players in the seats of the panic group in every step.
+order. In every other step, the function passes no panic group to `step!(...)`. A run with an empty panic
+group, or with no panic step inside the run, is the same run as one without a panic. A run with a nonempty
+panic group and no panic step inside the run has the record of a run without a panic, except the column
+`panicsocial`, which counts the social players in the seats of the panic group in every step.
 
 The columns of one row describe the market at two moments. The column `panicsocial`, the number of social
 players in the seats of the panic group, the Buy share, the Sell share, and the color counts, the number of
@@ -200,18 +199,17 @@ social players at each color, describe the players who held the seats during the
 at the end of the step before. The function counts `panicsocial` before it calls `step!(...)`, and the
 function `step!(...)` takes the color counts after it stores the intentions of the step in
 `market.lastorders` and the shown colors of the step in `market.lastcolors`, and before any player leaves,
-so a player who sells its last share and then leaves in that step still counts. The trait
-means are the means, over the social players, of the mean signal, the signal slope, and the Hold share of
-the policy of each player. The mean signal of a base rule is the mean of its signals, the signal slope
-of a base rule is the least-squares slope of its signals against the bin `b`, the Hold share of a base
-rule is the share of its signals that are Hold, and each trait of a policy is the mean of that trait
-over the base rules of the policy. The trait means, the share of the players who can buy, the share of the
-players who can sell, and the number of price-sensitive players describe the market at the end of the step,
-after new players have taken the seats of the players who left. The base rules in the seats change only
-when a new player takes the seat of a player who leaves, so the function computes the trait means at the
-first step of the run and in each step in which a player left, and keeps the means of the step before in
-every other step. A run stores nothing per seat in each step: the state of every seat is kept only in the
-snapshots.
+so a player who sells its last share and then leaves in that step still counts. The trait means are the
+means, over the social players, of the mean signal, the signal slope, and the Hold share of the policy of
+each player. The mean signal of a base rule is the mean of its signals, the signal slope of a base rule is
+the least-squares slope of its signals against the bin `b`, the Hold share of a base rule is the share of
+its signals that are Hold, and each trait of a policy is the mean of that trait over the base rules of the
+policy. The trait means, the share of the players who can buy, the share of the players who can sell, and
+the number of price-sensitive players describe the market at the end of the step, after new players have
+taken the seats of the players who left. The base rules in the seats change only when a new player takes
+the seat of a player who leaves, so the function computes the trait means at the first step of the run and
+in each step in which a player left, and keeps the means of the step before in every other step. A run
+stores nothing per seat in each step: the state of every seat is kept only in the snapshots.
 
 The leavers table holds one row of about 73 bytes for each player who leaves. Under the exit rule
 `ExitWhenEmpty()` with an entry mix that leans toward Buy, thousands of players can leave in each step, and

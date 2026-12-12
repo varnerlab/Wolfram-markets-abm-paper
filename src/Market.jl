@@ -378,7 +378,8 @@ from `-K` to `K` and `K = div(market.number_of_colors - 1, 2)`:
    `-K`, whether or not its order waits in a queue.
 6. The function stores the color in `market.colors[i]` and writes the intention into `orders[i]`: Buy
    (`1`) at color `K`, Sell (`-1`) at color `-K`, and Hold (`0`) at every other color. A player whose order
-   waits therefore keeps its intention too.
+   waits therefore keeps its intention too, except a player of the panic group, whom part 5 moves to the
+   Sell end.
 
 Under the fill rule `FillAtAnyPrice()`, the market marks no seat as waiting, `market.waiting[i]` is `false` at
 every seat, and every player at an end returns to color `0`. Under `LimitPriceFill(tolerance)` and
@@ -677,8 +678,8 @@ end
 Return whether the fill rule ties a player to its order, as the four rules of `AbstractFillRule` state:
 `true` under `LimitPriceFill(tolerance)` and `ChanceFill(chance)`. Under these two fill rules, a new order
 sets the entry `market.waiting[i]` of its seat `i` to `true`, the player places no new order while that order
-waits, and a social player with a waiting order stays at its end of the ladder. This helper is private to the
-market code.
+waits, and a social player with a waiting order stays at its end of the ladder unless a forced panic moves it
+to the Sell end. This helper is private to the market code.
 
 ### Arguments
 - `rule::AbstractFillRule`: the fill rule of the market, `LimitPriceFill(tolerance)` or `ChanceFill(chance)`.
@@ -1716,9 +1717,8 @@ Run step `t` of the market. A step has eight parts, in this order:
    player, with `K = div(market.number_of_colors - 1, 2)`. The players read one of the two in the next step,
    as `market.reading` says, except at the seats of the players who leave in part 8. When a buffer
    `colorcount` is given, the function fills it with the number of social players at each color
-   (`_countcolors!(...)`). The count
-   comes before any player leaves, so it describes the players who held the seats during the step,
-   including a player who sells its last share in the step and then leaves.
+   (`_countcolors!(...)`). The count comes before any player leaves, so it describes the players who held
+   the seats during the step, including a player who sells its last share in the step and then leaves.
 8. Leaving and entering. The exit rule `market.exitrule` marks the players who leave at the end of step `t`
    (`_leavers!(...)`): under `NoExit()`, no player; under `ExitWhenEmpty()`, each player who entered before
    step `t` and owns no share or has cash below the dealer's price after the fills of step `t`; under
@@ -1733,14 +1733,15 @@ The player in each seat of the panic group, a seat with `panic[i] == true`, inte
 social or price-sensitive. Under the fill rule `FillAtAnyPrice()`, every social player at an end of the
 ladder returns to color `0` in the next step. Under `LimitPriceFill(tolerance)` and `ChanceFill(chance)`, a
 player has at most one order in the two queues, and a social player whose order waits stays at its end of the
-ladder until the order fills, is rejected, or is canceled (the four rules of `AbstractFillRule`). Each order
-that leaves a queue, and each new player, sets the entry `market.waiting[i]` of its seat to `false`. A player
-who leaves takes its cash and its shares out of the market, and a new player brings the starting cash and the
-starting shares in, so the total cash and the total shares of the players and the dealer stay fixed only in a
-closed market. A new player starts with a Hold intention in `market.lastorders` and with the shown color `0`
-in `market.lastcolors`, and the followers of its seat read one of the two in the next step. At its end, the
-function sets the step count `market.steps` to `t`, so a later call of `simulate(...)` continues from step
-`t + 1`, even after a run that stopped early or a loop of `step!(...)` calls written by hand.
+ladder until the order fills, is rejected, or is canceled, except that a social player of the panic group
+moves to the Sell end in step `t` (the four rules of `AbstractFillRule`). Each order that leaves a queue, and
+each new player, sets the entry `market.waiting[i]` of its seat to `false`. A player who leaves takes its cash
+and its shares out of the market, and a new player brings the starting cash and the starting shares in, so the
+total cash and the total shares of the players and the dealer stay fixed only in a closed market. A new player
+starts with a Hold intention in `market.lastorders` and with the shown color `0` in `market.lastcolors`, and
+the followers of its seat read one of the two in the next step. At its end, the function sets the step count
+`market.steps` to `t`, so a later call of `simulate(...)` continues from step `t + 1`, even after a run that
+stopped early or a loop of `step!(...)` calls written by hand.
 
 The leaver log `leaverlog` is a NamedTuple of ten typed column vectors, which `_leaverlog()` returns empty.
 For each player who leaves seat `i` at step `t`, the function adds one entry to each column, read before

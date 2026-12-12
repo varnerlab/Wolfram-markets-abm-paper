@@ -26,7 +26,7 @@ moves one color down on a Sell signal (`-1`): its next color is `s` plus the sig
 number `rules[s]` at position `b + B`, minus one. A trader at the Buy end `K` or the Sell end `-K`
 returns to color `0`, and the table holds `0` for both ends. In a market with the fill rule
 `LimitPriceFill(tolerance)` or `ChanceFill(chance)`, a trader whose order waits in a queue stays at its
-end instead (`AbstractFillRule`).
+end instead, unless a forced panic moves it to the Sell end (`AbstractFillRule`).
 
 ### Arguments
 - `modeltype::Type{MyTraderPolicyModel}`: the type of model to build.
@@ -83,7 +83,8 @@ function build(modeltype::Type{MyTraderPolicyModel}, data::NamedTuple)::MyTrader
     for s in (-K):K
         for b in (-B):B
             if (s == -K || s == K)
-                table[s + K + 1, b + B + 1] = 0 # an end: back to color 0, unless an order of the trader waits in a queue of the market
+                # an end: back to color 0, unless an order of the trader waits in a queue of the market -
+                table[s + K + 1, b + B + 1] = 0
             else
                 table[s + K + 1, b + B + 1] = s + rulesignal(rules[s], b, bins) # the color moves by the signal
             end

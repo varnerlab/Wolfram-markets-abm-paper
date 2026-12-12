@@ -8,10 +8,10 @@ The market holds ``N`` traders on a directed social graph and runs in steps ``t 
 each step, every trader forms an intention to buy, hold, or sell one share. A social player forms its
 intention from what the traders it follows showed in the step before, while a price-sensitive player
 forms its intention from the dealer's price. The intentions that the players can back with cash or a
-share become orders. The orders that can trade under the fill rule of the market trade with each other,
-and a dealer fills the orders that are left over and can trade, and sets the price. In an open market,
-players leave under the exit rule of the market, for example when a player owns no share or its cash is
-below the dealer's price, and a new player takes the seat of each player who leaves. The section
+share become orders. The orders that can trade under the fill rule of the market are matched with each
+other, and a dealer fills the orders that are left over and can trade, and sets the price. In an open
+market, players leave under the exit rule of the market, for example when a player owns no share or its
+cash is below the dealer's price, and a new player takes the seat of each player who leaves. The section
 [Settings and their names in the code](@ref) lists every setting of the model with its symbol.
 
 Three settings choose what a social player reads, how finely the player sorts what it reads, and when an
@@ -175,24 +175,24 @@ largest bin ``B`` give three cases:
 - More sums than bins, ``S m_i > B``: the bin is a many-to-one map from the sums to the bins. Several sums
   share a bin, about ``S m_i / B`` sums for each bin other than the two end bins and about half as many
   for each end bin, and players whose sums differ but fall in one bin use the same signal of their base
-  rules. For a player that follows ``m_i = 30`` traders, with colors read, ``K = 2``, and ``B = 2``, the
+  rules. For a player who follows ``m_i = 30`` traders, with colors read, ``K = 2``, and ``B = 2``, the
   121 possible sums from ``-60`` to ``60`` fall into 5 bins, about 30 sums for each of the bins ``-1``,
   ``0``, and ``1``, so the sum ``20`` and the sum ``40`` both give bin ``1``.
 - One sum for each bin, ``S m_i = B``: the bin equals the sum, ``b_i(t) = z_i(t)``, and no two sums share
   a bin. The grid with intentions read and nine bins is this case, because every trader of the grid
-  follows ``m_i = 4`` traders and ``B = 4``. A player that follows one trader, with colors read and
+  follows ``m_i = 4`` traders and ``B = 4``. A player who follows one trader, with colors read and
   ``B = K``, is this case too.
 - Fewer sums than bins, ``S m_i < B``: no two sums share a bin, and the player can never reach some bins.
-  With intentions read and nine bins, a player that follows two traders reaches only the bins ``-4``,
-  ``-2``, ``0``, ``2``, and ``4``, and a player that follows one trader reaches only the bins ``-4``,
+  With intentions read and nine bins, a player who follows two traders reaches only the bins ``-4``,
+  ``-2``, ``0``, ``2``, and ``4``, and a player who follows one trader reaches only the bins ``-4``,
   ``0``, and ``4``.
 
 Every player who follows at least one trader can reach every bin when ``S \ge B``. With intentions read,
 ``S = 1``, so only three bins, ``B = 1``, satisfy this condition. With intentions read and nine bins, a
-player that follows fewer than 4 traders cannot reach every bin, and a player that follows more than 4
-traders has sums that share a bin. With colors read, ``K = 2``, and ``B = 2``, the setting chosen for the
-studies of the paper, the largest shown value equals the largest bin, ``S = B``, so a player who follows
-``m_i`` traders has ``4 m_i + 1`` possible sums in 5 bins and can reach every bin.
+player who follows fewer than 4 traders cannot reach every bin, and a player who follows more than 4
+traders has sums that share a bin. With colors read, ``K = 2``, and ``B = 2``, the largest shown value
+equals the largest bin, ``S = B``, so a player who follows ``m_i`` traders has ``4 m_i + 1`` possible
+sums in 5 bins and can reach every bin.
 
 ## Ties and the bin rounding
 
@@ -215,9 +215,7 @@ give the same bins on the grid, where every trader follows 4 traders. With color
 player, so the bin rounding matters on the grid. On the grid, with colors read, ``K = 2``, and ``B = 2``,
 a player who looks at its 4 followed traders, one at the Buy end and three at color ``0``, has the sum
 ``z_i(t) = 2`` and the value ``B z_i(t) / (S m_i) = (2 \cdot 2) / (2 \cdot 4) = 0.5``: its bin is ``0``
-under `RoundHalfTowardZero()` and `RoundHalfDown()`, and ``1`` under `RoundHalfAwayFromZero()`. The
-setting chosen for the studies of the paper uses `RoundHalfAwayFromZero()`, so that one followed trader
-in four at the Buy end gives bin ``1``.
+under `RoundHalfTowardZero()` and `RoundHalfDown()`, and ``1`` under `RoundHalfAwayFromZero()`.
 
 Called after step ``t``, the function `binshares(market)` returns the share of the social players at
 each of the ``2B + 1`` bins ``b = -B, \dots, B`` in step ``t + 1`` when every social player looks at
@@ -294,11 +292,12 @@ s_i(t - 1) + \pi_i\left(s_i(t - 1),\, b_i(t)\right) & \text{otherwise.}
 ```
 
 News then moves the color ``s_i'(t)`` at random, except the color of a player who waits with an order.
-With the news chance ``\nu`` (the setting `news`), the color
-``s_i'(t)`` moves one color up with the chance ``\nu / 2`` and one color down with the chance
-``\nu / 2``, and is then kept between ``-K`` and ``K``. News applies also to a player who has just
-returned to color ``0`` from an end. The color after news is the new color ``s_i(t)``, which sets the
-intention ``x_i(t)`` of the step.
+With the news chance ``\nu`` (the setting `news`), the color ``s_i'(t)`` moves one color up with the
+chance ``\nu / 2`` and one color down with the chance ``\nu / 2``, and is then kept between ``-K`` and
+``K``. News applies also to a player who has just returned to color ``0`` from an end. The color after
+news is the new color ``s_i(t)``, which sets the intention ``x_i(t)`` of the step, except in a panic step:
+a social player in a seat of the panic group then moves to the Sell end ``-K``, whether or not it waits
+with an order (see [A forced panic](@ref)).
 
 ## The entry mix
 
@@ -339,15 +338,15 @@ number of colors and the number of bins of the market.
 
 The counts of the model follow from the largest shown value ``S``, the colors from ``-K`` to ``K``, the
 bins from ``-B`` to ``B``, and the number of followed traders ``m``. The table of this section gives the
-counts for three cases and in general. The grid market of the earlier grid-market paper, at the tag
-`grid-market-v1` of the repository, had no ladder: each trader read the intentions of its 4 neighbors on
-the grid, and one base rule turned their sum into the next intention of the trader.
+counts for three cases and in general. The earlier paper on a grid market, whose code is at the tag
+`grid-market-v1` of the repository, studied a grid market with no ladder: each trader read the intentions
+of its 4 neighbors on the grid, and one base rule turned their sum into the next intention of the trader.
 
 | Case | ``S`` | ``K`` | ``B`` | Sums of a player who follows ``m`` traders | Bins | Base rules | Signals of a policy |
 |:-----|:------|:------|:------|:-------------------------------------------|:-----|:-----------|:--------------------|
-| The grid market of the earlier grid-market paper (``m = 4``, no ladder) | 1 | | 4 | 9 | 9 | 19,683 | 9 |
-| The CHEME 5800 L16a lecture and the quick start (5 colors, intentions read) | 1 | 2 | 4 | ``2m + 1`` | 9 | 19,683 | 27 |
-| The setting chosen for the studies of the paper (5 colors, colors read) | 2 | 2 | 2 | ``4m + 1`` | 5 | 243 | 15 |
+| The grid market of the earlier paper (``m = 4``, no ladder) | 1 | | 4 | 9 | 9 | 19,683 | 9 |
+| The quick start: 5 colors, with the nine bins, the intentions read, and the fill rule of the CHEME 5800 L16a lecture | 1 | 2 | 4 | ``2m + 1`` | 9 | 19,683 | 27 |
+| Five colors and five bins, colors read | 2 | 2 | 2 | ``4m + 1`` | 5 | 243 | 15 |
 | General | ``S`` | ``K`` | ``B`` | ``2 S m + 1`` | ``2B + 1`` | ``3^{2B+1}`` | ``(2K - 1)(2B + 1)`` |
 
 The number of sums grows with the number of followed traders ``m``, while the number of bins, the number
@@ -476,6 +475,9 @@ rule and wait in its queue, and four rules tie a player to its order:
    order, as under `FillAtAnyPrice()`.
 2. A social player with an order in a queue stays at its end of the ladder, ``K`` or ``-K``, and shows
    that color and that intention in every step. Neither its base rules nor the news move that player.
+   The exception is a panic step, in which a social player in a seat of the panic group moves to the Sell
+   end ``-K``, and a Buy order of that player that waits in the buy queue is canceled (see
+   [A forced panic](@ref)).
 3. A social player returns to color ``0`` in the step after its order fills, after its order is removed
    because the player can no longer back the order, or after its order is canceled. An order is canceled
    when it has waited the patience ``\tau``, so no player waits longer than ``\tau`` steps.
@@ -529,19 +531,21 @@ part in step ``t + 1``, its first full step, and leaves at the end of step ``t +
 still below the price ``P`` after the fills, so it stays only if it sells a share in step ``t + 1`` or
 the price ``P`` falls to its cash or below. The cash of a player grows only when the player sells a
 share, so while the price ``P`` is above the starting cash, only the players who have sold shares can
-buy. Two sets of runs of 256 × 256 traders, with ``C = 5`` colors, nine bins, intentions read, the fill
-rule `FillAtAnyPrice()`, the conformity ``J_s = 0`` and the Hold preference ``\mu_s = 0`` at every
-middle color ``s``, and the news chance ``\nu = 0.01``, show the price leveling off below that limit.
-With the starting cash `1000.0`, the starting shares `10`, and the chance ``q = 20/225``, the lean
-``h_s = 0.5`` held for 10,000 steps raised the price above 332 in four runs, to a peak between 338 and
-341 about 5,000 to 6,500 steps into the lean, and the price then stayed near 332, one third of the
-starting cash. With ``q = 0`` and new players who bring the starting cash `2000.0` and the starting
-shares `10`, the lean ``h_s = 0.5`` held for 2,000 steps raised the price to between 950 and 1,039, about
-half of that starting cash, and in three of four runs the price stayed in that range for the last 280 to
-430 steps of the lean. The price did not level off with every starting cash and starting shares: with the
-starting cash `300.0`, the starting shares `3`, and ``q = 20/225``, the price in four runs was still
-rising when the lean ``h_s = 0.5`` of 10,000 steps ended, with a median over the last 1,000 steps of
-243.5 to 264.3, 81% to 88% of the starting cash.
+buy. Two sets of four runs of 256 × 256 traders show the price leveling off below that limit. Each set
+of four runs holds two runs on the preferential-attachment graph with `mean_followed = 4` and two runs on
+the grid, and every run uses ``C = 5`` colors, nine bins, intentions read, the bin rounding
+`RoundHalfTowardZero()`, the fill rule `FillAtAnyPrice()`, the conformity ``J_s = 0`` and the Hold
+preference ``\mu_s = 0`` at every middle color ``s``, and the news chance ``\nu = 0.01``. With the
+starting cash `1000.0`, the starting shares `10`, and the chance ``q = 20/225``, the lean ``h_s = 0.5``
+held for 10,000 steps raised the price above 332 in all four runs, to a peak between 338 and 341 about
+5,000 to 6,500 steps into the lean, and the price then stayed near 332, one third of the starting cash.
+With ``q = 0`` and new players who bring the starting cash `2000.0` and the starting shares `10`, the
+lean ``h_s = 0.5`` held for 2,000 steps raised the price to between 950 and 1,039, about half of that
+starting cash, and in three of the four runs the price stayed in that range for the last 280 to 430 steps
+of the lean. The price did not level off with every starting cash and starting shares: in four runs of
+the same design with the starting cash `300.0`, the starting shares `3`, and ``q = 20/225``, the price
+was still rising when the lean ``h_s = 0.5`` of 10,000 steps ended, with a median over the last 1,000
+steps of 243.5 to 264.3, 81% to 88% of the starting cash.
 
 ## The order of a step
 

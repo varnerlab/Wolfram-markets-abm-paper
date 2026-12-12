@@ -36,7 +36,8 @@ or Sell (`-1`), from the trader's own middle color and that bin. The policy stor
 middle color `-K + 1` to `K - 1`: the base-3 digit of the rule number at position `b + B`, minus one, is
 the signal for bin `b`. The ladder then adds the signal to the color, and a trader at either end returns
 to the middle color `0`, except in a market with the fill rule `LimitPriceFill(tolerance)` or
-`ChanceFill(chance)`, where a trader whose order waits in a queue stays at its end (`AbstractFillRule`).
+`ChanceFill(chance)`, where a trader whose order waits in a queue stays at its end unless a forced panic
+moves it to the Sell end (`AbstractFillRule`).
 Call an instance `policy` like a function, `policy(s, b)`, to get the signal for own color `s` and bin `b`.
 
 ### Fields
@@ -321,8 +322,8 @@ abstract type AbstractBinRounding end
     struct RoundHalfTowardZero <: AbstractBinRounding
 
 A tag for the bin rounding that sends a half toward bin `0`: the value `1.5` becomes bin `1`, and the
-value `-1.5` becomes bin `-1`. This rounding treats Buy and Sell alike, and the baseline settings of the
-studies use it.
+value `-1.5` becomes bin `-1`. This rounding treats Buy and Sell alike, and the baseline settings in
+`studies/src/Settings.jl` use it.
 """
 struct RoundHalfTowardZero <: AbstractBinRounding end
 
@@ -389,19 +390,21 @@ its queue, and four rules tie a player to its order, with the colors running fro
 1. A player places a new order only when none of its orders waits in a queue, so a player has at most one
    order in the two queues. A player who cannot back its intention with cash or a share places no order.
 2. A social player with an order in a queue stays at its end of the ladder, `K` or `-K`, and shows that color
-   and that intention in every step. Neither its base rules nor the news move that player.
+   and that intention in every step. Neither its base rules nor the news move that player. The exception is a
+   step in which the player is forced to sell as a member of the panic group: the player then moves to the
+   Sell end `-K`, and a Buy order of that player that waits in the buy queue is canceled.
 3. A social player returns to color `0` in the step after its order fills, after its order is removed because
    the player can no longer back the order, or after its order is canceled. An order is canceled when it has
    waited the number of steps of the setting `patience`, so no player waits longer than that number of steps.
-4. A social player at an end of the ladder who placed no order, because the player could not back the order,
-   returns to color `0` in the next step.
+4. A social player at an end of the ladder who placed no order, because the player could not back its
+   intention, returns to color `0` in the next step.
 
 A player of the panic group, a player forced to sell in a step, intends to sell under all three fill rules,
 and a social player of the panic group moves to the Sell end. Under `LimitPriceFill(tolerance)` and
 `ChanceFill(chance)`, a Buy order of that player in the buy queue is canceled before the new orders of the step
-are placed, so the player can place a Sell order. A
-price-sensitive player follows rule 1 and has no ladder, so rules 2 to 4 do not apply to that player. We pass
-a member as the `fill` setting of `build(MySocialMarketModel, ...)`.
+are placed, so the player can place a Sell order. A price-sensitive player follows rule 1 and has no ladder,
+so rules 2 to 4 do not apply to that player. We pass a member as the `fill` setting of
+`build(MySocialMarketModel, ...)`.
 """
 abstract type AbstractFillRule end
 
@@ -455,7 +458,7 @@ An order carries the limit price `Inf` (Buy) or `-Inf` (Sell). In each step, aft
 of the buy queue, front first, and then for each order of the sell queue. An order can trade in that step,
 with another player or with the dealer, when its draw is below `chance`. No other part of the market draws
 from the fill stream. An order that cannot trade waits in its queue, and the four rules of `AbstractFillRule`
-tie its player to it. The fixed chance is the control of the limit price: the chance can be set so that as
+tie its player to it. The fixed chance is a control for the limit price: the chance can be set so that as
 many orders wait as under `LimitPriceFill(tolerance)`, and the wait does not depend on the price.
 
 ### Fields
@@ -486,7 +489,8 @@ intends to buy, a social player at the Sell end intends to sell, and every other
 hold. Under the fill rule `FillAtAnyPrice()`, a social player at an end returns to color `0` in the next
 step. Under the fill rules `LimitPriceFill(tolerance)` and `ChanceFill(chance)`, a social player whose order
 waits in a queue stays at its end until the order fills, is removed, or is canceled, and returns to color
-`0` in the next step after that (the four rules of `AbstractFillRule`). A price-sensitive player does not
+`0` in the next step after that, except that a forced panic moves a social player of the panic group to the
+Sell end (the four rules of `AbstractFillRule`). A price-sensitive player does not
 read the traders its seat follows. It keeps a moving average `P̄` of the price and the average distance `σ`
 of the price from `P̄`. With its band width `β`, it intends to buy when the price falls below the band
 `P̄ ± β ⋅ σ`, and to sell when the price rises above that band.
