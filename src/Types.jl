@@ -388,9 +388,10 @@ its queue, and four rules tie a player to its order, with the colors running fro
 4. A social player at an end of the ladder who placed no order, because the player could not back the order,
    returns to color `0` in the next step.
 
-A player of the panic group, a player forced to sell in a step, moves to the Sell end under all three fill
-rules. Under `LimitPriceFill(tolerance)` and `ChanceFill(chance)`, a Buy order of that player in the buy
-queue is canceled before the new orders of the step are placed, so the player can place a Sell order. A
+A player of the panic group, a player forced to sell in a step, intends to sell under all three fill rules,
+and a social player of the panic group moves to the Sell end. Under `LimitPriceFill(tolerance)` and
+`ChanceFill(chance)`, a Buy order of that player in the buy queue is canceled before the new orders of the step
+are placed, so the player can place a Sell order. A
 price-sensitive player follows rule 1 and has no ladder, so rules 2 to 4 do not apply to that player. We pass
 a member as the `fill` setting of `build(MySocialMarketModel, ...)`.
 """
