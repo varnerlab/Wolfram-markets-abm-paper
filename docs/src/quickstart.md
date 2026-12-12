@@ -33,25 +33,30 @@ maximum(followers)
 
 On the grid, by contrast, every trader has exactly 4 followers. The dealer comes next. The dealer starts
 at the price ``P_0 = 100`` with the depth ``d = 5`` shares per trader, and its fill limit per trader of
-10 orders per 225 traders gives the fill limit ``L = 182`` orders per step for 4,096 traders. The entry
-mix sets the lean ``h_s``, the conformity ``J_s``, and the Hold preference ``\mu_s`` of every middle
-color to 0, which is uniform entry, and gives each new player the chance ``q = 20/225`` to be
-price-sensitive. The market uses ``C = 5`` hidden colors, the news chance ``\nu = 0.01``, the patience
-``\tau = 5`` steps, the activity chance ``\gamma = 0.1``, averaging windows from 10 to 40 steps, band
-widths from 1 to 2, the starting cash 1,000, and the starting shares 10. The exit rule `ExitWhenEmpty()`
-makes the market open. At the end of each step, every player who owns no share, or whose cash is below
-the dealer's price, leaves the market, and a new player takes its seat. The last line of the code block
-returns the dealer's price and its fill limit ``L``:
+10 orders per 225 traders gives the fill limit ``\Lambda = 182`` orders per step for 4,096 traders. The
+entry mix draws base rules for nine bins, sets the lean ``h_s``, the conformity ``J_s``, and the Hold
+preference ``\mu_s`` of every middle color to 0, which is uniform entry, and gives each new player the
+chance ``q = 20/225`` to be price-sensitive. The market uses ``C = 5`` colors, nine bins, the news chance
+``\nu = 0.01``, the patience ``\tau = 5`` steps, the activity chance ``\gamma = 0.1``, averaging windows
+from 10 to 40 steps, band widths from 1 to 2, the starting cash 1,000, and the starting shares 10. Its
+social players read the intentions of the traders they follow, the reading `ReadIntentions()`, and a
+value of the bin exactly halfway between two whole numbers goes toward bin 0, the bin rounding
+`RoundHalfTowardZero()`. Under the fill rule `FillAtAnyPrice()`, every order can trade at any price. The
+colors, the bins, the reading, and the fill rule are those of the market of the CHEME 5800 L16a lecture.
+The exit rule `ExitWhenEmpty()` makes the market open. At the end of each step, every player who owns no
+share, or whose cash is below the dealer's price, leaves the market, and a new player takes its seat. The
+last line of the code block returns the dealer's price and its fill limit ``\Lambda``:
 
 ```@example quickstart
 dealer = build(MyDealerModel, (price = 100.0, depth = 5.0, number_of_traders = N,
     limit_per_trader = 10 / 225));
-uniform = build(MyEntryMixModel, (colors = 5, lean = 0.0, conformity = 0.0, hold = 0.0,
-    pricesensitive = 20 / 225));
+uniform = build(MyEntryMixModel, (colors = 5, bins = 9, lean = 0.0, conformity = 0.0,
+    hold = 0.0, pricesensitive = 20 / 225));
 market = build(MySocialMarketModel, (graph = graph, dealer = dealer, entrymix = uniform,
-    colors = 5, news = 0.01, patience = 5, activity = 0.1, windows = (10.0, 40.0),
+    colors = 5, bins = 9, news = 0.01, patience = 5, activity = 0.1, windows = (10.0, 40.0),
     bands = (1.0, 2.0), cash = 1000.0, holdings = 10, exitrule = ExitWhenEmpty(),
-    rounding = RoundHalfTowardZero(), seed = 1));
+    rounding = RoundHalfTowardZero(), reading = ReadIntentions(), fill = FillAtAnyPrice(),
+    seed = 1));
 (dealerprice(market.dealer), market.dealer.limit)
 ```
 
@@ -61,11 +66,12 @@ The call `simulate(market, 1000)` runs steps 1 to 1,000 and returns the records 
 `run1.record` is a table with one row per step. The rows of steps 1, 250, 500, 750, and 1,000 show the
 dealer's price after the fills, the Buy share and the Sell share of the social players, the number of
 players who left in the step, and the column `meansignal`. The mean signal of a base rule is the mean of
-its nine signals, from ``-1`` for a rule that signals Sell at every bin to ``1`` for a rule that signals
-Buy at every bin, and the mean signal of a policy is the mean of the mean signals of its base rules. The
-section [The base rule, the rule number, and the policy](@ref) defines the mean signal and the three
-other traits of a base rule and of a policy. The column `meansignal` holds the mean, over the social
-players, of the mean signal of their policies:
+its signals, one for each of the nine bins of this market, from ``-1`` for a rule that signals Sell at
+every bin to ``1`` for a rule that signals Buy at every bin, and the mean signal of a policy is the mean
+of the mean signals of its base rules. The section
+[The base rule, the rule number, and the policy](@ref) defines the mean signal and the three other
+traits of a base rule and of a policy. The column `meansignal` holds the mean, over the social players,
+of the mean signal of their policies:
 
 ```@example quickstart
 run1 = simulate(market, 1000);
@@ -93,12 +99,13 @@ first(run1.leavers, 5)
 
 The new entry mix gives every middle color the lean ``h_s = -1``, so the new players draw base rules
 that favor Sell signals. The function `setentrymix!(market, sell)` puts the new entry mix `sell` in the
-market. The players already in the seats keep their policies, and the second run continues from step
-1,001, because the market keeps its step count:
+market, and the new entry mix needs the 5 colors and the nine bins of the market. The players already in
+the seats keep their policies, and the second run continues from step 1,001, because the market keeps
+its step count:
 
 ```@example quickstart
-sell = build(MyEntryMixModel, (colors = 5, lean = -1.0, conformity = 0.0, hold = 0.0,
-    pricesensitive = 20 / 225));
+sell = build(MyEntryMixModel, (colors = 5, bins = 9, lean = -1.0, conformity = 0.0,
+    hold = 0.0, pricesensitive = 20 / 225));
 setentrymix!(market, sell);
 run2 = simulate(market, 1000);
 run2.record[[1, 250, 500, 750, 1000], [:step, :price, :buyshare, :sellshare, :left, :meansignal]]

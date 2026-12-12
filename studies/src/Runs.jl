@@ -179,10 +179,11 @@ phase. Before each later phase, the function sets the entry mix and the starting
 settings merged with every phase up to and including that phase. Inside a phase, the function runs the market in
 pieces that end at every step that is a multiple of `binevery` and at the last step of the phase. After each piece,
 the function reads the bin shares: the shares of the social players in each of the bins from `-B` to `B`, where the
-number of bins `settings.bins` is `2B + 1`. The bin of a social player is the scaled, rounded sum of the values that
-the traders whom the social player follows show: their intentions (Buy 1, Hold 0, Sell -1) when `settings.reading`
-is `"intention"`, and their colors when `settings.reading` is `"color"`. The record equals the record of one call of
-`simulate(...)` when the phases change no setting.
+number of bins `settings.bins` is `2B + 1`. The bin of a social player is the sum of the values that the traders
+whom the social player follows show, scaled to the range from `-B` to `B` and rounded to a whole number: their
+intentions (Buy 1, Hold 0, Sell -1) when `settings.reading` is `"intention"`, and their colors when
+`settings.reading` is `"color"`. The record equals the record of one call of `simulate(...)` when the phases change
+no setting.
 
 ### Arguments
 - `settings::NamedTuple`: the settings, with every field of `baselinesettings()`.
@@ -348,9 +349,10 @@ Read a case that `savecase(...)` saved into the folder `folder`.
 - `folder::String`: the folder of the case.
 
 ### Returns
-- `NamedTuple`: the fields `settings`, the Dict of the table `settings`, to which the function adds each of the entries
-  `bins`, `reading`, `fill`, `tolerance`, and `fillchance` that the file lacks, with its value in `baselinesettings()`; `phases`, the Vector of Dicts of the
-  array of tables `phases`; `record`, the record of the run; and `bins`, the table of bin shares.
+- `NamedTuple`: the fields `settings`, the Dict of the table `settings`, to which the function adds each of the
+  entries `bins`, `reading`, `fill`, `tolerance`, and `fillchance` that the file lacks, with its value in
+  `baselinesettings()`; `phases`, the Vector of Dicts of the array of tables `phases`; `record`, the record of the
+  run; and `bins`, the table of bin shares.
 
 ### Example
 ```julia
@@ -371,7 +373,8 @@ function loadcase(folder::String)::NamedTuple
     # the settings and the phases -
     document = TOML.parsefile(joinpath(folder, "settings.toml"))
 
-    # a case saved before the settings for bins, reading, and fill existed lacks them; add each with its baseline value -
+    # a case saved before the settings bins, reading, fill, tolerance, and fillchance existed lacks them; add each
+    # missing entry with its baseline value -
     baseline = tabledict(baselinesettings())
     for key in ["bins", "reading", "fill", "tolerance", "fillchance"]
         if (haskey(document["settings"], key) == false)

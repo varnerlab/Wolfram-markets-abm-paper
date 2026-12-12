@@ -22,9 +22,9 @@ Build the policy of a trader from a base rule for each middle color, and fill th
 colors with the ladder. The colors run from `-K` to `K`, with `K = div(colors - 1, 2)`. A trader
 with a middle color `s` moves one color up on a Buy signal (`1`), stays on a Hold signal (`0`), and
 moves one color down on a Sell signal (`-1`): its next color is `s` plus the signal. The bins run from
-`-B` to `B`, with `B = div(bins - 1, 2)`. The signal for bin `b` is the base-3 digit of the rule number
-`rules[s]` at position `b + B`, minus one. A trader at the Buy end `K` or the Sell end `-K` returns
-to color `0`, and the table holds `0` for both ends. In a market with the fill rule
+`-B` to `B`, with `B = div(bins - 1, 2)`. The signal for bin `b` is the base-3 digit of the rule
+number `rules[s]` at position `b + B`, minus one. A trader at the Buy end `K` or the Sell end `-K`
+returns to color `0`, and the table holds `0` for both ends. In a market with the fill rule
 `LimitPriceFill(tolerance)` or `ChanceFill(chance)`, a trader whose order waits in a queue stays at its
 end instead (`AbstractFillRule`).
 
@@ -83,7 +83,7 @@ function build(modeltype::Type{MyTraderPolicyModel}, data::NamedTuple)::MyTrader
     for s in (-K):K
         for b in (-B):B
             if (s == -K || s == K)
-                table[s + K + 1, b + B + 1] = 0 # an end: back to color 0, unless an order of the trader waits in a market
+                table[s + K + 1, b + B + 1] = 0 # an end: back to color 0, unless an order of the trader waits in a queue of the market
             else
                 table[s + K + 1, b + B + 1] = s + rulesignal(rules[s], b, bins) # the color moves by the signal
             end
@@ -177,10 +177,11 @@ end
     build(modeltype::Type{MyEntryMixModel}, data::NamedTuple) -> MyEntryMixModel
 
 Build the entry mix, the distribution from which a new trader draws its base rules. For middle
-color `s` and bin `b`, with the bins running from `-B` to `B` and `B = div(bins - 1, 2)`, the chance of signal
-`a` is `exp(h_s ⋅ a + J_s ⋅ (b / B) ⋅ a - μ_s ⋅ |a|)` divided by the sum of that expression over the three signals, where `h_s`, `J_s`, and `μ_s` are the
-lean, the conformity, and the Hold preference of color `s`. The largest exponent is subtracted
-before `exp`, so that large settings cannot overflow.
+color `s` and bin `b`, with the bins running from `-B` to `B` and `B = div(bins - 1, 2)`, the chance
+of signal `a` is `exp(h_s ⋅ a + J_s ⋅ (b / B) ⋅ a - μ_s ⋅ |a|)` divided by the sum of that expression
+over the three signals, where `h_s`, `J_s`, and `μ_s` are the lean, the conformity, and the Hold
+preference of color `s`. The largest exponent is subtracted before `exp`, so that large settings
+cannot overflow.
 
 ### Arguments
 - `modeltype::Type{MyEntryMixModel}`: the type of model to build.
@@ -199,9 +200,10 @@ before `exp`, so that large settings cannot overflow.
   `chances` set.
 
 ### Throws
-- `ArgumentError`: `colors` is even or less than `3`, `bins` is not an odd number from `3` to `39`, a `Dict` setting does not have exactly the
-  middle colors as its keys, a lean, conformity, or Hold preference is not finite (`NaN`, `Inf`, or
-  `-Inf`), or `pricesensitive` is not a number from `0` to `1` (for example `NaN` or `1.5`).
+- `ArgumentError`: `colors` is even or less than `3`, `bins` is not an odd number from `3` to `39`, a
+  `Dict` setting does not have exactly the middle colors as its keys, a lean, conformity, or Hold
+  preference is not finite (`NaN`, `Inf`, or `-Inf`), or `pricesensitive` is not a number from `0` to `1`
+  (for example `NaN` or `1.5`).
 
 ### Example
 ```julia
@@ -447,9 +449,9 @@ The graph was built from its own seed, and the market builder does not change th
 puts a new player in each seat, in seat order, at step `0`.
 Each new player draws whether it is price-sensitive and its base rules from the entry mix, and its
 averaging window and its band width from the ranges `windows` and `bands`. Each new player starts at color
-`0` with a Hold intention, the starting cash and shares, and no order in a queue. The moving average `m` of
+`0` with a Hold intention, the starting cash and shares, and no order in a queue. The moving average `P̄` of
 the price of each new player starts at the dealer's price `P`, and the spread `σ`, the average distance of
-the price from `m`, starts at `0.01 ⋅ P`.
+the price from `P̄`, starts at `0.01 ⋅ P`.
 
 ### Arguments
 - `modeltype::Type{MySocialMarketModel}`: the type of model to build.
@@ -458,8 +460,9 @@ the price from `m`, starts at `0.01 ⋅ P`.
     - `dealer::MyDealerModel`: the dealer, built for as many traders as the graph has seats. The market
       keeps its own copy of the dealer and changes only that copy, so two markets built from one dealer do
       not share it, and the dealer itself does not change.
-    - `entrymix::MyEntryMixModel`: the entry mix, with the same number of colors and the same number of bins as the market.
-    - `colors::Int64`: the number of hidden colors, an odd number at least `3`.
+    - `entrymix::MyEntryMixModel`: the entry mix, with the same number of colors and the same number of
+      bins as the market.
+    - `colors::Int64`: the number of colors, an odd number at least `3`.
     - `bins::Int64`: the number of bins, an odd number from `3` to `39`.
     - `news::Float64`: the chance of a random move of one color, from `0` to `1`.
     - `patience::Int64`: the steps an order waits before it is canceled, at least `1`.
@@ -472,7 +475,8 @@ the price from `m`, starts at `0.01 ⋅ P`.
     - `holdings::Int64`: the starting shares of each player, `0` or more.
     - `exitrule::AbstractExitRule`: the exit rule, `NoExit()` for a closed market, or `ExitWhenEmpty()` or
       `RandomTurnover(chance)` for an open market.
-    - `rounding::AbstractBinRounding`: the bin rounding, `RoundHalfTowardZero()`, `RoundHalfDown()`, or `RoundHalfAwayFromZero()`.
+    - `rounding::AbstractBinRounding`: the bin rounding, `RoundHalfTowardZero()`, `RoundHalfDown()`, or
+      `RoundHalfAwayFromZero()`.
     - `reading::AbstractReading`: the reading, `ReadIntentions()` for a market in which a social player reads
       the intentions of the traders it follows, or `ReadColors()` for a market in which it reads their colors.
     - `fill::AbstractFillRule`: the fill rule, `FillAtAnyPrice()` for a market in which every order can trade
@@ -485,8 +489,9 @@ the price from `m`, starts at `0.01 ⋅ P`.
 - `MySocialMarketModel`: a market with a player in every seat, two empty queues, and `steps = 0`.
 
 ### Throws
-- `ArgumentError`: `colors` is even or less than `3`, `bins` is not an odd number from `3` to `39`, the entry mix has a different number of colors or a different number of bins,
-  `news`, `activity`, or the chance of a `RandomTurnover` exit rule is not a number from `0` to `1`
+- `ArgumentError`: `colors` is even or less than `3`, `bins` is not an odd number from `3` to `39`, the
+  entry mix has a different number of colors or a different number of bins, `news`, `activity`, or the
+  chance of a `RandomTurnover` exit rule is not a number from `0` to `1`
   (for example `NaN` or `1.5`), the dealer was built for a number of traders other than the number of
   seats, `patience` is not a finite number at least `1`, `windows` does not satisfy
   `1 ≤ shortest ≤ longest < Inf`, `bands` does not satisfy `0 ≤ narrowest ≤ widest < Inf`, `cash` or
@@ -513,7 +518,7 @@ function build(modeltype::Type{MySocialMarketModel}, data::NamedTuple)::MySocial
     # initialize -
     graph = data.graph # the social graph
     N = length(graph.followed) # the number of seats, one for each trader of the graph
-    colors = data.colors # the number of hidden colors
+    colors = data.colors # the number of colors
     bins = data.bins # the number of bins
     exitrule = data.exitrule # how players leave
     fillrule = data.fill # when an order can trade
@@ -603,12 +608,12 @@ function build(modeltype::Type{MySocialMarketModel}, data::NamedTuple)::MySocial
     model = MySocialMarketModel() # an empty market
     model.graph = graph # the social graph
     model.dealer = dealer # the market's own copy of the dealer
-    model.number_of_colors = colors # the number of hidden colors
+    model.number_of_colors = colors # the number of colors
     model.number_of_bins = bins # the number of bins
     model.reading = data.reading # what a social player reads from the traders it follows
     model.rules = zeros(Int64, N, colors - 2) # one row per seat, one column per middle color
     model.pricesensitive = fill(false, N) # whether the player in each seat is price-sensitive
-    model.colors = zeros(Int64, N) # the hidden color of each player
+    model.colors = zeros(Int64, N) # the color of each player
     model.lastorders = zeros(Int64, N) # last step's intention of each player
     model.lastcolors = zeros(Int64, N) # last step's shown color of each player
     model.cash = zeros(Float64, N) # each player's cash

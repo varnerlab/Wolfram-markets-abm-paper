@@ -2,17 +2,21 @@
 
 This repository holds `SocialGraphMarkets`, a Julia package that simulates a stock market of traders on a
 social graph. Each trader follows a set of other traders and is either a social player or a
-price-sensitive player. A social player reads whether the traders it follows intend to buy, hold, or
-sell, and turns what it reads into its own intention through a ladder of hidden colors and its own
-policy, a set of base rules, each of which maps what the player reads to a signal to buy, hold, or sell.
-A price-sensitive player reads only the price. The intentions that the players can back with cash or a
-share become orders for one share. The orders trade with each other, and a dealer that keeps the product
-of its cash and its shares fixed fills the orders that are left over and sets the price. In an open
-market, players leave under the exit rule of the market, for example when a player owns no share or its
-cash is below the dealer's price. A new player then takes the place of each player who leaves, with a
-policy drawn from the entry mix, the distribution from which every new player draws its policy. The
-repository also holds the studies of the paper that uses the package, and the repository will hold the
-manuscript of the paper.
+price-sensitive player. A social player has a color on a ladder of colors from a Sell end to a Buy end,
+and intends to buy at the Buy end, to sell at the Sell end, and to hold at every other color. In each
+step, a social player reads the traders it follows, their intentions to buy, hold, or sell, or their
+colors, as a setting of the market chooses, and sorts the sum of what it reads into one of a fixed number
+of bins. Its own policy, a set of base rules, each of which maps a bin to a signal to buy, hold, or sell,
+then moves its color up or down the ladder. A price-sensitive player reads only the price. The intentions
+that the players can back with cash or a share become orders for one share. The fill rule of the market
+says when an order can trade: at any price, only inside the limit price of the order, or with a fixed
+chance in each step. The orders that can trade trade with each other, and a dealer that keeps the product
+of its cash and its shares fixed fills the orders that are left over and can trade, and sets the price.
+In an open market, players leave under the exit rule of the market, for example when a player owns no
+share or its cash is below the dealer's price. A new player then takes the place of each player who
+leaves, with a policy drawn from the entry mix, the distribution from which every new player draws its
+policy. The repository also holds the studies of the paper that uses the package, and the repository will
+hold the manuscript of the paper.
 
 ## Install
 
@@ -43,9 +47,11 @@ market = build(MySocialMarketModel, (graph = graph, dealer = build(MyDealerModel
 result = simulate(market, 1000);
 ```
 
-The table `result.record` holds one row per step, with the dealer's price, the Buy share and the Sell share
-of the social players, the order counts, and the number of players who left. The section "Settings and
-their names in the code" of the model page of the documentation explains each setting.
+The market of the quick start has 5 colors and nine bins, its social players read the intentions of the
+traders they follow, and every order can trade at any price, as in the market of the CHEME 5800 L16a
+lecture. The table `result.record` holds one row per step, with the dealer's price, the Buy share and the
+Sell share of the social players, the order counts, and the number of players who left. The section
+"Settings and their names in the code" of the model page of the documentation explains each setting.
 
 ## The studies
 

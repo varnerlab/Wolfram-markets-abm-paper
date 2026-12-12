@@ -118,7 +118,8 @@ at bin `B`, with `B = div(length(signals) - 1, 2)`.
 - `Int64`: the rule number, from `0` to `3^length(signals) - 1`.
 
 ### Throws
-- `ArgumentError`: the number of signals is not an odd number from `3` to `39`, or an entry is not `-1`, `0`, or `1`.
+- `ArgumentError`: the number of signals is not an odd number from `3` to `39`, or an entry is not `-1`,
+  `0`, or `1`.
 
 ### Example
 ```julia
@@ -158,7 +159,8 @@ Return the signal of the base rule with rule number `rule` at bin `b`, the base-
 - `Int64`: the signal at bin `b`: `1` for Buy, `0` for Hold, and `-1` for Sell.
 
 ### Throws
-- `ArgumentError`: `bins` is not an odd number from `3` to `39`, `rule` is outside `0` to `3^bins - 1`, or `b` is outside `-B` to `B`.
+- `ArgumentError`: `bins` is not an odd number from `3` to `39`, `rule` is outside `0` to `3^bins - 1`, or
+  `b` is outside `-B` to `B`.
 
 ### Example
 ```julia
@@ -184,12 +186,13 @@ end
 """
     ruletraits(rule::Int64, bins::Int64) -> NamedTuple
 
-Return the four traits of the base rule with rule number `rule`, with `B = div(bins - 1, 2)`. Write `a_b` for
-the signal at bin `b`. The mean signal of a base rule is the mean of its `bins` signals `a_b`. The signal slope
-of a base rule is the least-squares slope of its signals `a_b` against the bin `b`, which is the sum of
-`b ⋅ a_b` over the bins divided by `B ⋅ (B + 1) ⋅ (2B + 1) / 3`, the sum of `b^2` over the bins. The Hold share
-of a base rule is the share of its signals that are Hold (`0`), and its resting signal is the signal `a_0` at
-bin `0`. The function reads the digits of the rule number in a loop and allocates nothing.
+Return the four traits of the base rule with rule number `rule`, with `B = div(bins - 1, 2)`. Write `a_b`
+for the signal at bin `b`. The mean signal of a base rule is the mean of its `bins` signals `a_b`. The
+signal slope of a base rule is the least-squares slope of its signals `a_b` against the bin `b`, which is
+the sum of `b ⋅ a_b` over the bins divided by `B ⋅ (B + 1) ⋅ (2B + 1) / 3`, the sum of `b^2` over the
+bins. The Hold share of a base rule is the share of its signals that are Hold (`0`), and its resting
+signal is the signal `a_0` at bin `0`. The function reads the digits of the rule number in a loop and
+allocates nothing.
 
 ### Arguments
 - `rule::Int64`: the rule number, from `0` to `3^bins - 1`.
@@ -331,9 +334,9 @@ end
     drawrule(rng::AbstractRNG, mix::MyEntryMixModel, s::Int64) -> Int64
 
 Draw one base rule for middle color `s` from an entry mix. The function draws one signal for each
-bin from `-B` to `B`, with `B = div(mix.bins - 1, 2)`, in that order, using one `rand(rng)` call per bin: with chances `p(Sell)`,
-`p(Hold)`, and `p(Buy)` for the bin, a draw `u` gives Sell if `u < p(Sell)`, Hold if
-`u < p(Sell) + p(Hold)`, and Buy otherwise. The signals make the rule number.
+bin from `-B` to `B`, with `B = div(mix.bins - 1, 2)`, in that order, using one `rand(rng)` call per
+bin: with chances `p(Sell)`, `p(Hold)`, and `p(Buy)` for the bin, a draw `u` gives Sell if
+`u < p(Sell)`, Hold if `u < p(Sell) + p(Hold)`, and Buy otherwise. The signals make the rule number.
 
 ### Arguments
 - `rng::AbstractRNG`: the random number generator.

@@ -9,7 +9,7 @@
 #   3. It lists the names that a script can use directly (`export`).
 #
 # A name that is not exported can still be reached with the package name in
-# front of it, e.g., SocialGraphMarkets._buildruletable(...).
+# front of it, e.g., SocialGraphMarkets._enter!(...).
 # =============================================================================
 module SocialGraphMarkets # everything up to the matching `end` belongs to this package
 
@@ -23,7 +23,7 @@ using JLD2 # reads and writes .jld2 files, a Julia data format for snapshots
 # load my codes - order matters: a file that defines a type comes before the files that use it -
 include("Queues.jl"); # MyQueue, the first-in-first-out queue of orders
 include("Types.jl"); # the policy, entry-mix, social-graph, order, dealer, and market types, the tag types, and the fill rules
-include("Factory.jl"); # the build(...) methods; they call rulesignal and _enter! only when they run
+include("Factory.jl"); # the build(...) methods; they use rulesignal, _checkbins, and _POWERS (Rules.jl) and _enter! (Market.jl) only when they run
 include("Rules.jl"); # rule numbers, the callable policy, policytraits, drawrule, and drawpolicy
 include("Graphs.jl"); # the four social-graph kinds, followercounts, mostfollowed, and groupfollowers
 include("Market.jl"); # dealerprice, the entry of a new player, the bin, the intentions, the orders and the fill rules, leaving, and step!
@@ -59,7 +59,7 @@ export NoExit; # tag: a closed market, where no player leaves
 export ExitWhenEmpty; # tag: a player leaves when it has no shares, or too little cash to buy one
 export RandomTurnover; # the player in each seat leaves with a fixed chance in each step
 export AbstractBinRounding; # the family of bin roundings
-export RoundHalfTowardZero; # tag: the bin rounds a half toward bin 0 (the default)
+export RoundHalfTowardZero; # tag: the bin rounds a half toward bin 0
 export RoundHalfDown; # tag: the bin rounds a half down, toward Sell
 export RoundHalfAwayFromZero; # tag: the bin rounds a half away from bin 0
 export AbstractReading; # the family of readings: what a social trader reads from the traders it follows

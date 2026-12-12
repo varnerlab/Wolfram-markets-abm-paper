@@ -120,9 +120,10 @@ end
 Return the mean of one column of the bins table over the rows whose step lies in a window. The bins table of a case
 holds one row at every step that is a multiple of the setting `binevery` of `runcases(...)` and one row at the last
 step of each phase, with the share of social players at each of the bins from `-B` to `B`. A social player is a
-player who reads the traders it follows, and its bin is the scaled, rounded sum of the values that those traders
-show: their intentions (Buy 1, Hold 0, Sell -1) when intentions are read, and their colors when colors are read. The column `nonzero` is the share
-of social players who read a bin other than 0.
+player who reads the traders it follows, and its bin is the sum of the values that those traders show, scaled to
+the range from `-B` to `B` and rounded to a whole number: their intentions (Buy 1, Hold 0, Sell -1) when intentions
+are read, and their colors when colors are read. The column `nonzero` is the share of social players who read a bin
+other than 0.
 
 ### Arguments
 - `bins::DataFrame`: the bins table of a case, as `loadcase(...)` returns it.

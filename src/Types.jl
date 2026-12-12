@@ -29,14 +29,14 @@
 """
     mutable struct MyTraderPolicyModel
 
-The policy of a trader in the social-graph market. Each trader has a hidden color from `-K`, the
-Sell end, to `K`, the Buy end, with `K = div(colors - 1, 2)`. In each step, the trader reads a bin
-from `-B` to `B` from the traders it follows, with `B = div(bins - 1, 2)`, and the policy gives a signal,
-Buy (`1`), Hold (`0`), or Sell (`-1`), from the trader's own middle color and that bin. The policy stores
-one base rule for each middle color `-K + 1` to `K - 1`: the base-3 digit of the rule number at position
-`b + B`, minus one, is the signal for bin `b`. The ladder then adds the signal to the color, and a trader at
-either end returns to the middle color `0`, except in a market with the fill rule `LimitPriceFill(tolerance)`
-or `ChanceFill(chance)`, where a trader whose order waits in a queue stays at its end (`AbstractFillRule`).
+The policy of a trader in the social-graph market. Each trader has a color from `-K`, the Sell end, to
+`K`, the Buy end, with `K = div(colors - 1, 2)`. In each step, the trader reads a bin from `-B` to `B` from
+the traders it follows, with `B = div(bins - 1, 2)`, and the policy gives a signal, Buy (`1`), Hold (`0`),
+or Sell (`-1`), from the trader's own middle color and that bin. The policy stores one base rule for each
+middle color `-K + 1` to `K - 1`: the base-3 digit of the rule number at position `b + B`, minus one, is
+the signal for bin `b`. The ladder then adds the signal to the color, and a trader at either end returns
+to the middle color `0`, except in a market with the fill rule `LimitPriceFill(tolerance)` or
+`ChanceFill(chance)`, where a trader whose order waits in a queue stays at its end (`AbstractFillRule`).
 Call an instance `policy` like a function, `policy(s, b)`, to get the signal for own color `s` and bin `b`.
 
 ### Fields
@@ -67,10 +67,11 @@ end
 """
     mutable struct MyEntryMixModel
 
-The distribution from which a new trader draws its base rules. For middle color `s` and bin `b`,
-the chance of signal `a` is proportional to `exp(h_s ⋅ a + J_s ⋅ (b / B) ⋅ a - μ_s ⋅ |a|)`, with `B = div(bins - 1, 2)`, where
-`h_s` is the lean (a positive value favors Buy), `J_s` is the conformity (a positive value favors
-the signal that has the sign of the bin), and `μ_s` is the Hold preference of middle color `s`.
+The distribution from which a new trader draws its base rules. For middle color `s` and bin `b`, with
+the bins running from `-B` to `B` and `B = div(bins - 1, 2)`, the chance of signal `a` is proportional to
+`exp(h_s ⋅ a + J_s ⋅ (b / B) ⋅ a - μ_s ⋅ |a|)`, where `h_s` is the lean (a positive value favors Buy),
+`J_s` is the conformity (a positive value favors the signal that has the sign of the bin), and `μ_s` is
+the Hold preference of middle color `s`.
 
 ### Fields
 - `colors::Int64`: the number of colors, an odd number at least `3`.
@@ -211,11 +212,14 @@ end
 
 The constant-product dealer of the market. The dealer keeps the product of its cash `W` and its shares `Q`
 fixed, and the price of the dealer is its cash divided by its shares, `W / Q`, the value that
-`dealerprice(...)` returns. In each step, the orders in the buy queue and the sell queue that can trade at the
-dealer's price under the fill rule of the market trade with each other in their order of arrival. The dealer
-then fills the orders that are left over and can trade at its price for one share, `W / (Q - 1)` for a Buy
-order and `W / (Q + 1)` for a Sell order. Under `FillAtAnyPrice()`, every order can trade, so the orders at
-the fronts of the two queues trade with each other, and the dealer fills the orders that are left over.
+`dealerprice(...)` returns. In each step, the orders in the buy queue and the sell queue that can trade
+under the fill rule of the market trade with each other at the dealer's price, in their order of arrival.
+The dealer then fills the orders that are left over and can trade under the fill rule, at its price for one
+share, `W / (Q - 1)` for a Buy order and `W / (Q + 1)` for a Sell order. Under `FillAtAnyPrice()`, every
+order can trade, so the orders at the fronts of the two queues trade with each other, and the dealer fills
+the orders that are left over. Under `LimitPriceFill(tolerance)`, an order can trade only at a price inside
+its limit price. Under `ChanceFill(chance)`, the draw of an order in the step decides whether the order can
+trade, whatever the price.
 
 ### Fields
 - `cash::Float64`: the dealer's cash `W`.
@@ -304,9 +308,9 @@ the value `B ⋅ total / largest` rounded to a whole number from `-B` to `B`, wi
 Here `total` is the sum of the values that the trader sees from the last step, and `largest` is the largest
 possible sum: `S ⋅ m` for a trader that follows `m` traders, where `S` is the largest value that one followed
 trader can show. A bin rounding says which way a value exactly halfway between two whole numbers goes. The
-members are [`RoundHalfTowardZero`](@ref), the default, [`RoundHalfDown`](@ref), and
-[`RoundHalfAwayFromZero`](@ref). A half occurs exactly when `2 ⋅ B ⋅ total / largest` is an odd whole
-number. We pass a member as the `rounding` setting of `build(MySocialMarketModel, ...)`.
+members are [`RoundHalfTowardZero`](@ref), [`RoundHalfDown`](@ref), and [`RoundHalfAwayFromZero`](@ref). A
+half occurs exactly when `2 ⋅ B ⋅ total / largest` is an odd whole number. We pass a member as the
+`rounding` setting of `build(MySocialMarketModel, ...)`.
 """
 abstract type AbstractBinRounding end
 
@@ -317,7 +321,8 @@ abstract type AbstractBinRounding end
     struct RoundHalfTowardZero <: AbstractBinRounding
 
 A tag for the bin rounding that sends a half toward bin `0`: the value `1.5` becomes bin `1`, and the
-value `-1.5` becomes bin `-1`. This rounding treats Buy and Sell alike, and it is the default.
+value `-1.5` becomes bin `-1`. This rounding treats Buy and Sell alike, and the baseline settings of the
+studies use it.
 """
 struct RoundHalfTowardZero <: AbstractBinRounding end
 
@@ -472,8 +477,8 @@ seat keeps its place in the graph: the traders it follows, its followers, and it
 player in a seat is the trader who trades from it, and in an open market a new player takes the seat of a
 player who leaves.
 
-A player is social or price-sensitive. A social player has a hidden color from `-K`, the Sell end, to `K`,
-the Buy end, with `K = div(number_of_colors - 1, 2)`, and one base rule for each middle color `-K + 1` to
+A player is social or price-sensitive. A social player has a color from `-K`, the Sell end, to `K`, the
+Buy end, with `K = div(number_of_colors - 1, 2)`, and one base rule for each middle color `-K + 1` to
 `K - 1`. In each step, a social player reads the traders it follows, their intentions or their colors, as the
 reading of the market says, and the base rule for its own color gives a signal that moves the color one step
 up (Buy), keeps the color (Hold), or moves the color one step down (Sell). A social player at the Buy end
@@ -482,38 +487,39 @@ hold. Under the fill rule `FillAtAnyPrice()`, a social player at an end returns 
 step. Under the fill rules `LimitPriceFill(tolerance)` and `ChanceFill(chance)`, a social player whose order
 waits in a queue stays at its end until the order fills, is removed, or is canceled, and returns to color
 `0` in the next step after that (the four rules of `AbstractFillRule`). A price-sensitive player does not
-read the traders its seat follows. It keeps a moving average `m` of the price and the average distance `σ`
-of the price from `m`. With its band width `β`, it intends to buy when the price falls below the band
-`m ± β ⋅ σ`, and to sell when the price rises above that band.
+read the traders its seat follows. It keeps a moving average `P̄` of the price and the average distance `σ`
+of the price from `P̄`. With its band width `β`, it intends to buy when the price falls below the band
+`P̄ ± β ⋅ σ`, and to sell when the price rises above that band.
 
 Each player holds cash and shares, and an intention becomes an order only when the player can back it.
 Orders wait in the buy queue and the sell queue in their order of arrival. The fill rule of the market says
-when an order can trade: the orders that can trade at the dealer's price trade with each other in their order
-of arrival, and the dealer fills the orders that are left over, when they can trade at the dealer's price for
-one share, and sets the price. Each mechanism draws from its own random stream, a seeded random number
-generator, so that two runs that differ in one setting use the same random numbers wherever the two runs
-agree.
+when an order can trade: the orders that can trade under the fill rule trade with each other at the
+dealer's price, in their order of arrival, and the dealer fills the orders that are left over and can trade
+under the fill rule, at the dealer's price for one share, and sets the price. Each mechanism draws from its
+own random stream, a seeded random number generator, so that two runs that differ in one setting use the
+same random numbers wherever the two runs agree.
 
 ### Fields
 - `graph::MySocialGraphModel`: the social graph: whom each seat follows, and its attention weights.
-- `dealer::MyDealerModel`: the dealer, which fills the orders that are left over and can trade at its price
-  for one share under the fill rule of the market, and sets the price. The market holds its own copy of the
-  dealer that the builder was given, so two markets never share a dealer.
-- `number_of_colors::Int64`: the number of hidden colors, an odd number at least `3`.
+- `dealer::MyDealerModel`: the dealer, which fills the orders that are left over and can trade under the
+  fill rule of the market, at its price for one share, and sets the price. The market holds its own copy of
+  the dealer that the builder was given, so two markets never share a dealer.
+- `number_of_colors::Int64`: the number of colors, an odd number at least `3`.
 - `number_of_bins::Int64`: the number of bins, an odd number from `3` to `39`. A social player reads a bin
   from `-B` to `B` from the traders it follows, with `B = div(number_of_bins - 1, 2)`.
 - `reading::AbstractReading`: the reading, `ReadIntentions()` or `ReadColors()`: what a social player
   reads from the traders it follows.
 - `rules::Matrix{Int64}`: the base rules, of size `N × (number_of_colors - 2)`, where `N` is the number
   of seats. Row `i` and column `s + K` hold the rule number of the player in seat `i` for middle color
-  `s`, from `0` to `3^number_of_bins - 1`. The rule numbers are the only stored form of the base rules. A price-sensitive player has base rules too, which a step does not use.
+  `s`, from `0` to `3^number_of_bins - 1`. The rule numbers are the only stored form of the base rules. A
+  price-sensitive player has base rules too, which a step does not use.
 - `pricesensitive::Vector{Bool}`: whether the player in each seat is price-sensitive.
-- `colors::Vector{Int64}`: the hidden color of the player in each seat, from `-K` to `K`.
+- `colors::Vector{Int64}`: the color of the player in each seat, from `-K` to `K`.
 - `lastorders::Vector{Int64}`: the intention of the player in each seat in the last step: Buy (`1`),
   Hold (`0`), or Sell (`-1`). Under `ReadIntentions()`, the followers of a seat read this intention, whether
-  or not the player could back it with cash or a share. Under `ReadColors()`, they read `lastcolors`. At the seat of a player who left at the end of the last step, the entry is
-  Hold (`0`), the intention of the new player, so the followers never read the last intention of a player
-  who leaves.
+  or not the player could back it with cash or a share. Under `ReadColors()`, they read `lastcolors`. At
+  the seat of a player who left at the end of the last step, the entry is Hold (`0`), the intention of the
+  new player, so the followers never read the last intention of a player who leaves.
 - `lastcolors::Vector{Int64}`: the value that the followers of each seat read in the next step when colors
   are read: the color of a social player, `K` times the intention of a price-sensitive player, and `0` at
   the seat of a player who entered at the end of the last step. The market keeps the entries under both
@@ -541,13 +547,14 @@ agree.
   band width uniformly from this range.
 - `window::Vector{Float64}`: the averaging window of the player in each seat, in steps.
 - `band::Vector{Float64}`: the band width `β` of the player in each seat.
-- `average::Vector{Float64}`: the moving average `m` of the price for the player in each seat.
-- `spread::Vector{Float64}`: the average distance `σ` of the price from `m` for the player in each seat.
+- `average::Vector{Float64}`: the moving average `P̄` of the price for the player in each seat.
+- `spread::Vector{Float64}`: the average distance `σ` of the price from `P̄` for the player in each seat.
 - `entrymix::MyEntryMixModel`: the entry mix, the distribution from which a new player draws whether it
   is price-sensitive and its base rules.
 - `exitrule::AbstractExitRule`: the exit rule, which says when a player leaves: `NoExit()`,
   `ExitWhenEmpty()`, or `RandomTurnover(chance)`.
-- `rounding::AbstractBinRounding`: the bin rounding, `RoundHalfTowardZero()`, `RoundHalfDown()`, or `RoundHalfAwayFromZero()`.
+- `rounding::AbstractBinRounding`: the bin rounding, `RoundHalfTowardZero()`, `RoundHalfDown()`, or
+  `RoundHalfAwayFromZero()`.
 - `fill::AbstractFillRule`: the fill rule, which says when an order can trade: `FillAtAnyPrice()`,
   `LimitPriceFill(tolerance)`, or `ChanceFill(chance)`.
 - `startcash::Float64`: the cash of a new player.
@@ -581,14 +588,14 @@ mutable struct MySocialMarketModel
     # the parts of the market -
     graph::MySocialGraphModel # whom each seat follows
     dealer::MyDealerModel # the dealer that fills the orders left over that can trade, and sets the price
-    number_of_colors::Int64 # the number of hidden colors
+    number_of_colors::Int64 # the number of colors
     number_of_bins::Int64 # the number of bins
     reading::AbstractReading # what a social player reads from the traders it follows
 
     # the players in the seats -
     rules::Matrix{Int64} # seat i, column s + K => the rule number of the base rule for middle color s
     pricesensitive::Vector{Bool} # whether the player in each seat is price-sensitive
-    colors::Vector{Int64} # the hidden color of each player
+    colors::Vector{Int64} # the color of each player
     lastorders::Vector{Int64} # last step's intention of each seat, Hold for a new player: 1 Buy, 0 Hold, -1 Sell
     lastcolors::Vector{Int64} # last step's shown color of each seat: the color, K times the intention, or 0 for a new player
     cash::Vector{Float64} # each player's cash
@@ -611,8 +618,8 @@ mutable struct MySocialMarketModel
     bands::Tuple{Float64, Float64} # the narrowest and the widest band width
     window::Vector{Float64} # averaging window of each player
     band::Vector{Float64} # band width β of each player
-    average::Vector{Float64} # average price m of each player
-    spread::Vector{Float64} # average distance σ of the price from m
+    average::Vector{Float64} # average price P̄ of each player
+    spread::Vector{Float64} # average distance σ of the price from P̄
 
     # the entry mix, the exit rule, the bin rounding, the fill rule, and a new player's cash and shares -
     entrymix::MyEntryMixModel # the distribution from which a new player draws

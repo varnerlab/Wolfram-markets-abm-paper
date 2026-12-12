@@ -41,6 +41,14 @@ RandomTurnover
 AbstractBinRounding
 RoundHalfTowardZero
 RoundHalfDown
+RoundHalfAwayFromZero
+AbstractReading
+ReadIntentions
+ReadColors
+AbstractFillRule
+FillAtAnyPrice
+LimitPriceFill
+ChanceFill
 MySocialMarketModel
 ```
 

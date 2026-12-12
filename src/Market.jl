@@ -87,14 +87,15 @@ takes its draws in a fixed order:
 4. One uniform draw for the band width, scaled into the range `market.bands`.
 
 Draws 2 to 4 happen for every player, price-sensitive or social, so that every entry uses the same number
-of random numbers, `1 + market.number_of_bins ⋅ (market.number_of_colors - 2) + 2`. The function draws from no other stream.
-A step uses the base rules only of a social player, and the window and the band width only of a
-price-sensitive player. The new player starts with the cash `market.startcash`, the shares
+of random numbers, `1 + market.number_of_bins ⋅ (market.number_of_colors - 2) + 2`. The function draws
+from no other stream. A step uses the base rules only of a social player, and the window and the band
+width only of a price-sensitive player. The new player starts with the cash `market.startcash`, the shares
 `market.startholdings`, color `0`, and a Hold intention: the entries `market.lastorders[i]` and
 `market.lastcolors[i]` become `0`, so the followers of seat `i` read `0` in the next step, under either
-reading, and never the last intention or the last color of a player who left the seat. The entry `market.born[i]` records the step `t`. The moving average `market.average[i]` of the
-price starts at the dealer's price `P`, and the spread `market.spread[i]`, the average distance of the
-price from the moving average, starts at `0.01 ⋅ P`. The new player has no order in a queue: the entries
+reading, and never the last intention or the last color of a player who left the seat. The entry
+`market.born[i]` records the step `t`. The moving average `market.average[i]` of the price starts at the
+dealer's price `P`, and the spread `market.spread[i]`, the average distance of the price from the moving
+average, starts at `0.01 ⋅ P`. The new player has no order in a queue: the entries
 `market.waiting[i]` and `market.mayfill[i]` become `false`. The function does not change the two queues;
 the function `step!(...)` removes the orders of the player who left after the new player enters. This
 helper is private to the market code; the market builder `build(MySocialMarketModel, ...)` calls it for
@@ -182,13 +183,15 @@ end
 
 Return the bin of a social player, a player who reads the traders it follows, as a whole number from `-B`
 to `B`, with halves rounded toward bin `0`. In a step, the player looks at each trader it follows with the
-chance of an attention weight, and adds up the shown values of the traders it looks at: their last intentions, Buy (`1`), Hold (`0`), or Sell (`-1`),
-under `ReadIntentions()`, or their last colors, from `-K` to `K`, under `ReadColors()`. The sum `total` then runs from `-largest` to `largest`, where `largest` is the
-largest possible sum, `S ⋅ m` for a player that follows `m` traders, with `S` the largest value that one followed trader can show. The bin is
-the value `B ⋅ total / largest` rounded to the nearest whole number. A value exactly halfway between two
-whole numbers goes toward `0`: the value `1.5` becomes bin `1`, and the value `-1.5` becomes bin `-1`. The
-function uses whole-number arithmetic only. A player who follows no one has `largest` equal to `0` and bin
-`0`, and when `largest` equals `B`, the bin is the sum `total` itself.
+chance of an attention weight, and adds up the shown values of the traders it looks at: their last
+intentions, Buy (`1`), Hold (`0`), or Sell (`-1`), under `ReadIntentions()`, or their last colors, from
+`-K` to `K`, under `ReadColors()`. The sum `total` then runs from `-largest` to `largest`, where `largest`
+is the largest possible sum, `S ⋅ m` for a player that follows `m` traders, with `S` the largest value
+that one followed trader can show. The bin is the value `B ⋅ total / largest` rounded to the nearest whole
+number. A value exactly halfway between two whole numbers goes toward `0`: the value `1.5` becomes bin `1`,
+and the value `-1.5` becomes bin `-1`. The function uses whole-number arithmetic only. A player who follows
+no one has `largest` equal to `0` and bin `0`, and when `largest` equals `B`, the bin is the sum `total`
+itself.
 
 ### Arguments
 - `total::Int64`: the sum of the shown values that the player sees, from `-largest` to `largest`.
@@ -238,14 +241,15 @@ end
 
 Return the bin of a social player, a player who reads the traders it follows, as a whole number from `-B`
 to `B`, with halves rounded down, toward Sell. In a step, the player looks at each trader it follows with
-the chance of an attention weight, and adds up the shown values of the traders it looks at: their last intentions, Buy (`1`), Hold (`0`), or Sell (`-1`),
-under `ReadIntentions()`, or their last colors, from `-K` to `K`, under `ReadColors()`. The sum `total` then runs from `-largest` to `largest`, where `largest` is the
-largest possible sum, `S ⋅ m` for a player that follows `m` traders, with `S` the largest value that one followed trader can show. The bin is
-the value `B ⋅ total / largest` rounded to the nearest whole number. A value exactly halfway between two
-whole numbers goes down: the value `1.5` becomes bin `1`, and the value `-1.5` becomes bin `-2`. The bin is
-`cld(2 ⋅ B ⋅ total - largest, 2 ⋅ largest)`, the ceiling of `B ⋅ total / largest - 1/2`, computed in whole
-numbers. A player who follows no one has `largest` equal to `0` and bin `0`, and when `largest` equals `B`,
-the bin is the sum `total` itself.
+the chance of an attention weight, and adds up the shown values of the traders it looks at: their last
+intentions, Buy (`1`), Hold (`0`), or Sell (`-1`), under `ReadIntentions()`, or their last colors, from
+`-K` to `K`, under `ReadColors()`. The sum `total` then runs from `-largest` to `largest`, where `largest`
+is the largest possible sum, `S ⋅ m` for a player that follows `m` traders, with `S` the largest value
+that one followed trader can show. The bin is the value `B ⋅ total / largest` rounded to the nearest whole
+number. A value exactly halfway between two whole numbers goes down: the value `1.5` becomes bin `1`, and
+the value `-1.5` becomes bin `-2`. The bin is `cld(2 ⋅ B ⋅ total - largest, 2 ⋅ largest)`, the ceiling of
+`B ⋅ total / largest - 1/2`, computed in whole numbers. A player who follows no one has `largest` equal to
+`0` and bin `0`, and when `largest` equals `B`, the bin is the sum `total` itself.
 
 ### Arguments
 - `total::Int64`: the sum of the shown values that the player sees, from `-largest` to `largest`.
@@ -290,13 +294,15 @@ end
 
 Return the bin of a social player, a player who reads the traders it follows, as a whole number from `-B`
 to `B`, with halves rounded away from bin `0`. In a step, the player looks at each trader it follows with
-the chance of an attention weight, and adds up the shown values of the traders it looks at: their last intentions, Buy (`1`), Hold (`0`), or Sell (`-1`),
-under `ReadIntentions()`, or their last colors, from `-K` to `K`, under `ReadColors()`. The sum `total` then runs from `-largest` to `largest`, where `largest` is the
-largest possible sum, `S ⋅ m` for a player that follows `m` traders, with `S` the largest value that one followed trader can show. The bin is
-the value `B ⋅ total / largest` rounded to the nearest whole number. A value exactly halfway between two
-whole numbers goes away from `0`: the value `1.5` becomes bin `2`, and the value `-1.5` becomes bin `-2`.
-The function uses whole-number arithmetic only. A player who follows no one has `largest` equal to `0` and
-bin `0`, and when `largest` equals `B`, the bin is the sum `total` itself.
+the chance of an attention weight, and adds up the shown values of the traders it looks at: their last
+intentions, Buy (`1`), Hold (`0`), or Sell (`-1`), under `ReadIntentions()`, or their last colors, from
+`-K` to `K`, under `ReadColors()`. The sum `total` then runs from `-largest` to `largest`, where `largest`
+is the largest possible sum, `S ⋅ m` for a player that follows `m` traders, with `S` the largest value
+that one followed trader can show. The bin is the value `B ⋅ total / largest` rounded to the nearest whole
+number. A value exactly halfway between two whole numbers goes away from `0`: the value `1.5` becomes bin
+`2`, and the value `-1.5` becomes bin `-2`. The function uses whole-number arithmetic only. A player who
+follows no one has `largest` equal to `0` and bin `0`, and when `largest` equals `B`, the bin is the sum
+`total` itself.
 
 ### Arguments
 - `total::Int64`: the sum of the shown values that the player sees, from `-largest` to `largest`.
@@ -496,12 +502,12 @@ Form the new intention of each price-sensitive player in a step of the market, t
 seat `i`, with its averaging window `w = market.window[i]` and its band width `β = market.band[i]`:
 
 1. Activity: one draw `u = rand(market.pricerng)`.
-2. The player updates its moving average `m = market.average[i]` of the price to `m + (P - m) / w`, and
-   then its spread `σ = market.spread[i]`, the average distance of the price from `m`, to
-   `σ + (|P - m| - σ) / w` with the new `m`.
+2. The player updates its moving average `P̄ = market.average[i]` of the price to `P̄ + (P - P̄) / w`,
+   and then its spread `σ = market.spread[i]`, the average distance of the price from `P̄`, to
+   `σ + (|P - P̄| - σ) / w` with the new `P̄`.
 3. The player acts when `u < market.activity`, which happens with the chance `market.activity`. A player
-   who acts intends to buy (`1`) when the price is below the band, `P < m - β ⋅ σ`, and to sell (`-1`)
-   when the price is above the band, `P > m + β ⋅ σ`. A player who does not act, or who sees the price
+   who acts intends to buy (`1`) when the price is below the band, `P < P̄ - β ⋅ σ`, and to sell (`-1`)
+   when the price is above the band, `P > P̄ + β ⋅ σ`. A player who does not act, or who sees the price
    inside the band, intends to hold (`0`).
 4. The player in a seat of the panic group, a seat with `panic[i] == true`, intends to sell (`-1`).
 5. The function writes the intention into `orders[i]`.
@@ -545,11 +551,11 @@ function _updatepricesensitive!(market::MySocialMarketModel, orders::Vector{Int6
         # a social player discards the draw, and keeps its entry in orders -
         if (market.pricesensitive[i] == true)
 
-            # 2. update the average m, then the spread σ with the new m, each a moving average over about window[i] steps -
+            # 2. update the average P̄, then the spread σ with the new P̄, each a moving average over about window[i] steps -
             market.average[i] = market.average[i] + (price - market.average[i]) / market.window[i]
             market.spread[i] = market.spread[i] + (abs(price - market.average[i]) - market.spread[i]) / market.window[i]
 
-            # 3. with the chance activity, act when the price leaves the band m ± β ⋅ σ; otherwise hold -
+            # 3. with the chance activity, act when the price leaves the band P̄ ± β ⋅ σ; otherwise hold -
             intention = 0 # Hold
             if (u < market.activity)
                 if (price < market.average[i] - market.band[i] * market.spread[i]) # below the band: buy
@@ -701,9 +707,10 @@ is forced to sell in this step, so its waiting Buy order would keep it from plac
 first sets `market.waiting[order.trader]` to `false` for each Buy order of the panic group, and then removes
 those orders with one pass over the buy queue (`_dropseatorders!(...)`), so the other orders keep their order
 of arrival. A Sell order of the panic group stays in the sell queue, and its player keeps waiting. The function
-`step!(...)` calls this helper after the intentions of the step and before the new orders are placed, and only
-under the two fill rules that tie a player to its order (`_tiesplayer(...)`); under `FillAtAnyPrice()`, the
-Buy orders of the panic group stay in the buy queue. This helper is private to the market code.
+`step!(...)` calls this helper after the intentions of the step are formed and before the new orders are
+placed, and only under the two fill rules that tie a player to its order (`_tiesplayer(...)`); under
+`FillAtAnyPrice()`, the Buy orders of the panic group stay in the buy queue. This helper is private to the
+market code.
 
 ### Arguments
 - `market::MySocialMarketModel`: the market; the function changes the buy queue and `market.waiting`.
@@ -1056,10 +1063,10 @@ Trade the Buy orders and the Sell orders of the two queues with each other, one 
 of arrival. Each trade is one share at the dealer's price `P = dealerprice(market.dealer)`, which the buyer
 pays to the seller. A trade between two players does not change the dealer, so the price `P` stays fixed
 while the orders match. The function goes through the two queues front first. An order that cannot trade at
-the price `P` under the fill rule of the market, an order with `_cantrade(market.fill, market, order, P) ==
-false`, is passed over and keeps its place in its queue. Under `FillAtAnyPrice()`, every order can trade, so
-the orders at the fronts of the two queues trade. For the first Buy order and the first Sell order that can
-trade:
+the price `P` under the fill rule of the market, an order with
+`_cantrade(market.fill, market, order, P) == false`, is passed over and keeps its place in its queue. Under
+`FillAtAnyPrice()`, every order can trade, so the orders at the fronts of the two queues trade. For the
+first Buy order and the first Sell order that can trade:
 
 1. A trader does not trade with itself. When the two orders belong to the same trader, the older order is
    canceled; the Buy order is canceled when the two orders have the same step. Only under `FillAtAnyPrice()`
@@ -1500,9 +1507,10 @@ share of a base rule is the share of its signals that are Hold, and the resting 
 is its signal at bin `0`. Each trait of the policy is the mean, over the base rules in row `i` of
 `market.rules`, of the trait that `ruletraits(rule, market.number_of_bins)` returns for each base rule, the
 same mean that `policytraits(...)` takes over the base rules of a policy. The function reads the traits of
-each base rule from its rule number, which does not allocate. A price-sensitive player has base rules too, which a step does not use, and the function returns
-their traits. The leaver log of `step!(...)` and the record of `simulate(...)` both take the traits of a
-seat from this helper, which is private to the market code.
+each base rule from its rule number, which does not allocate. A price-sensitive player has base rules too,
+which a step does not use, and the function returns their traits. The leaver log of `step!(...)` and the
+record of `simulate(...)` both take the traits of a seat from this helper, which is private to the market
+code.
 
 ### Arguments
 - `market::MySocialMarketModel`: the market; the function does not change it.
@@ -1635,9 +1643,9 @@ and `K = div(market.number_of_colors - 1, 2)`, entry `s + K + 1` of `colorcount`
 players at color `s`. A social player intends to buy exactly when it is at the Buy end, and to sell exactly
 when it is at the Sell end, so the last entry and the first entry of `colorcount` are also the numbers of
 social players who intend to buy and to sell. The function `step!(...)` calls this helper after it stores
-the intentions of the step in `market.lastorders` and before it marks the players who leave, so that the
-counts describe the players who held the seats during the step. The function does not allocate. This helper
-is private to the market code.
+the intentions of the step in `market.lastorders` and the shown colors of the step in `market.lastcolors`,
+and before it marks the players who leave, so that the counts describe the players who held the seats
+during the step. The function does not allocate. This helper is private to the market code.
 
 ### Arguments
 - `colorcount::Vector{Int64}`: the counts, one entry per color; the function overwrites every entry.
@@ -1698,16 +1706,17 @@ Run step `t` of the market. A step has eight parts, in this order:
 4. The orders that have waited `market.patience` steps or more are canceled (`_cancelorders!(...)`). Under
    the fill rule `ChanceFill(chance)`, each order left in the two queues then takes one draw from the fill
    stream `market.fillrng` that says whether it can trade in this step (`_drawfills!(...)`).
-5. The Buy orders and the Sell orders that can trade at the dealer's price under the fill rule
-   `market.fill` trade with each other in their order of arrival, and the other orders keep their places
+5. The Buy orders and the Sell orders that can trade under the fill rule `market.fill` trade with each
+   other at the dealer's price, in their order of arrival, and the other orders keep their places
    (`_matchorders!(...)`). Under `FillAtAnyPrice()`, the orders at the fronts of the two queues trade.
-6. The dealer fills up to `market.dealer.limit` of the orders that are left and can trade at the dealer's
-   price for one share, and the dealer's price moves (`_dealerfill!(...)`).
+6. The dealer fills up to `market.dealer.limit` of the orders that are left and can trade under the fill
+   rule at the dealer's price for one share, and the dealer's price moves (`_dealerfill!(...)`).
 7. The intentions of this step become `market.lastorders`, and the shown colors of this step become
    `market.lastcolors`: the color of a social player and `K` times the intention of a price-sensitive
    player, with `K = div(market.number_of_colors - 1, 2)`. The players read one of the two in the next step,
-   as `market.reading` says, except at the seats of the players who leave in part 8. When a buffer `colorcount` is given, the
-   function fills it with the number of social players at each color (`_countcolors!(...)`). The count
+   as `market.reading` says, except at the seats of the players who leave in part 8. When a buffer
+   `colorcount` is given, the function fills it with the number of social players at each color
+   (`_countcolors!(...)`). The count
    comes before any player leaves, so it describes the players who held the seats during the step,
    including a player who sells its last share in the step and then leaves.
 8. Leaving and entering. The exit rule `market.exitrule` marks the players who leave at the end of step `t`

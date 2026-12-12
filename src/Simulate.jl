@@ -141,7 +141,7 @@ private to `simulate(...)`.
 ### Returns
 - `NamedTuple`: the fields
     - `step`: the step `t`.
-    - `colors`: a copy of `market.colors`, the hidden color of the player in each seat.
+    - `colors`: a copy of `market.colors`, the color of the player in each seat.
     - `cash`: a copy of `market.cash`, the cash of the player in each seat.
     - `holdings`: a copy of `market.holdings`, the shares that the player in each seat owns.
     - `age`: the number of steps since the player in each seat entered, `t - market.born[i]` for seat `i`.
@@ -183,11 +183,12 @@ step that finished. A study can therefore run a market, change it, for example w
 `panicsteps` and the snapshot steps `snapshots` are step numbers in the same count.
 
 A player is social or price-sensitive. A social player, the player in a seat with
-`market.pricesensitive[i] == false`, reads the traders its seat follows, their intentions or their colors, as `market.reading` says; a
-price-sensitive player reads the dealer's price. In the steps inside `panicsteps`, the players in the seats
-of `panicgroup` intend to sell, whether social or price-sensitive. Under the fill rules
-`LimitPriceFill(tolerance)` and `ChanceFill(chance)`, a Buy order of a player of the panic group that waits in
-the buy queue is canceled in a panic step, so that the player can place a Sell order. In every other step, the
+`market.pricesensitive[i] == false`, reads the traders its seat follows, their intentions or their colors,
+as `market.reading` says; a price-sensitive player reads the dealer's price. In the steps inside
+`panicsteps`, the players in the seats of `panicgroup` intend to sell, whether social or price-sensitive.
+Under the fill rules `LimitPriceFill(tolerance)` and `ChanceFill(chance)`, a Buy order of a player of the
+panic group that waits in the buy queue is canceled in a panic step, so that the player can place a Sell
+order. In every other step, the
 function passes no panic group to `step!(...)`. A run with an empty panic group, or with no panic step inside
 the run, is the same run as one without a panic. A run with a nonempty panic group and no panic step inside
 the run has the record of a run without a panic, except the column `panicsocial`, which counts the social
@@ -197,8 +198,9 @@ The columns of one row describe the market at two moments. The column `panicsoci
 players in the seats of the panic group, the Buy share, the Sell share, and the color counts, the number of
 social players at each color, describe the players who held the seats during the step, the players seated
 at the end of the step before. The function counts `panicsocial` before it calls `step!(...)`, and the
-function `step!(...)` takes the color counts after it stores the intentions of the step and before any
-player leaves, so a player who sells its last share and then leaves in that step still counts. The trait
+function `step!(...)` takes the color counts after it stores the intentions of the step in
+`market.lastorders` and the shown colors of the step in `market.lastcolors`, and before any player leaves,
+so a player who sells its last share and then leaves in that step still counts. The trait
 means are the means, over the social players, of the mean signal, the signal slope, and the Hold share of
 the policy of each player. The mean signal of a base rule is the mean of its signals, the signal slope
 of a base rule is the least-squares slope of its signals against the bin `b`, the Hold share of a base
@@ -448,13 +450,15 @@ function between two runs of `simulate(...)`, to change the mix of the players w
 
 ### Arguments
 - `market::MySocialMarketModel`: the market; the function changes `market.entrymix`.
-- `mix::MyEntryMixModel`: the new entry mix, with the same number of colors and the same number of bins as the market.
+- `mix::MyEntryMixModel`: the new entry mix, with the same number of colors and the same number of bins
+  as the market.
 
 ### Returns
 - `MySocialMarketModel`: the same market, with the new entry mix.
 
 ### Throws
-- `ArgumentError`: the entry mix `mix` has a different number of colors or a different number of bins from the market.
+- `ArgumentError`: the entry mix `mix` has a different number of colors or a different number of bins
+  from the market.
 
 ### Example
 ```julia
@@ -529,23 +533,25 @@ end
 """
     binshares(market::MySocialMarketModel) -> Vector{Float64}
 
-Return the share of the social players at each bin when every social player looks at every trader it follows.
-A social player is a player whose seat has `market.pricesensitive[i] == false`. For the social player in seat
-`i`, the sum `total` is the sum of the values `shown[j]` that the traders showed in the last step, over the
-traders `j` in `market.graph.followed[i]`. Under `ReadIntentions()`, `shown` is `market.lastorders`, and under
-`ReadColors()`, `shown` is `market.lastcolors`. The bin is `neighborhoodbin(total, S ⋅ followed, B, market.rounding)`,
-where `followed` is the number of traders that seat `i` follows, `B = div(market.number_of_bins - 1, 2)`, and the
-largest shown value `S` is `1` under `ReadIntentions()` and `K = div(market.number_of_colors - 1, 2)` under
-`ReadColors()`. The function ignores the attention weights, so a player looks at all the traders it follows, and the
-function draws no random number. Entry `b + B + 1` of the result is the number of social players with bin `b`,
-divided by the number of social players, for the bins `b = -B, ..., B`. When no player is social, all
-`market.number_of_bins` entries are `0.0`. The function does not change the market.
+Return the share of the social players at each bin when every social player looks at every trader it
+follows. A social player is a player whose seat has `market.pricesensitive[i] == false`. For the social
+player in seat `i`, the sum `total` is the sum of the values `shown[j]` that the traders showed in the last
+step, over the traders `j` in `market.graph.followed[i]`. Under `ReadIntentions()`, `shown` is
+`market.lastorders`, and under `ReadColors()`, `shown` is `market.lastcolors`. The bin is
+`neighborhoodbin(total, S ⋅ followed, B, market.rounding)`, where `followed` is the number of traders that
+seat `i` follows, `B = div(market.number_of_bins - 1, 2)`, and the largest shown value `S` is `1` under
+`ReadIntentions()` and `K = div(market.number_of_colors - 1, 2)` under `ReadColors()`. The function ignores
+the attention weights, so a player looks at all the traders it follows, and the function draws no random
+number. Entry `b + B + 1` of the result is the number of social players with bin `b`, divided by the number
+of social players, for the bins `b = -B, ..., B`. When no player is social, all `market.number_of_bins`
+entries are `0.0`. The function does not change the market.
 
 ### Arguments
 - `market::MySocialMarketModel`: the market; the function does not change it.
 
 ### Returns
-- `Vector{Float64}`: the `market.number_of_bins` shares, in the order of the bins `-B` to `B`, which sum to `1.0` when at least one player is social.
+- `Vector{Float64}`: the `market.number_of_bins` shares, in the order of the bins `-B` to `B`, which sum to
+  `1.0` when at least one player is social.
 
 ### Example
 ```julia

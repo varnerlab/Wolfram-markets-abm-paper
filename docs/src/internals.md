@@ -9,7 +9,10 @@ export them. A script reaches a private function with the package name in front 
 `SocialGraphMarkets._enter!(market, 7, 120)`. This page holds the docstring of every private function, so
 that a reader can check each part of a step against the code. The functions are grouped by the file in
 `src/` that defines them, in alphabetical order within each file. The files `src/Queues.jl`,
-`src/Types.jl`, and `src/Files.jl` define no private function.
+`src/Types.jl`, and `src/Files.jl` define no private function. The section on `src/Rules.jl` holds the
+check of the number of bins, `_checkbins(bins)`, and the section on `src/Market.jl` holds the five
+helpers of the fill rules, `_orderlimit(rule, side, price)`, `_tiesplayer(rule)`,
+`_cancelpanicbuys!(market, panic)`, `_drawfills!(market)`, and `_cantrade(rule, market, order, price)`.
 
 ## Builders (`src/Factory.jl`)
 
