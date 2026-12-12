@@ -189,10 +189,10 @@ end
 
 @testset "a player and its order stay together" begin
     # the two fill rules that tie a player to its order, each with an exit rule, and a panic group of seats 1 to 100 in
-    # steps 101 to 120 -
+    # steps 101 to 120. Each case runs with five bins, once with the largest step 1 and once with the largest step 2 -
     panicbuys = 0                                                       # the waiting Buy orders of the panic group at the panic steps
-    for (rule, exitrule) in ((LimitPriceFill(0.002), ExitWhenEmpty()), (ChanceFill(0.3), RandomTurnover(0.01)))
-        market = smallmarket(N = 1024, bins = 5, reading = ReadColors(), rounding = RoundHalfAwayFromZero(), exitrule = exitrule,
+    for (rule, exitrule) in ((LimitPriceFill(0.002), ExitWhenEmpty()), (ChanceFill(0.3), RandomTurnover(0.01))), maxstep in (1, 2)
+        market = smallmarket(N = 1024, bins = 5, maxstep = maxstep, reading = ReadColors(), rounding = RoundHalfAwayFromZero(), exitrule = exitrule,
             fill = rule, mix = (lean = 0.0, conformity = 2.0, hold = 0.0, pricesensitive = 20 / 225))
         panic = falses(1024)
         panic[1:100] .= true

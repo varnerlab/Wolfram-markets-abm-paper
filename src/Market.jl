@@ -367,9 +367,10 @@ from `-K` to `K` and `K = div(market.number_of_colors - 1, 2)`:
    `ReadIntentions()` and to `K` under `ReadColors()`.
 3. The ladder: a player whose order waits in a queue, a seat with `market.waiting[i] == true`, keeps its
    color, `K` or `-K`. Every other player at the Sell end `-K` or the Buy end `K` returns to color `0`. A
-   player at a middle color `s`, from `-K + 1` to `K - 1`, moves by the signal
-   `rulesignal(market.rules[i, s + K], bin, market.number_of_bins)` of the base rule of that player for
-   color `s`.
+   player at a middle color `s`, from `-K + 1` to `K - 1`, moves to the color `clamp(s + signal, -K, K)`,
+   where the signal `_rulesignal(market.rules[i, s + K], bin, market.powers, market.maxstep)` of the base
+   rule of that player for color `s` is a whole number from `-D` to `D`, with the largest step
+   `D = market.maxstep`. A step that would pass an end of the ladder stops at that end.
 4. News: one draw `u = rand(market.newsrng)`. With `ν = market.news`, the chance of news, the color moves
    one step up when `u < ν / 2` and one step down when `ν / 2 ≤ u < ν`, and is then kept inside `-K` to
    `K`. News also moves a player who returns to color `0` from an end. News does not move a player whose
@@ -400,6 +401,10 @@ the entry of that seat in `orders` unchanged. This helper is private to the mark
 ### Returns
 - `nothing`.
 
+### Throws
+- `ArgumentError`: the base rule that a social player at a middle color uses has a rule number outside `0` to
+  `market.powers[end] - 1`, for example a rule number written into `market.rules` for another largest step.
+
 ### Example
 ```julia
 # market comes from build(MySocialMarketModel, ...)
@@ -414,7 +419,8 @@ function _updatesocial!(market::MySocialMarketModel, orders::Vector{Int64}, pani
     N = length(graph.followed) # the number of seats
     K = div(market.number_of_colors - 1, 2) # the colors run from -K to K
     B = div(market.number_of_bins - 1, 2) # the bins run from -B to B
-    bins = market.number_of_bins # the number of bins
+    powers = market.powers # the powers of 2 * maxstep + 1, the weights of the digits of a rule number
+    maxstep = market.maxstep # the largest step D: a signal is a whole number from -D to D
     news = market.news # the chance of news
 
     # the values that the followed traders showed in the last step, and the largest value that one trader can show -
@@ -449,7 +455,7 @@ function _updatesocial!(market::MySocialMarketModel, orders::Vector{Int64}, pani
             bin = neighborhoodbin(total, S * length(followed), B, market.rounding)
 
             # 3. the ladder: a player whose order waits keeps its end color, every other end color returns to 0, and a
-            # middle color s moves by the signal of its base rule -
+            # middle color s moves by the signal of its base rule, stopping at an end of the ladder -
             s = market.colors[i] # the color of the player in seat i at the start of the step
             color = 0 # the new color
             if (market.waiting[i] == true) # an order of the player waits in a queue: the player stays at its end
@@ -457,7 +463,8 @@ function _updatesocial!(market::MySocialMarketModel, orders::Vector{Int64}, pani
             elseif (s == -K || s == K)
                 color = 0
             else
-                color = s + rulesignal(market.rules[i, s + K], bin, bins) # column s + K holds the base rule of color s
+                signal = _rulesignal(market.rules[i, s + K], bin, powers, maxstep) # column s + K holds the base rule of color s
+                color = clamp(s + signal, -K, K) # a step that would pass an end stops at that end
             end
 
             # 4. news: one step up when u < news / 2, one step down when news / 2 ≤ u < news, kept between -K and K.
@@ -1506,12 +1513,12 @@ Hold share, and the resting signal. The mean signal of a base rule is the mean o
 signal slope of a base rule is the least-squares slope of its signals against the bin `b`, the Hold
 share of a base rule is the share of its signals that are Hold, and the resting signal of a base rule
 is its signal at bin `0`. Each trait of the policy is the mean, over the base rules in row `i` of
-`market.rules`, of the trait that `ruletraits(rule, market.number_of_bins)` returns for each base rule, the
-same mean that `policytraits(...)` takes over the base rules of a policy. The function reads the traits of
-each base rule from its rule number, which does not allocate. A price-sensitive player has base rules too,
-which a step does not use, and the function returns their traits. The leaver log of `step!(...)` and the
-record of `simulate(...)` both take the traits of a seat from this helper, which is private to the market
-code.
+`market.rules`, of the trait that `ruletraits(rule, market.number_of_bins, market.maxstep)` returns for each
+base rule, the same mean that `policytraits(...)` takes over the base rules of a policy. The function reads
+the traits of each base rule from its rule number, which does not allocate. A price-sensitive player has
+base rules too, which a step does not use, and the function returns their traits. The leaver log of
+`step!(...)` and the record of `simulate(...)` both take the traits of a seat from this helper, which is
+private to the market code.
 
 ### Arguments
 - `market::MySocialMarketModel`: the market; the function does not change it.
@@ -1539,7 +1546,7 @@ function _seattraits(market::MySocialMarketModel, i::Int64)::NamedTuple
 
     # add up the traits of the base rules in row i, each read from its rule number -
     for c in 1:number
-        traits = ruletraits(market.rules[i, c], market.number_of_bins)
+        traits = ruletraits(market.rules[i, c], market.number_of_bins, market.maxstep)
         meansignal += traits.meansignal
         slope += traits.slope
         holdshare += traits.holdshare

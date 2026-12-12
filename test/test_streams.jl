@@ -24,7 +24,7 @@ end
     market = smallmarket()
     before = streams(market)
     for q in (0.0, 1.0)                                                # a social player, then a price-sensitive player
-        setentrymix!(market, build(MyEntryMixModel, (colors = 5, bins = 9, lean = 0.0, conformity = 0.0, hold = 0.0, pricesensitive = q)))
+        setentrymix!(market, build(MyEntryMixModel, (colors = 5, bins = 9, maxstep = 1, lean = 0.0, conformity = 0.0, hold = 0.0, pricesensitive = q)))
         SocialGraphMarkets._enter!(market, 9, 77)
         @test market.pricesensitive[9] == (q == 1.0)
         reference = Xoshiro((UInt128(market.entryseed) << 64) + (UInt128(9) << 32) + UInt128(77))

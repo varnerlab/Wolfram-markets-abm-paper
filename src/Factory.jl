@@ -19,33 +19,39 @@
     build(modeltype::Type{MyTraderPolicyModel}, data::NamedTuple) -> MyTraderPolicyModel
 
 Build the policy of a trader from a base rule for each middle color, and fill the table of next
-colors with the ladder. The colors run from `-K` to `K`, with `K = div(colors - 1, 2)`. A trader
-with a middle color `s` moves one color up on a Buy signal (`1`), stays on a Hold signal (`0`), and
-moves one color down on a Sell signal (`-1`): its next color is `s` plus the signal. The bins run from
-`-B` to `B`, with `B = div(bins - 1, 2)`. The signal for bin `b` is the base-3 digit of the rule
-number `rules[s]` at position `b + B`, minus one. A trader at the Buy end `K` or the Sell end `-K`
-returns to color `0`, and the table holds `0` for both ends. In a market with the fill rule
-`LimitPriceFill(tolerance)` or `ChanceFill(chance)`, a trader whose order waits in a queue stays at its
-end instead, unless a forced panic moves it to the Sell end (`AbstractFillRule`).
+colors with the ladder. The colors run from `-K` to `K`, with `K = div(colors - 1, 2)`. A signal is a
+whole number from `-D` to `D`, where `D` is the largest step, the setting `maxstep`: a positive signal is
+a Buy signal, a negative signal is a Sell signal, and the signal `0` is the Hold signal. A trader with a
+middle color `s` moves by the signal, to the color `clamp(s + signal, -K, K)`, so a step that would pass an
+end of the ladder stops at that end. The bins run from `-B` to `B`, with `B = div(bins - 1, 2)`. The
+signal for bin `b` is the digit of the rule number `rules[s]` in base `2D + 1` at the power `b + B`, minus
+`D`. A trader at the Buy end `K` or the Sell end `-K` returns to color `0`, and the table holds `0` for
+both ends. In a market with the fill rule `LimitPriceFill(tolerance)` or `ChanceFill(chance)`, a trader
+whose order waits in a queue stays at its end instead, unless a forced panic moves it to the Sell end
+(`AbstractFillRule`).
 
 ### Arguments
 - `modeltype::Type{MyTraderPolicyModel}`: the type of model to build.
 - `data::NamedTuple`: the settings, with the fields
     - `colors::Int64`: the number of colors, an odd number at least `3`.
-    - `bins::Int64`: the number of bins, an odd number from `3` to `39`.
+    - `bins::Int64`: the number of bins, an odd number at least `3`, with `(2 ⋅ maxstep + 1)^bins` at most
+      `2^63 - 1`: at most `39` bins for `maxstep = 1` and `27` bins for `maxstep = 2`.
+    - `maxstep::Int64`: the largest step `D`, a whole number from `1` to `colors - 2`, which is `2K - 1`,
+      the distance from the lowest middle color `-K + 1` to the Buy end `K`.
     - `rules::Dict{Int64, Int64}`: middle color `s` => the rule number of its base rule, from `0` to
-      `3^bins - 1`, for every middle color `-K + 1` to `K - 1` and no other color.
+      `(2 ⋅ maxstep + 1)^bins - 1`, for every middle color `-K + 1` to `K - 1` and no other color.
 
 ### Returns
-- `MyTraderPolicyModel`: a policy with its `colors`, `bins`, `rules`, and `table` set.
+- `MyTraderPolicyModel`: a policy with its `colors`, `bins`, `maxstep`, `rules`, and `table` set.
 
 ### Throws
-- `ArgumentError`: `colors` is even or less than `3`, `bins` is not an odd number from `3` to `39`, `rules`
-  does not have exactly the middle colors as its keys, or a rule number is outside `0` to `3^bins - 1`.
+- `ArgumentError`: `colors` is even or less than `3`, `maxstep` is outside `1` to `colors - 2`, `bins` is
+  even or less than `3`, `(2 ⋅ maxstep + 1)^bins` does not fit in an `Int64`, `rules` does not have exactly
+  the middle colors as its keys, or a rule number is outside `0` to `(2 ⋅ maxstep + 1)^bins - 1`.
 
 ### Example
 ```julia
-policy = build(MyTraderPolicyModel, (colors = 5, bins = 9, rules = Dict(-1 => 6426, 0 => 6426, 1 => 6426)));
+policy = build(MyTraderPolicyModel, (colors = 5, bins = 9, maxstep = 1, rules = Dict(-1 => 6426, 0 => 6426, 1 => 6426)));
 ```
 """
 function build(modeltype::Type{MyTraderPolicyModel}, data::NamedTuple)::MyTraderPolicyModel
@@ -53,6 +59,7 @@ function build(modeltype::Type{MyTraderPolicyModel}, data::NamedTuple)::MyTrader
     # initialize -
     colors = data.colors # the number of colors
     bins = data.bins # the number of bins
+    maxstep = data.maxstep # the largest step D
     rules = Dict{Int64, Int64}(data.rules) # middle color => the rule number of its base rule
 
     # check the number of colors: a Buy end, a Sell end, and a color 0 halfway between them -
@@ -61,8 +68,14 @@ function build(modeltype::Type{MyTraderPolicyModel}, data::NamedTuple)::MyTrader
     end
     K = div(colors - 1, 2) # the colors run from -K, the Sell end, to K, the Buy end
 
-    # check the number of bins: an odd number, so that the bins run from -B to B -
-    _checkbins(bins)
+    # check the largest step: from 1 to 2K - 1, the distance from the lowest middle color to the Buy end -
+    if (maxstep < 1 || maxstep > colors - 2)
+        throw(ArgumentError("maxstep must be from 1 to colors - 2 = $(colors - 2), but it is $(maxstep)"))
+    end
+
+    # check the number of bins: an odd number, so that the bins run from -B to B, and few enough that every rule
+    # number fits in an Int64 -
+    _checkbins(bins, maxstep)
     B = div(bins - 1, 2) # the bins run from -B to B
 
     # check that there is one base rule for each middle color, and none for the ends -
@@ -70,10 +83,11 @@ function build(modeltype::Type{MyTraderPolicyModel}, data::NamedTuple)::MyTrader
         throw(ArgumentError("rules needs one base rule for each middle color $(-K + 1) to $(K - 1), and no other color"))
     end
 
-    # check that each rule number has one base-3 digit for each bin -
+    # check that each rule number has one digit in base 2 * maxstep + 1 for each bin -
+    base = 2 * maxstep + 1 # the base of the digits of a rule number
     for s in (-K + 1):(K - 1)
-        if (rules[s] < 0 || rules[s] >= 3 * _POWERS[bins])
-            throw(ArgumentError("the base rule of color $(s) must be between 0 and 3^$(bins) - 1"))
+        if (rules[s] < 0 || rules[s] >= base^bins)
+            throw(ArgumentError("the base rule of color $(s) must be between 0 and $(base)^$(bins) - 1"))
         end
     end
 
@@ -86,7 +100,8 @@ function build(modeltype::Type{MyTraderPolicyModel}, data::NamedTuple)::MyTrader
                 # an end: back to color 0, unless an order of the trader waits in a queue of the market -
                 table[s + K + 1, b + B + 1] = 0
             else
-                table[s + K + 1, b + B + 1] = s + rulesignal(rules[s], b, bins) # the color moves by the signal
+                # the color moves by the signal, and a step that would pass an end stops at that end -
+                table[s + K + 1, b + B + 1] = clamp(s + rulesignal(rules[s], b, bins, maxstep), -K, K)
             end
         end
     end
@@ -95,6 +110,7 @@ function build(modeltype::Type{MyTraderPolicyModel}, data::NamedTuple)::MyTrader
     model = MyTraderPolicyModel() # an empty policy
     model.colors = colors # the number of colors
     model.bins = bins # the number of bins
+    model.maxstep = maxstep # the largest step
     model.rules = rules # the base rule of each middle color
     model.table = table # the next color from the policy and the ladder
 
@@ -177,18 +193,22 @@ end
 """
     build(modeltype::Type{MyEntryMixModel}, data::NamedTuple) -> MyEntryMixModel
 
-Build the entry mix, the distribution from which a new trader draws its base rules. For middle
+Build the entry mix, the distribution from which a new trader draws its base rules. A signal is a
+whole number `a` from `-D` to `D`, where `D` is the largest step, the setting `maxstep`. For middle
 color `s` and bin `b`, with the bins running from `-B` to `B` and `B = div(bins - 1, 2)`, the chance
-of signal `a` is `exp(h_s ⋅ a + J_s ⋅ (b / B) ⋅ a - μ_s ⋅ |a|)` divided by the sum of that expression
-over the three signals, where `h_s`, `J_s`, and `μ_s` are the lean, the conformity, and the Hold
-preference of color `s`. The largest exponent is subtracted before `exp`, so that large settings
+of signal `a` is `exp(h_s ⋅ (a / D) + J_s ⋅ (b / B) ⋅ (a / D) - μ_s ⋅ (|a| / D))` divided by the sum of
+that expression over the `2D + 1` signals, where `h_s`, `J_s`, and `μ_s` are the lean, the conformity,
+and the Hold preference of color `s`. With `h_s = J_s = μ_s = 0`, each signal has the chance
+`1 / (2D + 1)` at every bin. The largest exponent is subtracted before `exp`, so that large settings
 cannot overflow.
 
 ### Arguments
 - `modeltype::Type{MyEntryMixModel}`: the type of model to build.
 - `data::NamedTuple`: the settings, with the fields
     - `colors::Int64`: the number of colors, an odd number at least `3`.
-    - `bins::Int64`: the number of bins, an odd number from `3` to `39`.
+    - `bins::Int64`: the number of bins, an odd number at least `3`, with `(2 ⋅ maxstep + 1)^bins` at most
+      `2^63 - 1`: at most `39` bins for `maxstep = 1` and `27` bins for `maxstep = 2`.
+    - `maxstep::Int64`: the largest step `D`, a whole number from `1` to `colors - 2`.
     - `lean`: the lean `h_s`, either one real number that every middle color uses, for example `0` or
       `0.2`, or a `Dict` with `Int64` keys and real values, with one number for each middle color.
       The builder stores every number as a `Float64`.
@@ -197,18 +217,18 @@ cannot overflow.
     - `pricesensitive::Float64`: the chance, from `0` to `1`, that a new trader is price-sensitive.
 
 ### Returns
-- `MyEntryMixModel`: a mix with its `colors`, `bins`, `lean`, `conformity`, `hold`, `pricesensitive`, and
-  `chances` set.
+- `MyEntryMixModel`: a mix with its `colors`, `bins`, `maxstep`, `lean`, `conformity`, `hold`,
+  `pricesensitive`, and `chances` set.
 
 ### Throws
-- `ArgumentError`: `colors` is even or less than `3`, `bins` is not an odd number from `3` to `39`, a
-  `Dict` setting does not have exactly the middle colors as its keys, a lean, conformity, or Hold
-  preference is not finite (`NaN`, `Inf`, or `-Inf`), or `pricesensitive` is not a number from `0` to `1`
-  (for example `NaN` or `1.5`).
+- `ArgumentError`: `colors` is even or less than `3`, `maxstep` is outside `1` to `colors - 2`, `bins` is
+  even or less than `3`, `(2 ⋅ maxstep + 1)^bins` does not fit in an `Int64`, a `Dict` setting does not
+  have exactly the middle colors as its keys, a lean, conformity, or Hold preference is not finite (`NaN`,
+  `Inf`, or `-Inf`), or `pricesensitive` is not a number from `0` to `1` (for example `NaN` or `1.5`).
 
 ### Example
 ```julia
-mix = build(MyEntryMixModel, (colors = 5, bins = 9, lean = Dict(-1 => -0.2, 0 => 0.0, 1 => 0.2),
+mix = build(MyEntryMixModel, (colors = 5, bins = 9, maxstep = 1, lean = Dict(-1 => -0.2, 0 => 0.0, 1 => 0.2),
     conformity = 0.0, hold = 0.0, pricesensitive = 0.0));
 ```
 """
@@ -217,13 +237,17 @@ function build(modeltype::Type{MyEntryMixModel}, data::NamedTuple)::MyEntryMixMo
     # initialize -
     colors = data.colors # the number of colors
     bins = data.bins # the number of bins
+    maxstep = data.maxstep # the largest step D
     pricesensitive = Float64(data.pricesensitive) # the chance that a new trader is price-sensitive
 
-    # check the number of colors, the number of bins, and the chance -
+    # check the number of colors, the largest step, the number of bins, and the chance -
     if (colors < 3 || iseven(colors))
         throw(ArgumentError("colors must be an odd number, at least 3"))
     end
-    _checkbins(bins)
+    if (maxstep < 1 || maxstep > colors - 2) # from 1 to 2K - 1, the distance from the lowest middle color to the Buy end
+        throw(ArgumentError("maxstep must be from 1 to colors - 2 = $(colors - 2), but it is $(maxstep)"))
+    end
+    _checkbins(bins, maxstep)
     if ((0.0 <= pricesensitive && pricesensitive <= 1.0) == false) # a chance from 0 to 1; NaN fails too
         throw(ArgumentError("pricesensitive must be between 0 and 1, but it is $(pricesensitive)"))
     end
@@ -244,28 +268,29 @@ function build(modeltype::Type{MyEntryMixModel}, data::NamedTuple)::MyEntryMixMo
         end
     end
 
-    # fill the chances: middle color s + K, bin b + B + 1, signal a + 2 -
-    chances = zeros(Float64, colors - 2, bins, 3)
-    exponents = zeros(Float64, 3) # the exponent of each of the three signals
+    # fill the chances: middle color s + K, bin b + B + 1, signal a + maxstep + 1 -
+    chances = zeros(Float64, colors - 2, bins, 2 * maxstep + 1)
+    exponents = zeros(Float64, 2 * maxstep + 1) # the exponent of each of the 2 * maxstep + 1 signals
     for s in (-K + 1):(K - 1)
         for b in (-B):B
 
-            # the exponent of each signal a = -1, 0, 1 -
-            for a in -1:1
-                exponents[a + 2] = lean[s] * a + conformity[s] * (b / B) * a - hold[s] * abs(a)
+            # the exponent of each signal a = -maxstep, ..., maxstep; each setting multiplies a / maxstep or
+            # |a| / maxstep, which runs from -1 to 1 -
+            for a in (-maxstep):maxstep
+                exponents[a + maxstep + 1] = lean[s] * (a / maxstep) + conformity[s] * (b / B) * (a / maxstep) - hold[s] * (abs(a) / maxstep)
             end
 
             # subtract the largest exponent, so that exp cannot overflow -
             largest = maximum(exponents)
             total = 0.0
-            for a in -1:1
-                chances[s + K, b + B + 1, a + 2] = exp(exponents[a + 2] - largest)
-                total += chances[s + K, b + B + 1, a + 2]
+            for a in (-maxstep):maxstep
+                chances[s + K, b + B + 1, a + maxstep + 1] = exp(exponents[a + maxstep + 1] - largest)
+                total += chances[s + K, b + B + 1, a + maxstep + 1]
             end
 
-            # divide by the sum, so that the three chances add up to 1 -
-            for a in -1:1
-                chances[s + K, b + B + 1, a + 2] = chances[s + K, b + B + 1, a + 2] / total
+            # divide by the sum, so that the chances of the 2 * maxstep + 1 signals add up to 1 -
+            for a in (-maxstep):maxstep
+                chances[s + K, b + B + 1, a + maxstep + 1] = chances[s + K, b + B + 1, a + maxstep + 1] / total
             end
         end
     end
@@ -274,6 +299,7 @@ function build(modeltype::Type{MyEntryMixModel}, data::NamedTuple)::MyEntryMixMo
     model = MyEntryMixModel() # an empty mix
     model.colors = colors # the number of colors
     model.bins = bins # the number of bins
+    model.maxstep = maxstep # the largest step
     model.lean = lean # the lean of each middle color
     model.conformity = conformity # the conformity of each middle color
     model.hold = hold # the Hold preference of each middle color
@@ -446,8 +472,10 @@ numbers from it, each with `rand(master, UInt64)`, in this order: the seeds of t
 `attentionrng`, `newsrng`, `pricerng`, and `orderrng`, the entry seed `entryseed`, the seed of the random
 stream `turnoverrng`, and the seed of the fill stream `fillrng`. The entry stream `entryrng` needs no seed of
 its own, because `_enter!(...)` reseeds it from the entry seed, the seat, and the step before every entry.
-The graph was built from its own seed, and the market builder does not change the graph. The builder then
-puts a new player in each seat, in seat order, at step `0`.
+The graph was built from its own seed, and the market builder does not change the graph. The builder stores
+the powers of `2 ⋅ maxstep + 1` that `_rulepowers(bins, maxstep)` returns in the field `powers`, so that a
+step reads the signal of a base rule without computing a power. The builder then puts a new player in each
+seat, in seat order, at step `0`.
 Each new player draws whether it is price-sensitive and its base rules from the entry mix, and its
 averaging window and its band width from the ranges `windows` and `bands`. Each new player starts at color
 `0` with a Hold intention, the starting cash and shares, and no order in a queue. The moving average `P̄` of
@@ -461,10 +489,13 @@ the price from `P̄`, starts at `0.01 ⋅ P`.
     - `dealer::MyDealerModel`: the dealer, built for as many traders as the graph has seats. The market
       keeps its own copy of the dealer and changes only that copy, so two markets built from one dealer do
       not share it, and the dealer itself does not change.
-    - `entrymix::MyEntryMixModel`: the entry mix, with the same number of colors and the same number of
-      bins as the market.
+    - `entrymix::MyEntryMixModel`: the entry mix, with the same number of colors, the same number of bins,
+      and the same largest step as the market.
     - `colors::Int64`: the number of colors, an odd number at least `3`.
-    - `bins::Int64`: the number of bins, an odd number from `3` to `39`.
+    - `bins::Int64`: the number of bins, an odd number at least `3`, with `(2 ⋅ maxstep + 1)^bins` at most
+      `2^63 - 1`: at most `39` bins for `maxstep = 1` and `27` bins for `maxstep = 2`.
+    - `maxstep::Int64`: the largest step `D`, a whole number from `1` to `colors - 2`: a signal of a base
+      rule is a whole number from `-D` to `D`.
     - `news::Float64`: the chance of a random move of one color, from `0` to `1`.
     - `patience::Int64`: the steps an order waits before it is canceled, at least `1`.
     - `activity::Float64`: the chance that a price-sensitive player acts in a step, from `0` to `1`.
@@ -490,8 +521,9 @@ the price from `P̄`, starts at `0.01 ⋅ P`.
 - `MySocialMarketModel`: a market with a player in every seat, two empty queues, and `steps = 0`.
 
 ### Throws
-- `ArgumentError`: `colors` is even or less than `3`, `bins` is not an odd number from `3` to `39`, the
-  entry mix has a different number of colors or a different number of bins, `news`, `activity`, or the
+- `ArgumentError`: `colors` is even or less than `3`, `maxstep` is outside `1` to `colors - 2`, `bins` is
+  even or less than `3`, `(2 ⋅ maxstep + 1)^bins` does not fit in an `Int64`, the entry mix has a different
+  number of colors, a different number of bins, or a different largest step, `news`, `activity`, or the
   chance of a `RandomTurnover` exit rule is not a number from `0` to `1`
   (for example `NaN` or `1.5`), the dealer was built for a number of traders other than the number of
   seats, `patience` is not a finite number at least `1`, `windows` does not satisfy
@@ -506,12 +538,12 @@ graph = build(MySocialGraphModel, (kind = PreferentialSocialGraph(), number_of_t
     mean_followed = 4, attention = (0.5, 1.0), rewire = 0.1, seed = 1));
 dealer = build(MyDealerModel, (price = 100.0, depth = 5.0, number_of_traders = 1024,
     limit_per_trader = 10 / 225));
-mix = build(MyEntryMixModel, (colors = 5, bins = 9, lean = 0.0, conformity = 0.0, hold = 0.0,
+mix = build(MyEntryMixModel, (colors = 5, bins = 9, maxstep = 1, lean = 0.0, conformity = 0.0, hold = 0.0,
     pricesensitive = 20 / 225));
 market = build(MySocialMarketModel, (graph = graph, dealer = dealer, entrymix = mix, colors = 5, bins = 9,
-    news = 0.01, patience = 5, activity = 0.1, windows = (10.0, 40.0), bands = (1.0, 2.0), cash = 1000.0,
-    holdings = 10, exitrule = NoExit(), rounding = RoundHalfTowardZero(), reading = ReadIntentions(),
-    fill = FillAtAnyPrice(), seed = 1)); # a closed market in which every order can trade at any price
+    maxstep = 1, news = 0.01, patience = 5, activity = 0.1, windows = (10.0, 40.0), bands = (1.0, 2.0),
+    cash = 1000.0, holdings = 10, exitrule = NoExit(), rounding = RoundHalfTowardZero(),
+    reading = ReadIntentions(), fill = FillAtAnyPrice(), seed = 1)); # a closed market in which every order can trade at any price
 ```
 """
 function build(modeltype::Type{MySocialMarketModel}, data::NamedTuple)::MySocialMarketModel
@@ -521,6 +553,7 @@ function build(modeltype::Type{MySocialMarketModel}, data::NamedTuple)::MySocial
     N = length(graph.followed) # the number of seats, one for each trader of the graph
     colors = data.colors # the number of colors
     bins = data.bins # the number of bins
+    maxstep = data.maxstep # the largest step D
     exitrule = data.exitrule # how players leave
     fillrule = data.fill # when an order can trade
 
@@ -529,15 +562,24 @@ function build(modeltype::Type{MySocialMarketModel}, data::NamedTuple)::MySocial
         throw(ArgumentError("colors must be an odd number, at least 3"))
     end
 
-    # check the number of bins: an odd number, so that the bins run from -B to B -
-    _checkbins(bins)
+    # check the largest step: from 1 to 2K - 1, the distance from the lowest middle color to the Buy end -
+    if (maxstep < 1 || maxstep > colors - 2)
+        throw(ArgumentError("maxstep must be from 1 to colors - 2 = $(colors - 2), but it is $(maxstep)"))
+    end
 
-    # check that the entry mix draws base rules for the middle colors and the bins of this market -
+    # check the number of bins: an odd number, so that the bins run from -B to B, and few enough that every rule
+    # number fits in an Int64 -
+    _checkbins(bins, maxstep)
+
+    # check that the entry mix draws base rules for the middle colors, the bins, and the largest step of this market -
     if (data.entrymix.colors != colors)
         throw(ArgumentError("the entry mix has $(data.entrymix.colors) colors, but the market has $(colors)"))
     end
     if (data.entrymix.bins != bins)
         throw(ArgumentError("the entry mix has $(data.entrymix.bins) bins, but the market has $(bins)"))
+    end
+    if (data.entrymix.maxstep != maxstep)
+        throw(ArgumentError("the entry mix has the largest step $(data.entrymix.maxstep), but the market has the largest step $(maxstep)"))
     end
 
     # check the chances: news, activity, and the chance of random turnover; NaN fails the first two checks too -
@@ -611,6 +653,8 @@ function build(modeltype::Type{MySocialMarketModel}, data::NamedTuple)::MySocial
     model.dealer = dealer # the market's own copy of the dealer
     model.number_of_colors = colors # the number of colors
     model.number_of_bins = bins # the number of bins
+    model.maxstep = maxstep # the largest step
+    model.powers = _rulepowers(bins, maxstep) # the powers of 2 * maxstep + 1, the weights of the digits of a rule number
     model.reading = data.reading # what a social player reads from the traders it follows
     model.rules = zeros(Int64, N, colors - 2) # one row per seat, one column per middle color
     model.pricesensitive = fill(false, N) # whether the player in each seat is price-sensitive

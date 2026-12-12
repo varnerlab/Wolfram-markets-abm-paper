@@ -56,7 +56,8 @@ end
     buildmarket(graph::MySocialGraphModel, N::Int64) -> MySocialMarketModel
 
 Build the open market on the social graph with the L16a settings: a dealer with price `100.0` and depth `5.0`,
-five colors, price-sensitive entry chance `20 / 225`, and players who leave when their cash and shares run out.
+five colors, nine bins, the largest step `1`, price-sensitive entry chance `20 / 225`, and players who leave when
+their cash and shares run out.
 
 ### Arguments
 - `graph::MySocialGraphModel`: the social graph.
@@ -74,13 +75,13 @@ market = buildmarket(result.graph, 4096);
 function buildmarket(graph::MySocialGraphModel, N::Int64)::MySocialMarketModel
 
     # the entry mix: uniform entry, with the lean, the conformity, and the Hold preference at 0, and the price-sensitive chance -
-    mix = build(MyEntryMixModel, (colors = 5, bins = 9, lean = 0.0, conformity = 0.0, hold = 0.0, pricesensitive = 20 / 225))
+    mix = build(MyEntryMixModel, (colors = 5, bins = 9, maxstep = 1, lean = 0.0, conformity = 0.0, hold = 0.0, pricesensitive = 20 / 225))
 
     # the dealer, with a limit per trader that scales with the number of traders -
     dealer = build(MyDealerModel, (price = 100.0, depth = 5.0, number_of_traders = N, limit_per_trader = 10 / 225))
 
     # the market -
-    return build(MySocialMarketModel, (graph = graph, dealer = dealer, entrymix = mix, colors = 5, bins = 9, news = 0.01, patience = 5,
+    return build(MySocialMarketModel, (graph = graph, dealer = dealer, entrymix = mix, colors = 5, bins = 9, maxstep = 1, news = 0.01, patience = 5,
         activity = 0.1, windows = (10.0, 40.0), bands = (1.0, 2.0), cash = 1000.0, holdings = 10, exitrule = ExitWhenEmpty(),
         rounding = RoundHalfTowardZero(), reading = ReadIntentions(), fill = FillAtAnyPrice(), seed = 1))
 end

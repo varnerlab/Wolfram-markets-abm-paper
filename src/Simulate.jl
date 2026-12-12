@@ -514,31 +514,34 @@ function between two runs of `simulate(...)`, to change the mix of the players w
 
 ### Arguments
 - `market::MySocialMarketModel`: the market; the function changes `market.entrymix`.
-- `mix::MyEntryMixModel`: the new entry mix, with the same number of colors and the same number of bins
-  as the market.
+- `mix::MyEntryMixModel`: the new entry mix, with the same number of colors, the same number of bins, and
+  the same largest step `maxstep` as the market.
 
 ### Returns
 - `MySocialMarketModel`: the same market, with the new entry mix.
 
 ### Throws
-- `ArgumentError`: the entry mix `mix` has a different number of colors or a different number of bins
-  from the market.
+- `ArgumentError`: the entry mix `mix` has a different number of colors, a different number of bins, or a
+  different largest step from the market.
 
 ### Example
 ```julia
-# market comes from build(MySocialMarketModel, ...) with 5 colors, 9 bins, and an open exit rule
-mix = build(MyEntryMixModel, (colors = 5, bins = 9, lean = -1.0, conformity = 0.0, hold = 0.0, pricesensitive = 0.0));
+# market comes from build(MySocialMarketModel, ...) with 5 colors, 9 bins, the largest step 1, and an open exit rule
+mix = build(MyEntryMixModel, (colors = 5, bins = 9, maxstep = 1, lean = -1.0, conformity = 0.0, hold = 0.0, pricesensitive = 0.0));
 setentrymix!(market, mix);   # the players who enter from now on draw base rules with the lean h_s = -1, which favors Sell
 ```
 """
 function setentrymix!(market::MySocialMarketModel, mix::MyEntryMixModel)::MySocialMarketModel
 
-    # check that the mix draws base rules for the middle colors and the bins of this market -
+    # check that the mix draws base rules for the middle colors, the bins, and the largest step of this market -
     if (mix.colors != market.number_of_colors)
         throw(ArgumentError("the entry mix has $(mix.colors) colors, but the market has $(market.number_of_colors)"))
     end
     if (mix.bins != market.number_of_bins)
         throw(ArgumentError("the entry mix has $(mix.bins) bins, but the market has $(market.number_of_bins)"))
+    end
+    if (mix.maxstep != market.maxstep)
+        throw(ArgumentError("the entry mix has the largest step $(mix.maxstep), but the market has the largest step $(market.maxstep)"))
     end
 
     # replace the entry mix -
@@ -677,7 +680,8 @@ end
 
 Return the policy of the player in seat `i`, built from row `i` of `market.rules`. With the colors running
 from `-K` to `K` and `K = div(market.number_of_colors - 1, 2)`, the base rule of the policy for middle color
-`s` is the rule number `market.rules[i, s + K]`. A price-sensitive player has base rules too, which a step
+`s` is the rule number `market.rules[i, s + K]`. The policy has the number of colors, the number of bins, and
+the largest step `market.maxstep` of the market. A price-sensitive player has base rules too, which a step
 does not use, and the function returns them as a policy. The policy is a new object: a change to the policy
 does not change the market.
 
@@ -713,6 +717,6 @@ function traderpolicy(market::MySocialMarketModel, i::Int64)::MyTraderPolicyMode
         rules[s] = market.rules[i, s + K]
     end
 
-    # build the policy from the base rules -
-    return build(MyTraderPolicyModel, (colors = market.number_of_colors, bins = market.number_of_bins, rules = rules))
+    # build the policy from the base rules, with the colors, the bins, and the largest step of the market -
+    return build(MyTraderPolicyModel, (colors = market.number_of_colors, bins = market.number_of_bins, maxstep = market.maxstep, rules = rules))
 end

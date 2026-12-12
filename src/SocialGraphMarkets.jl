@@ -23,7 +23,7 @@ using JLD2 # reads and writes .jld2 files, a Julia data format for snapshots
 # load my codes - order matters: a file that defines a type comes before the files that use it -
 include("Queues.jl"); # MyQueue, the first-in-first-out queue of orders
 include("Types.jl"); # the policy, entry-mix, social-graph, order, dealer, and market types, the tag types, and the fill rules
-include("Factory.jl"); # the build(...) methods; they use rulesignal, _checkbins, and _POWERS (Rules.jl) and _enter! (Market.jl) only when they run
+include("Factory.jl"); # the build(...) methods; they use rulesignal, _checkbins, and _rulepowers (Rules.jl) and _enter! (Market.jl) only when they run
 include("Rules.jl"); # rule numbers, the callable policy, policytraits, drawrule, and drawpolicy
 include("Graphs.jl"); # the four social-graph kinds, followercounts, mostfollowed, and groupfollowers
 include("Market.jl"); # dealerprice, the entry of a new player, the bin, the intentions, the orders and the fill rules, leaving, and step!
@@ -32,10 +32,10 @@ include("Files.jl"); # saverun, loadrun, savegraph, and loadgraph
 
 # export the public names -
 export MyQueue; # a first-in-first-out queue that holds items of type T
-export rulesignals; # the signals of a base rule, from its rule number and the number of bins
-export rulenumber; # the rule number of a vector of signals
-export rulesignal; # one signal of a base rule, read from one base-3 digit of its rule number
-export ruletraits; # the mean signal, signal slope, Hold share, and resting signal of a base rule
+export rulesignals; # the signals of a base rule, from its rule number, the number of bins, and the largest step
+export rulenumber; # the rule number of a vector of signals, for a largest step
+export rulesignal; # one signal of a base rule, read from one digit of its rule number in base 2 ⋅ maxstep + 1
+export ruletraits; # the mean signal, signal slope, Hold share, and resting signal of a base rule, for a largest step
 export MyTraderPolicyModel; # the policy of a trader: one base rule for each middle color
 export MyEntryMixModel; # the distribution from which a new trader draws its base rules
 export build; # builds a model from a type and a NamedTuple of settings

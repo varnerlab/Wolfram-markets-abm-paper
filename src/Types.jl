@@ -31,10 +31,13 @@
 
 The policy of a trader in the social-graph market. Each trader has a color from `-K`, the Sell end, to
 `K`, the Buy end, with `K = div(colors - 1, 2)`. In each step, the trader reads a bin from `-B` to `B` from
-the traders it follows, with `B = div(bins - 1, 2)`, and the policy gives a signal, Buy (`1`), Hold (`0`),
-or Sell (`-1`), from the trader's own middle color and that bin. The policy stores one base rule for each
-middle color `-K + 1` to `K - 1`: the base-3 digit of the rule number at position `b + B`, minus one, is
-the signal for bin `b`. The ladder then adds the signal to the color, and a trader at either end returns
+the traders it follows, with `B = div(bins - 1, 2)`, and the policy gives a signal from the trader's own
+middle color and that bin. A signal is a whole number from `-D` to `D`, where `D` is the largest step, the
+setting `maxstep`: a positive signal is a Buy signal, a negative signal is a Sell signal, the signal `0` is
+the Hold signal, and the size of the signal is the number of colors that the trader moves. The policy
+stores one base rule for each middle color `-K + 1` to `K - 1`: the digit of the rule number in base
+`2D + 1` at the power `b + B`, minus `D`, is the signal for bin `b`. The ladder then adds the signal to the
+color, and a step that would pass an end of the ladder stops at that end. A trader at either end returns
 to the middle color `0`, except in a market with the fill rule `LimitPriceFill(tolerance)` or
 `ChanceFill(chance)`, where a trader whose order waits in a queue stays at its end unless a forced panic
 moves it to the Sell end (`AbstractFillRule`).
@@ -42,15 +45,17 @@ Call an instance `policy` like a function, `policy(s, b)`, to get the signal for
 
 ### Fields
 - `colors::Int64`: the number of colors, an odd number at least `3`.
-- `bins::Int64`: the number of bins, an odd number from `3` to `39`.
+- `bins::Int64`: the number of bins, an odd number at least `3`, with `(2 ⋅ maxstep + 1)^bins` at most
+  `2^63 - 1`: at most `39` bins for `maxstep = 1` and `27` bins for `maxstep = 2`.
+- `maxstep::Int64`: the largest step `D`, a whole number from `1` to `colors - 2`, which is `2K - 1`.
 - `rules::Dict{Int64, Int64}`: middle color `s` => the rule number of the base rule that gives its
-  signals, from `0` to `3^bins - 1`.
+  signals, from `0` to `(2 ⋅ maxstep + 1)^bins - 1`.
 - `table::Matrix{Int64}`: the next color from the policy and the ladder, of size `colors × bins`. Row
   `s + K + 1` holds own color `s`, and column `b + B + 1` holds bin `b`. The table is filled when the
   policy is built, so build a new policy to change a base rule.
 
 ### How to create one
-Call `build(MyTraderPolicyModel, (colors = 5, bins = 9, rules = Dict(-1 => 6426, 0 => 6426, 1 => 6426)))`,
+Call `build(MyTraderPolicyModel, (colors = 5, bins = 9, maxstep = 1, rules = Dict(-1 => 6426, 0 => 6426, 1 => 6426)))`,
 defined in Factory.jl.
 """
 mutable struct MyTraderPolicyModel
@@ -58,6 +63,7 @@ mutable struct MyTraderPolicyModel
     # data -
     colors::Int64 # the number of colors
     bins::Int64 # the number of bins
+    maxstep::Int64 # the largest step D: a signal is a whole number from -D to D
     rules::Dict{Int64, Int64} # middle color => the rule number of its base rule
     table::Matrix{Int64} # the next color from the policy and the ladder: own color (row) and bin (column)
 
@@ -68,26 +74,32 @@ end
 """
     mutable struct MyEntryMixModel
 
-The distribution from which a new trader draws its base rules. For middle color `s` and bin `b`, with
-the bins running from `-B` to `B` and `B = div(bins - 1, 2)`, the chance of signal `a` is proportional to
-`exp(h_s ⋅ a + J_s ⋅ (b / B) ⋅ a - μ_s ⋅ |a|)`, where `h_s` is the lean (a positive value favors Buy),
-`J_s` is the conformity (a positive value favors the signal that has the sign of the bin), and `μ_s` is
-the Hold preference of middle color `s`.
+The distribution from which a new trader draws its base rules. A signal of a base rule is a whole number
+`a` from `-D` to `D`, where `D` is the largest step, the setting `maxstep`. For middle color `s` and bin
+`b`, with the bins running from `-B` to `B` and `B = div(bins - 1, 2)`, the chance of signal `a` is
+proportional to `exp(h_s ⋅ (a / D) + J_s ⋅ (b / B) ⋅ (a / D) - μ_s ⋅ (|a| / D))`, where `h_s` is the lean
+(a positive value favors Buy), `J_s` is the conformity (a positive value favors the signal that has the sign
+of the bin), and `μ_s` is the Hold preference of middle color `s`. The factor `a / D` runs from `-1` to `1`
+for every largest step `D`, so the three settings act with the same strength on the largest signal for
+every largest step.
 
 ### Fields
 - `colors::Int64`: the number of colors, an odd number at least `3`.
-- `bins::Int64`: the number of bins, an odd number from `3` to `39`.
+- `bins::Int64`: the number of bins, an odd number at least `3`, with `(2 ⋅ maxstep + 1)^bins` at most
+  `2^63 - 1`: at most `39` bins for `maxstep = 1` and `27` bins for `maxstep = 2`.
+- `maxstep::Int64`: the largest step `D`, a whole number from `1` to `colors - 2`, which is `2K - 1` with
+  `K = div(colors - 1, 2)`.
 - `lean::Dict{Int64, Float64}`: middle color `s` => the lean `h_s`.
 - `conformity::Dict{Int64, Float64}`: middle color `s` => the conformity `J_s`.
 - `hold::Dict{Int64, Float64}`: middle color `s` => the Hold preference `μ_s`.
 - `pricesensitive::Float64`: the chance, from `0` to `1`, that a new trader is price-sensitive.
-- `chances::Array{Float64, 3}`: the chance of each signal, of size `(colors - 2) × bins × 3`. Index
-  `s + K` holds middle color `s`, index `b + B + 1` holds bin `b`, and index `a + 2` holds signal `a`. The
-  table is filled when the entry mix is built, so a change to `lean`, `conformity`, or `hold` afterward
-  changes no chance; build a new entry mix to change a setting.
+- `chances::Array{Float64, 3}`: the chance of each signal, of size `(colors - 2) × bins × (2 ⋅ maxstep + 1)`.
+  Index `s + K` holds middle color `s`, index `b + B + 1` holds bin `b`, and index `a + maxstep + 1` holds
+  signal `a`. The table is filled when the entry mix is built, so a change to `lean`, `conformity`, or
+  `hold` afterward changes no chance; build a new entry mix to change a setting.
 
 ### How to create one
-Call `build(MyEntryMixModel, (colors = 5, bins = 9, lean = 0.0, conformity = 0.0, hold = 0.0, pricesensitive = 0.0))`,
+Call `build(MyEntryMixModel, (colors = 5, bins = 9, maxstep = 1, lean = 0.0, conformity = 0.0, hold = 0.0, pricesensitive = 0.0))`,
 defined in Factory.jl.
 """
 mutable struct MyEntryMixModel
@@ -95,6 +107,7 @@ mutable struct MyEntryMixModel
     # data -
     colors::Int64 # the number of colors
     bins::Int64 # the number of bins
+    maxstep::Int64 # the largest step D: a signal is a whole number from -D to D
     lean::Dict{Int64, Float64} # middle color => the lean h_s
     conformity::Dict{Int64, Float64} # middle color => the conformity J_s
     hold::Dict{Int64, Float64} # middle color => the Hold preference μ_s
@@ -483,8 +496,10 @@ player who leaves.
 A player is social or price-sensitive. A social player has a color from `-K`, the Sell end, to `K`, the
 Buy end, with `K = div(number_of_colors - 1, 2)`, and one base rule for each middle color `-K + 1` to
 `K - 1`. In each step, a social player reads the traders it follows, their intentions or their colors, as the
-reading of the market says, and the base rule for its own color gives a signal that moves the color one step
-up (Buy), keeps the color (Hold), or moves the color one step down (Sell). A social player at the Buy end
+reading of the market says, and the base rule for its own color gives a signal, a whole number from `-D` to
+`D`, where `D` is the largest step `maxstep`. A Buy signal (positive) moves the color up by the size of the
+signal, the Hold signal (`0`) keeps the color, and a Sell signal (negative) moves the color down by the size
+of the signal. A step that would pass an end of the ladder stops at that end. A social player at the Buy end
 intends to buy, a social player at the Sell end intends to sell, and every other social player intends to
 hold. Under the fill rule `FillAtAnyPrice()`, a social player at an end returns to color `0` in the next
 step. Under the fill rules `LimitPriceFill(tolerance)` and `ChanceFill(chance)`, a social player whose order
@@ -509,14 +524,22 @@ same random numbers wherever the two runs agree.
   fill rule of the market, at its price for one share, and sets the price. The market holds its own copy of
   the dealer that the builder was given, so two markets never share a dealer.
 - `number_of_colors::Int64`: the number of colors, an odd number at least `3`.
-- `number_of_bins::Int64`: the number of bins, an odd number from `3` to `39`. A social player reads a bin
-  from `-B` to `B` from the traders it follows, with `B = div(number_of_bins - 1, 2)`.
+- `number_of_bins::Int64`: the number of bins, an odd number at least `3`, with
+  `(2 ⋅ maxstep + 1)^number_of_bins` at most `2^63 - 1`: at most `39` bins for `maxstep = 1` and `27` bins
+  for `maxstep = 2`. A social player reads a bin from `-B` to `B` from the traders it follows, with
+  `B = div(number_of_bins - 1, 2)`.
+- `maxstep::Int64`: the largest step `D`, a whole number from `1` to `number_of_colors - 2`, which is
+  `2K - 1`. A signal of a base rule is a whole number from `-D` to `D`.
+- `powers::Vector{Int64}`: the powers of `2 ⋅ maxstep + 1`, from the power `0` to the power
+  `number_of_bins`, the weights of the digits of a rule number. Entry `j` is `(2 ⋅ maxstep + 1)^(j - 1)`,
+  and the last entry is the number of base rules. The market builder fills it with `_rulepowers(...)`, and a
+  step reads the signal of a base rule with it.
 - `reading::AbstractReading`: the reading, `ReadIntentions()` or `ReadColors()`: what a social player
   reads from the traders it follows.
 - `rules::Matrix{Int64}`: the base rules, of size `N × (number_of_colors - 2)`, where `N` is the number
   of seats. Row `i` and column `s + K` hold the rule number of the player in seat `i` for middle color
-  `s`, from `0` to `3^number_of_bins - 1`. The rule numbers are the only stored form of the base rules. A
-  price-sensitive player has base rules too, which a step does not use.
+  `s`, from `0` to `(2 ⋅ maxstep + 1)^number_of_bins - 1`. The rule numbers are the only stored form of the
+  base rules. A price-sensitive player has base rules too, which a step does not use.
 - `pricesensitive::Vector{Bool}`: whether the player in each seat is price-sensitive.
 - `colors::Vector{Int64}`: the color of the player in each seat, from `-K` to `K`.
 - `lastorders::Vector{Int64}`: the intention of the player in each seat in the last step: Buy (`1`),
@@ -588,9 +611,9 @@ Call `build(MySocialMarketModel, settings)`, defined in Factory.jl, where `setti
 holds every setting of the market. For a social graph `graph`, a dealer `dealer`, and an entry mix `mix`:
 ```julia
 market = build(MySocialMarketModel, (graph = graph, dealer = dealer, entrymix = mix, colors = 5, bins = 9,
-    news = 0.01, patience = 5, activity = 0.1, windows = (10.0, 40.0), bands = (1.0, 2.0), cash = 1000.0,
-    holdings = 10, exitrule = NoExit(), rounding = RoundHalfTowardZero(), reading = ReadIntentions(),
-    fill = FillAtAnyPrice(), seed = 1));
+    maxstep = 1, news = 0.01, patience = 5, activity = 0.1, windows = (10.0, 40.0), bands = (1.0, 2.0),
+    cash = 1000.0, holdings = 10, exitrule = NoExit(), rounding = RoundHalfTowardZero(),
+    reading = ReadIntentions(), fill = FillAtAnyPrice(), seed = 1));
 ```
 """
 mutable struct MySocialMarketModel
@@ -600,6 +623,8 @@ mutable struct MySocialMarketModel
     dealer::MyDealerModel # the dealer that fills the orders left over that can trade, and sets the price
     number_of_colors::Int64 # the number of colors
     number_of_bins::Int64 # the number of bins
+    maxstep::Int64 # the largest step D: a signal is a whole number from -D to D
+    powers::Vector{Int64} # the powers of 2D + 1, from the power 0 to the power number_of_bins
     reading::AbstractReading # what a social player reads from the traders it follows
 
     # the players in the seats -

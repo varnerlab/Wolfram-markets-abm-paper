@@ -32,7 +32,7 @@ end
 @testset "entry mix" begin
     market = smallmarket(exitrule = RandomTurnover(0.01), mix = (lean = 0.0, conformity = 0.0, hold = 0.0, pricesensitive = 0.0))
     before = simulate(market, 300)
-    setentrymix!(market, build(MyEntryMixModel, (colors = 5, bins = 9, lean = -1.0, conformity = 0.0, hold = 0.0, pricesensitive = 0.0)))
+    setentrymix!(market, build(MyEntryMixModel, (colors = 5, bins = 9, maxstep = 1, lean = -1.0, conformity = 0.0, hold = 0.0, pricesensitive = 0.0)))
     after = simulate(market, 600)
     @test after.record.meansignal[end] < before.record.meansignal[end] - 0.2   # the mean signal of the market falls
     @test after.record.price[end] < before.record.price[end]
@@ -78,7 +78,7 @@ end
 
 @testset "an entry mix with another number of colors" begin
     market = smallmarket()
-    @test_throws ArgumentError setentrymix!(market, build(MyEntryMixModel, (colors = 7, bins = 9, lean = 0.0, conformity = 0.0, hold = 0.0, pricesensitive = 0.0)))
+    @test_throws ArgumentError setentrymix!(market, build(MyEntryMixModel, (colors = 7, bins = 9, maxstep = 1, lean = 0.0, conformity = 0.0, hold = 0.0, pricesensitive = 0.0)))
 end
 
 @testset "step! keeps the step count" begin
@@ -179,9 +179,9 @@ end
             # the market at the end of the step, after new players are seated -
             price = dealerprice(twin.dealer)
             seated = .!twin.pricesensitive
-            meansignal = [sum(ruletraits(r, 9).meansignal for r in twin.rules[i, :]) / 3 for i in 1:1024 if seated[i]]
-            slope = [sum(ruletraits(r, 9).slope for r in twin.rules[i, :]) / 3 for i in 1:1024 if seated[i]]
-            holdshare = [sum(ruletraits(r, 9).holdshare for r in twin.rules[i, :]) / 3 for i in 1:1024 if seated[i]]
+            meansignal = [sum(ruletraits(r, 9, 1).meansignal for r in twin.rules[i, :]) / 3 for i in 1:1024 if seated[i]]
+            slope = [sum(ruletraits(r, 9, 1).slope for r in twin.rules[i, :]) / 3 for i in 1:1024 if seated[i]]
+            holdshare = [sum(ruletraits(r, 9, 1).holdshare for r in twin.rules[i, :]) / 3 for i in 1:1024 if seated[i]]
 
             row = run.record[t, :]
             wrong["buyshare"] += row.buyshare != buyshare
@@ -202,13 +202,13 @@ end
 @testset "the trait means are the traits of the players now in the seats" begin
 
     # the same sums as the record, in seat order, from the rule numbers in a snapshot of the seats -
-    function meansfromrules(rules, pricesensitive, bins)
+    function meansfromrules(rules, pricesensitive, bins, maxstep)
         (social, meansignal, slope, holdshare) = (0, 0.0, 0.0, 0.0)
         for i in 1:size(rules, 1)
             if (pricesensitive[i] == false)
                 (a, b, c) = (0.0, 0.0, 0.0)
                 for r in rules[i, :]
-                    traits = ruletraits(r, bins)
+                    traits = ruletraits(r, bins, maxstep)
                     (a, b, c) = (a + traits.meansignal, b + traits.slope, c + traits.holdshare)
                 end
                 number = size(rules, 2)
@@ -219,14 +219,14 @@ end
     end
 
     # new players take seats in most steps, and the record equals the sums over the rule numbers at every step, bit for bit -
-    for (exitrule, bins) in ((RandomTurnover(0.05), 9), (ExitWhenEmpty(), 5))
-        market = smallmarket(N = 400, exitrule = exitrule, bins = bins)
+    for (exitrule, bins, maxstep) in ((RandomTurnover(0.05), 9, 1), (ExitWhenEmpty(), 5, 1), (RandomTurnover(0.05), 5, 2))
+        market = smallmarket(N = 400, exitrule = exitrule, bins = bins, maxstep = maxstep)
         first = simulate(market, 60; snapshots = 1:60)
         second = simulate(market, 60; snapshots = 61:120)   # a continued run starts from the players now in the seats
         wrong = 0
         for run in (first, second), (k, snapshot) in enumerate(run.snapshots)
             row = run.record[k, :]
-            wrong += (row.meansignal, row.meanslope, row.meanholdshare) != meansfromrules(snapshot.rules, snapshot.pricesensitive, bins)
+            wrong += (row.meansignal, row.meanslope, row.meanholdshare) != meansfromrules(snapshot.rules, snapshot.pricesensitive, bins, maxstep)
         end
         @test wrong == 0
         @test sum(first.record.left) > 0 && sum(second.record.left) > 0 && length(first.snapshots) == 60 && length(second.snapshots) == 60

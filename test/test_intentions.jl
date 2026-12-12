@@ -44,15 +44,15 @@ end
     graph.followed = [[2, 3], [1, 3], Int64[]]
     graph.attention = [[1.0, 1.0], [1.0, 1.0], Float64[]]
     dealer = build(MyDealerModel, (price = 100.0, depth = 5.0, number_of_traders = 3, limit_per_trader = 10 / 225))
-    mix = build(MyEntryMixModel, (colors = 5, bins = 9, lean = 0.0, conformity = 0.0, hold = 0.0, pricesensitive = 0.0))
-    market = build(MySocialMarketModel, (graph = graph, dealer = dealer, entrymix = mix, colors = 5, bins = 9, news = 0.0, patience = 5,
+    mix = build(MyEntryMixModel, (colors = 5, bins = 9, maxstep = 1, lean = 0.0, conformity = 0.0, hold = 0.0, pricesensitive = 0.0))
+    market = build(MySocialMarketModel, (graph = graph, dealer = dealer, entrymix = mix, colors = 5, bins = 9, maxstep = 1, news = 0.0, patience = 5,
         activity = 0.1, windows = (10.0, 40.0), bands = (1.0, 2.0), cash = 1000.0, holdings = 10, exitrule = NoExit(),
         rounding = RoundHalfTowardZero(), reading = ReadIntentions(), fill = FillAtAnyPrice(), seed = 1))
 
     # five colors, so K = 2 and column s + 2 of market.rules holds middle color s. Entry j of a signal list is bin j - 5 -
-    market.rules[1, 2] = rulenumber([-1, -1, -1, -1, -1, -1, 1, -1, -1])   # trader 1, color 0: Buy at bin 2, Sell elsewhere
-    market.rules[2, 1] = rulenumber([1, 1, -1, 1, 1, 1, 1, 1, 1])          # trader 2, color -1: Sell at bin -2, Buy elsewhere
-    market.rules[3, :] .= rulenumber([1, 1, 1, 1, 0, 1, 1, 1, 1])          # trader 3: Hold at bin 0, Buy elsewhere
+    market.rules[1, 2] = rulenumber([-1, -1, -1, -1, -1, -1, 1, -1, -1], 1)   # trader 1, color 0: Buy at bin 2, Sell elsewhere
+    market.rules[2, 1] = rulenumber([1, 1, -1, 1, 1, 1, 1, 1, 1], 1)          # trader 2, color -1: Sell at bin -2, Buy elsewhere
+    market.rules[3, :] .= rulenumber([1, 1, 1, 1, 0, 1, 1, 1, 1], 1)          # trader 3: Hold at bin 0, Buy elsewhere
     market.colors = [0, -1, 0]
     market.lastorders = [-1, 1, 0]                                          # last step: trader 1 Sell, trader 2 Buy, trader 3 Hold
 
@@ -68,6 +68,38 @@ end
         SocialGraphMarkets._updatesocial!(market, orders, nothing)
         @test market.colors[3] == 0 && orders[3] == 0
     end
+end
+
+@testset "social update with the largest step 2, three traders by hand" begin
+    # the three traders of the test set "social update, three traders by hand", with five bins and the largest step 2 -
+    graph = MySocialGraphModel()
+    graph.kind = RandomSocialGraph()
+    graph.followed = [[2, 3], [1, 3], Int64[]]
+    graph.attention = [[1.0, 1.0], [1.0, 1.0], Float64[]]
+    dealer = build(MyDealerModel, (price = 100.0, depth = 5.0, number_of_traders = 3, limit_per_trader = 10 / 225))
+    mix = build(MyEntryMixModel, (colors = 5, bins = 5, maxstep = 2, lean = 0.0, conformity = 0.0, hold = 0.0, pricesensitive = 0.0))
+    market = build(MySocialMarketModel, (graph = graph, dealer = dealer, entrymix = mix, colors = 5, bins = 5, maxstep = 2, news = 0.0, patience = 5,
+        activity = 0.1, windows = (10.0, 40.0), bands = (1.0, 2.0), cash = 1000.0, holdings = 10, exitrule = NoExit(),
+        rounding = RoundHalfTowardZero(), reading = ReadIntentions(), fill = FillAtAnyPrice(), seed = 1))
+    market.rules .= 2930                                                    # rule 2930 is [-2, -1, 0, 1, 2]: the signal equals the bin
+
+    market.colors = [0, 1, -1]; market.lastorders = [1, 1, 1]
+    orders = fill(0, 3)
+    SocialGraphMarkets._updatesocial!(market, orders, nothing)
+    # seats 1 and 2 read two Buy intentions: bin 2, signal 2. Seat 3 follows no one: bin 0, signal 0.
+    @test market.colors == [2, 2, -1] && orders == [1, 1, 0]      # seat 1 jumps to the Buy end, seat 2 stops at it
+
+    market.colors = [-1, 0, 0]; market.lastorders = [-1, -1, 0]
+    orders = fill(0, 3)
+    SocialGraphMarkets._updatesocial!(market, orders, nothing)
+    # seats 1 and 2 each read one Sell and one Hold intention: bin -1, signal -1.
+    @test market.colors == [-2, -1, 0] && orders == [-1, 0, 0]
+
+    market.colors = [-1, 0, 0]; market.lastorders = [-1, -1, -1]
+    orders = fill(0, 3)
+    SocialGraphMarkets._updatesocial!(market, orders, nothing)
+    # seats 1 and 2 read two Sell intentions: bin -2, signal -2. Seat 1 stops at the Sell end.
+    @test market.colors == [-2, -2, 0] && orders == [-1, -1, 0]
 end
 
 @testset "price-sensitive update" begin
