@@ -45,8 +45,15 @@ end
     @test length(binshares(market)) == 5 && sum(binshares(market)) ≈ 1.0
 end
 
-@testset "intentions read is the market of Task 3" begin
-    a = simulate(smallmarket(N = 256, seed = 5), 100).record
-    b = simulate(smallmarket(N = 256, seed = 5, reading = ReadIntentions()), 100).record
+@testset "at three colors the two readings give the same run" begin
+    # with K = 1, the color that a trader shows equals its intention, and S = 1 in both readings -
+    a = simulate(smallmarket(N = 256, seed = 5, colors = 3, reading = ReadColors()), 100).record
+    b = simulate(smallmarket(N = 256, seed = 5, colors = 3, reading = ReadIntentions()), 100).record
     @test isequal(a, b)
+end
+
+@testset "at five colors the two readings give different runs" begin
+    a = simulate(smallmarket(N = 256, seed = 5, colors = 5, reading = ReadColors()), 100).record
+    b = simulate(smallmarket(N = 256, seed = 5, colors = 5, reading = ReadIntentions()), 100).record
+    @test !isequal(a, b)
 end

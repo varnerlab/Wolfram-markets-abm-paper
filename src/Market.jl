@@ -170,8 +170,8 @@ end
 
 Return the bin of a social player, a player who reads the traders it follows, as a whole number from `-B`
 to `B`, with halves rounded toward bin `0`. In a step, the player looks at each trader it follows with the
-chance of an attention weight, and adds up the last intentions, Buy (`1`), Hold (`0`), or Sell (`-1`), of
-the traders it looks at. The sum `total` then runs from `-largest` to `largest`, where `largest` is the
+chance of an attention weight, and adds up the shown values of the traders it looks at: their last intentions, Buy (`1`), Hold (`0`), or Sell (`-1`),
+under `ReadIntentions()`, or their last colors, from `-K` to `K`, under `ReadColors()`. The sum `total` then runs from `-largest` to `largest`, where `largest` is the
 largest possible sum, `S ⋅ m` for a player that follows `m` traders, with `S` the largest value that one followed trader can show. The bin is
 the value `B ⋅ total / largest` rounded to the nearest whole number. A value exactly halfway between two
 whole numbers goes toward `0`: the value `1.5` becomes bin `1`, and the value `-1.5` becomes bin `-1`. The
@@ -179,7 +179,7 @@ function uses whole-number arithmetic only. A player who follows no one has `lar
 `0`, and when `largest` equals `B`, the bin is the sum `total` itself.
 
 ### Arguments
-- `total::Int64`: the sum of the last intentions that the player sees, from `-largest` to `largest`.
+- `total::Int64`: the sum of the shown values that the player sees, from `-largest` to `largest`.
 - `largest::Int64`: the largest possible sum, `0` or more.
 - `B::Int64`: the largest bin, `1` or more. The bins run from `-B` to `B`.
 - `rounding::RoundHalfTowardZero`: the bin rounding, `RoundHalfTowardZero()`.
@@ -226,8 +226,8 @@ end
 
 Return the bin of a social player, a player who reads the traders it follows, as a whole number from `-B`
 to `B`, with halves rounded down, toward Sell. In a step, the player looks at each trader it follows with
-the chance of an attention weight, and adds up the last intentions, Buy (`1`), Hold (`0`), or Sell (`-1`),
-of the traders it looks at. The sum `total` then runs from `-largest` to `largest`, where `largest` is the
+the chance of an attention weight, and adds up the shown values of the traders it looks at: their last intentions, Buy (`1`), Hold (`0`), or Sell (`-1`),
+under `ReadIntentions()`, or their last colors, from `-K` to `K`, under `ReadColors()`. The sum `total` then runs from `-largest` to `largest`, where `largest` is the
 largest possible sum, `S ⋅ m` for a player that follows `m` traders, with `S` the largest value that one followed trader can show. The bin is
 the value `B ⋅ total / largest` rounded to the nearest whole number. A value exactly halfway between two
 whole numbers goes down: the value `1.5` becomes bin `1`, and the value `-1.5` becomes bin `-2`. The bin is
@@ -236,7 +236,7 @@ numbers. A player who follows no one has `largest` equal to `0` and bin `0`, and
 the bin is the sum `total` itself.
 
 ### Arguments
-- `total::Int64`: the sum of the last intentions that the player sees, from `-largest` to `largest`.
+- `total::Int64`: the sum of the shown values that the player sees, from `-largest` to `largest`.
 - `largest::Int64`: the largest possible sum, `0` or more.
 - `B::Int64`: the largest bin, `1` or more. The bins run from `-B` to `B`.
 - `rounding::RoundHalfDown`: the bin rounding, `RoundHalfDown()`.
@@ -278,8 +278,8 @@ end
 
 Return the bin of a social player, a player who reads the traders it follows, as a whole number from `-B`
 to `B`, with halves rounded away from bin `0`. In a step, the player looks at each trader it follows with
-the chance of an attention weight, and adds up the last intentions, Buy (`1`), Hold (`0`), or Sell (`-1`),
-of the traders it looks at. The sum `total` then runs from `-largest` to `largest`, where `largest` is the
+the chance of an attention weight, and adds up the shown values of the traders it looks at: their last intentions, Buy (`1`), Hold (`0`), or Sell (`-1`),
+under `ReadIntentions()`, or their last colors, from `-K` to `K`, under `ReadColors()`. The sum `total` then runs from `-largest` to `largest`, where `largest` is the
 largest possible sum, `S ⋅ m` for a player that follows `m` traders, with `S` the largest value that one followed trader can show. The bin is
 the value `B ⋅ total / largest` rounded to the nearest whole number. A value exactly halfway between two
 whole numbers goes away from `0`: the value `1.5` becomes bin `2`, and the value `-1.5` becomes bin `-2`.
@@ -287,7 +287,7 @@ The function uses whole-number arithmetic only. A player who follows no one has 
 bin `0`, and when `largest` equals `B`, the bin is the sum `total` itself.
 
 ### Arguments
-- `total::Int64`: the sum of the last intentions that the player sees, from `-largest` to `largest`.
+- `total::Int64`: the sum of the shown values that the player sees, from `-largest` to `largest`.
 - `largest::Int64`: the largest possible sum, `0` or more.
 - `B::Int64`: the largest bin, `1` or more. The bins run from `-B` to `B`.
 - `rounding::RoundHalfAwayFromZero`: the bin rounding, `RoundHalfAwayFromZero()`.

@@ -394,8 +394,8 @@ agree.
 - `pricesensitive::Vector{Bool}`: whether the player in each seat is price-sensitive.
 - `colors::Vector{Int64}`: the hidden color of the player in each seat, from `-K` to `K`.
 - `lastorders::Vector{Int64}`: the intention of the player in each seat in the last step: Buy (`1`),
-  Hold (`0`), or Sell (`-1`). The followers of a seat read this intention, whether or not the player could
-  back it with cash or a share. At the seat of a player who left at the end of the last step, the entry is
+  Hold (`0`), or Sell (`-1`). Under `ReadIntentions()`, the followers of a seat read this intention, whether
+  or not the player could back it with cash or a share. Under `ReadColors()`, they read `lastcolors`. At the seat of a player who left at the end of the last step, the entry is
   Hold (`0`), the intention of the new player, so the followers never read the last intention of a player
   who leaves.
 - `lastcolors::Vector{Int64}`: the value that the followers of each seat read in the next step when colors
