@@ -5,9 +5,10 @@
 # bins has bins = 2B + 1, an odd number at least 3. The largest step D, the setting `maxstep`, is a
 # whole number at least 1. A base rule gives a signal a_b, a whole number from -D to D, for each bin
 # b = -B, ..., B. A positive signal is a Buy signal, a negative signal is a Sell signal, and the
-# signal 0 is the Hold signal. The size |a_b| is the number of colors that the trader moves, and a
-# step that would pass an end of the ladder stops at that end. The rule number R of a base rule
-# reads the signals as the digits of a number in base 2D + 1:
+# signal 0 is the Hold signal. A trader at a middle color moves by the size |a_b| in colors, up on a
+# Buy signal and down on a Sell signal, except that a step that would pass an end of the ladder
+# stops at that end. The rule number R of a base rule reads the signals as the digits of a number
+# in base 2D + 1:
 #
 #   R = sum over b = -B..B of (a_b + D) * (2D + 1)^(b + B),
 #

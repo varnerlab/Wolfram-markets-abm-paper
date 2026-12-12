@@ -455,7 +455,8 @@ function _updatesocial!(market::MySocialMarketModel, orders::Vector{Int64}, pani
             bin = neighborhoodbin(total, S * length(followed), B, market.rounding)
 
             # 3. the ladder: a player whose order waits keeps its end color, every other end color returns to 0, and a
-            # middle color s moves by the signal of its base rule, stopping at an end of the ladder -
+            # middle color s moves by the signal of its base rule, except that a step that would pass an end of the
+            # ladder stops at that end -
             s = market.colors[i] # the color of the player in seat i at the start of the step
             color = 0 # the new color
             if (market.waiting[i] == true) # an order of the player waits in a queue: the player stays at its end

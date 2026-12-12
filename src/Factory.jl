@@ -22,13 +22,13 @@ Build the policy of a trader from a base rule for each middle color, and fill th
 colors with the ladder. The colors run from `-K` to `K`, with `K = div(colors - 1, 2)`. A signal is a
 whole number from `-D` to `D`, where `D` is the largest step, the setting `maxstep`: a positive signal is
 a Buy signal, a negative signal is a Sell signal, and the signal `0` is the Hold signal. A trader with a
-middle color `s` moves by the signal, to the color `clamp(s + signal, -K, K)`, so a step that would pass an
-end of the ladder stops at that end. The bins run from `-B` to `B`, with `B = div(bins - 1, 2)`. The
-signal for bin `b` is the digit of the rule number `rules[s]` in base `2D + 1` at the power `b + B`, minus
-`D`. A trader at the Buy end `K` or the Sell end `-K` returns to color `0`, and the table holds `0` for
-both ends. In a market with the fill rule `LimitPriceFill(tolerance)` or `ChanceFill(chance)`, a trader
-whose order waits in a queue stays at its end instead, unless a forced panic moves it to the Sell end
-(`AbstractFillRule`).
+middle color `s` moves to the color `clamp(s + signal, -K, K)`, that is, by the signal, except that a step
+that would pass an end of the ladder stops at that end. The bins run from `-B` to `B`, with
+`B = div(bins - 1, 2)`. The signal for bin `b` is the digit of the rule number `rules[s]` in base `2D + 1`
+at the power `b + B`, minus `D`. A trader at the Buy end `K` or the Sell end `-K` returns to color `0`, and
+the table holds `0` for both ends. In a market with the fill rule `LimitPriceFill(tolerance)` or
+`ChanceFill(chance)`, a trader whose order waits in a queue stays at its end instead, unless a forced
+panic moves it to the Sell end (`AbstractFillRule`).
 
 ### Arguments
 - `modeltype::Type{MyTraderPolicyModel}`: the type of model to build.
@@ -100,7 +100,7 @@ function build(modeltype::Type{MyTraderPolicyModel}, data::NamedTuple)::MyTrader
                 # an end: back to color 0, unless an order of the trader waits in a queue of the market -
                 table[s + K + 1, b + B + 1] = 0
             else
-                # the color moves by the signal, and a step that would pass an end stops at that end -
+                # the color moves by the signal, except that a step that would pass an end stops at that end -
                 table[s + K + 1, b + B + 1] = clamp(s + rulesignal(rules[s], b, bins, maxstep), -K, K)
             end
         end

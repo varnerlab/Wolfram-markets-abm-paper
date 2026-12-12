@@ -36,11 +36,11 @@ middle color and that bin. A signal is a whole number from `-D` to `D`, where `D
 setting `maxstep`: a positive signal is a Buy signal, a negative signal is a Sell signal, and the signal
 `0` is the Hold signal. The policy stores one base rule for each middle color `-K + 1` to `K - 1`: the
 digit of the rule number in base `2D + 1` at the power `b + B`, minus `D`, is the signal for bin `b`. The
-ladder then adds the signal to the color: the size of the signal is the number of colors that the trader
-moves, and a step that would pass an end of the ladder stops at that end. A trader at either end returns
-to the middle color `0`, except in a market with the fill rule `LimitPriceFill(tolerance)` or
-`ChanceFill(chance)`, where a trader whose order waits in a queue stays at its end unless a forced panic
-moves it to the Sell end (`AbstractFillRule`).
+ladder then adds the signal to the color, so the trader moves by the size of the signal, except that a step
+that would pass an end of the ladder stops at that end. A trader at either end returns to the middle color
+`0`, except in a market with the fill rule `LimitPriceFill(tolerance)` or `ChanceFill(chance)`, where a
+trader whose order waits in a queue stays at its end unless a forced panic moves it to the Sell end
+(`AbstractFillRule`).
 Call an instance `policy` like a function, `policy(s, b)`, to get the signal for own color `s` and bin `b`.
 
 ### Fields
@@ -499,16 +499,16 @@ Buy end, with `K = div(number_of_colors - 1, 2)`, and one base rule for each mid
 reading of the market says, and the base rule for its own color gives a signal, a whole number from `-D` to
 `D`, where `D` is the largest step `maxstep`. A Buy signal (positive) moves the color up by the size of the
 signal, the Hold signal (`0`) keeps the color, and a Sell signal (negative) moves the color down by the size
-of the signal. A step that would pass an end of the ladder stops at that end. A social player at the Buy end
-intends to buy, a social player at the Sell end intends to sell, and every other social player intends to
-hold. Under the fill rule `FillAtAnyPrice()`, a social player at an end returns to color `0` in the next
-step. Under the fill rules `LimitPriceFill(tolerance)` and `ChanceFill(chance)`, a social player whose order
-waits in a queue stays at its end until the order fills, is removed, or is canceled, and returns to color
-`0` in the next step after that, except that a forced panic moves a social player of the panic group to the
-Sell end (the four rules of `AbstractFillRule`). A price-sensitive player does not read the traders its seat
-follows. It keeps a moving average `P̄` of the price and the average distance `σ` of the price from `P̄`. With
-its band width `β`, it intends to buy when the price falls below the band `P̄ ± β ⋅ σ`, and to sell when the
-price rises above that band.
+of the signal, except that a step that would pass an end of the ladder stops at that end. A social player at
+the Buy end intends to buy, a social player at the Sell end intends to sell, and every other social player
+intends to hold. Under the fill rule `FillAtAnyPrice()`, a social player at an end returns to color `0` in
+the next step. Under the fill rules `LimitPriceFill(tolerance)` and `ChanceFill(chance)`, a social player
+whose order waits in a queue stays at its end until the order fills, is removed, or is canceled, and
+returns to color `0` in the next step after that, except that a forced panic moves a social player of the
+panic group to the Sell end (the four rules of `AbstractFillRule`). A price-sensitive player does not read
+the traders its seat follows. It keeps a moving average `P̄` of the price and the average distance `σ` of
+the price from `P̄`. With its band width `β`, it intends to buy when the price falls below the band
+`P̄ ± β ⋅ σ`, and to sell when the price rises above that band.
 
 Each player holds cash and shares, and an intention becomes an order only when the player can back it.
 Orders wait in the buy queue and the sell queue in their order of arrival. The fill rule of the market says

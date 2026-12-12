@@ -235,14 +235,14 @@ market, and the function draws no random number. Price-sensitive players are not
 A base rule gives a signal ``a_b`` for each of the ``2B + 1`` bins ``b = -B, \dots, B``. The setting
 `maxstep` gives the largest step ``D``, and each signal ``a_b`` is a whole number of colors from ``-D``
 to ``D``: a positive signal is a Buy signal, a negative signal is a Sell signal, and the signal ``0`` is
-the Hold signal. The size ``|a_b|`` of a signal is the number of colors that the signal moves a player at
-a middle color, and a move that would pass an end of the ladder stops at that end (see
-[The ladder and the news](@ref)). With ``D = 1``, every signal is Sell (``-1``), Hold (``0``), or Buy
-(``1``), and a base rule moves a player one color at most in a step. The largest step ``D`` is a whole
-number from ``1`` to ``2K - 1``, the distance from the lowest middle color ``-K + 1`` to the Buy end
-``K``. A signal of a size above ``2K - 1`` passes an end of the ladder from every middle color, so the
-builders of the policy, the entry mix, and the market reject a largest step above ``2K - 1``, and with
-``C = 3`` colors, ``K = 1``, the only largest step is ``D = 1``.
+the Hold signal. A signal moves a player at a middle color by the size ``|a_b|`` of the signal, in
+colors, up for a Buy signal and down for a Sell signal, except that a move that would pass an end of the
+ladder stops at that end (see [The ladder and the news](@ref)). With ``D = 1``, every signal is Sell
+(``-1``), Hold (``0``), or Buy (``1``), and a base rule moves a player one color at most in a step. The
+largest step ``D`` is a whole number from ``1`` to ``2K - 1``, the distance from the lowest middle color
+``-K + 1`` to the Buy end ``K``. A signal of a size above ``2K - 1`` passes an end of the ladder from
+every middle color, so the builders of the policy, the entry mix, and the market reject a largest step
+above ``2K - 1``, and with ``C = 3`` colors, ``K = 1``, the only largest step is ``D = 1``.
 
 There are ``(2D + 1)^{2B+1}`` base rules. The rule number ``R`` of a base rule reads its ``2B + 1``
 signals as the digits of a number in base ``2D + 1``, with the signal ``a_{-B}`` at bin ``-B`` as the
@@ -260,8 +260,8 @@ step ``D = 1`` and nine bins, ``B = 4``, there are ``3^9 = 19{,}683`` base rules
 ``3^5 = 243`` base rules, and the rule number ``121`` signals Hold at every bin. With ``D = 2``, there
 are ``5^9 = 1{,}953{,}125`` base rules of nine bins and ``5^5 = 3{,}125`` base rules of five bins, and
 with five bins the rule number ``2{,}930`` gives the signals ``-2``, ``-1``, ``0``, ``1``, and ``2`` at
-the bins ``-2`` to ``2``: the signal of that base rule equals the bin, so the base rule moves a player
-further at a bin farther from bin ``0``. One rule number gives a different base rule at a
+the bins ``-2`` to ``2``: the signal of that base rule equals the bin, so the base rule gives a signal of
+a larger size at a bin farther from bin ``0``. One rule number gives a different base rule at a
 different number of bins or a different largest step ``D``, so a rule number is stated together with the
 number of bins and the largest step ``D``. Every rule number must fit in a 64-bit whole number, so the
 number of bins is at most the largest odd number ``2B + 1`` with ``(2D + 1)^{2B+1} \le 2^{63} - 1``:
@@ -308,12 +308,12 @@ waits in a queue waits with that order and keeps its color, which is an end of t
 an order, even when its order is left in a queue. Every player at either end of the ladder who does not
 wait with an order returns to color ``0``. A player at a middle color moves by the signal
 ``\pi_i(s_i(t - 1), b_i(t))`` of its policy for its own color and its bin: up by the size of a Buy
-signal, not at all on the Hold signal, and down by the size of a Sell signal. A move that would pass an
-end of the ladder stops at that end, so the color stays between ``-K`` and ``K``. With ``K = 2`` and the
-largest step ``D = 2``, a player at color ``0`` with the signal ``2`` moves to color ``2``, the Buy end,
-and a player at color ``1`` with the signal ``2`` also stops at color ``2``. With ``D = 1``, a move from a
-middle color goes one color at most and never passes an end of the ladder. The color ``s_i'(t)`` before
-news is:
+signal, not at all on the Hold signal, and down by the size of a Sell signal, except that a move that
+would pass an end of the ladder stops at that end, so the color stays between ``-K`` and ``K``. With
+``K = 2`` and the largest step ``D = 2``, a player at color ``0`` with the signal ``2`` moves to color
+``2``, the Buy end, and a player at color ``1`` with the signal ``2`` also stops at color ``2``. With
+``D = 1``, a move from a middle color goes one color at most and never passes an end of the ladder. The
+color ``s_i'(t)`` before news is:
 
 ```math
 s_i'(t) =
