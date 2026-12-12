@@ -82,7 +82,7 @@ function buildmarket(graph::MySocialGraphModel, N::Int64)::MySocialMarketModel
     # the market -
     return build(MySocialMarketModel, (graph = graph, dealer = dealer, entrymix = mix, colors = 5, bins = 9, news = 0.01, patience = 5,
         activity = 0.1, windows = (10.0, 40.0), bands = (1.0, 2.0), cash = 1000.0, holdings = 10, exitrule = ExitWhenEmpty(),
-        rounding = RoundHalfTowardZero(), seed = 1))
+        rounding = RoundHalfTowardZero(), reading = ReadIntentions(), seed = 1))
 end
 
 """

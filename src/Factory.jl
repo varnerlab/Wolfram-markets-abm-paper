@@ -471,6 +471,8 @@ new player starts at the dealer's price `P`, and the spread `σ`, the average di
     - `exitrule::AbstractExitRule`: the exit rule, `NoExit()` for a closed market, or `ExitWhenEmpty()` or
       `RandomTurnover(chance)` for an open market.
     - `rounding::AbstractBinRounding`: the bin rounding, `RoundHalfTowardZero()`, `RoundHalfDown()`, or `RoundHalfAwayFromZero()`.
+    - `reading::AbstractReading`: the reading, `ReadIntentions()` for a market in which a social player reads
+      the intentions of the traders it follows, or `ReadColors()` for a market in which it reads their colors.
     - `seed::Int64`: the seed of the master generator.
 
 ### Returns
@@ -494,7 +496,7 @@ mix = build(MyEntryMixModel, (colors = 5, bins = 9, lean = 0.0, conformity = 0.0
     pricesensitive = 20 / 225));
 market = build(MySocialMarketModel, (graph = graph, dealer = dealer, entrymix = mix, colors = 5, bins = 9,
     news = 0.01, patience = 5, activity = 0.1, windows = (10.0, 40.0), bands = (1.0, 2.0), cash = 1000.0,
-    holdings = 10, exitrule = NoExit(), rounding = RoundHalfTowardZero(), seed = 1)); # a closed market
+    holdings = 10, exitrule = NoExit(), rounding = RoundHalfTowardZero(), reading = ReadIntentions(), seed = 1)); # a closed market
 ```
 """
 function build(modeltype::Type{MySocialMarketModel}, data::NamedTuple)::MySocialMarketModel
@@ -580,10 +582,12 @@ function build(modeltype::Type{MySocialMarketModel}, data::NamedTuple)::MySocial
     model.dealer = dealer # the market's own copy of the dealer
     model.number_of_colors = colors # the number of hidden colors
     model.number_of_bins = bins # the number of bins
+    model.reading = data.reading # what a social player reads from the traders it follows
     model.rules = zeros(Int64, N, colors - 2) # one row per seat, one column per middle color
     model.pricesensitive = fill(false, N) # whether the player in each seat is price-sensitive
     model.colors = zeros(Int64, N) # the hidden color of each player
     model.lastorders = zeros(Int64, N) # last step's intention of each player
+    model.lastcolors = zeros(Int64, N) # last step's shown color of each player
     model.cash = zeros(Float64, N) # each player's cash
     model.holdings = zeros(Int64, N) # the shares each player owns
     model.born = zeros(Int64, N) # the step at which each player entered

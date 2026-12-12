@@ -84,9 +84,9 @@ Draws 2 to 4 happen for every player, price-sensitive or social, so that every e
 of random numbers, `1 + market.number_of_bins ⋅ (market.number_of_colors - 2) + 2`. The function draws from no other stream.
 A step uses the base rules only of a social player, and the window and the band width only of a
 price-sensitive player. The new player starts with the cash `market.startcash`, the shares
-`market.startholdings`, color `0`, and a Hold intention: the entry `market.lastorders[i]` becomes `0`, so
-the followers of seat `i` read Hold in the next step, and never the last intention of a player who left
-the seat. The entry `market.born[i]` records the step `t`. The moving average `market.average[i]` of the
+`market.startholdings`, color `0`, and a Hold intention: the entries `market.lastorders[i]` and
+`market.lastcolors[i]` become `0`, so the followers of seat `i` read `0` in the next step, under either
+reading, and never the last intention or the last color of a player who left the seat. The entry `market.born[i]` records the step `t`. The moving average `market.average[i]` of the
 price starts at the dealer's price `P`, and the spread `market.spread[i]`, the average distance of the
 price from the moving average, starts at `0.01 ⋅ P`. The function does not change the two queues. This
 helper is private to the market code; the market builder `build(MySocialMarketModel, ...)` calls it for
@@ -153,6 +153,7 @@ function _enter!(market::MySocialMarketModel, i::Int64, t::Int64)::Nothing
     # a new player starts at color 0 with a Hold intention, and the seat records the step of entry -
     market.colors[i] = 0
     market.lastorders[i] = 0
+    market.lastcolors[i] = 0
     market.born[i] = t
 
     # the moving average starts at the dealer's price, and the spread at 1% of that price -
@@ -333,17 +334,19 @@ end
 
 Form the new color and the new intention of each social player in a step of the market. A social player
 is a player who is not price-sensitive, the player in a seat with `market.pricesensitive[i] == false`.
-The update is synchronous: every player reads `market.lastorders`, the intentions of the last step, with
-Hold (`0`) at the seat of each player who left at the end of the last step, and the function never
-changes `market.lastorders`. The function goes through the seats in seat order. For
-the player in seat `i`, with the colors running from `-K` to `K` and
-`K = div(market.number_of_colors - 1, 2)`:
+The update is synchronous: every player reads the values that the traders showed in the last step, and the
+function never changes them. Under `ReadIntentions()`, the shown values are `market.lastorders`, the
+intentions of the last step, and under `ReadColors()`, they are `market.lastcolors`, the colors of the last
+step. Under both readings, the entry of the seat of each player who left at the end of the last step is `0`.
+The function goes through the seats in seat order. For the player in seat `i`, with the colors running
+from `-K` to `K` and `K = div(market.number_of_colors - 1, 2)`:
 
 1. Attention: for each trader in the follow list `market.graph.followed[i]`, in the order of the list,
    one draw `rand(market.attentionrng)`. When the draw is below the attention weight of that trader,
-   the player looks at that trader and adds the last intention of that trader to the sum `total`.
-2. The bin: `neighborhoodbin(total, length(market.graph.followed[i]), B, market.rounding)`, with
-   `B = div(market.number_of_bins - 1, 2)`.
+   the player looks at that trader and adds the shown value of that trader to the sum `total`.
+2. The bin: `neighborhoodbin(total, S ⋅ length(market.graph.followed[i]), B, market.rounding)`, with
+   `B = div(market.number_of_bins - 1, 2)`, and with the largest shown value `S` equal to `1` under
+   `ReadIntentions()` and to `K` under `ReadColors()`.
 3. The ladder: a player at the Sell end `-K` or the Buy end `K` returns to color `0`. A player at a
    middle color `s`, from `-K + 1` to `K - 1`, moves by the signal `rulesignal(market.rules[i, s + K], bin, market.number_of_bins)`
    of the base rule of that player for color `s`.
@@ -388,17 +391,25 @@ function _updatesocial!(market::MySocialMarketModel, orders::Vector{Int64}, pani
     bins = market.number_of_bins # the number of bins
     news = market.news # the chance of news
 
+    # the values that the followed traders showed in the last step, and the largest value that one trader can show -
+    shown = market.lastorders # the shown values under ReadIntentions()
+    S = 1 # the largest shown value under ReadIntentions()
+    if (market.reading isa ReadColors)
+        shown = market.lastcolors # the shown values under ReadColors()
+        S = K # the largest shown value under ReadColors()
+    end
+
     # go through the seats in seat order -
     for i in 1:N
 
         # 1. attention: one draw for each trader that seat i follows, in the order of the follow list. When the
-        # draw is below the attention weight of a followed trader, the last intention of that trader joins the sum -
+        # draw is below the attention weight of a followed trader, the shown value of that trader joins the sum -
         followed = graph.followed[i] # the traders that seat i follows
         weights = graph.attention[i] # the attention weight of each trader that seat i follows
-        total = 0 # the sum of the last intentions that the player sees
+        total = 0 # the sum of the shown values that the player sees
         for k in eachindex(followed)
             if (rand(market.attentionrng) < weights[k])
-                total += market.lastorders[followed[k]]
+                total += shown[followed[k]]
             end
         end
 
@@ -408,8 +419,8 @@ function _updatesocial!(market::MySocialMarketModel, orders::Vector{Int64}, pani
         # a price-sensitive player discards its draws, and keeps its color and its entry in orders -
         if (market.pricesensitive[i] == false)
 
-            # 2. the bin, from the sum and the number of traders that seat i follows -
-            bin = neighborhoodbin(total, length(followed), B, market.rounding)
+            # 2. the bin, from the sum and the largest sum that seat i can read, S times the number of traders it follows -
+            bin = neighborhoodbin(total, S * length(followed), B, market.rounding)
 
             # 3. the ladder: an end color returns to 0, and a middle color s moves by the signal of its base rule -
             s = market.colors[i] # the color of the player in seat i at the start of the step
@@ -558,9 +569,9 @@ random stream `market.orderrng`: for each position `k` from `N` down to `2`, one
 position from `1` to `k`, and the seats at the two positions swap places. The shuffle takes `N - 1` draws
 in every step, whatever the intentions are, so that a run and a second run that differs in one setting use
 the same random numbers in the shuffle. The
-function never changes `orders` or `market.lastorders`: the followers of a seat read the intention of its
-player in the next step, whether or not the player could back that intention, unless the player leaves at
-the end of the step. This helper is private to the market code.
+function never changes `orders`, `market.lastorders`, or `market.lastcolors`: the followers of a seat read
+the intention or the color of its player in the next step, whether or not the player could back that
+intention, unless the player leaves at the end of the step. This helper is private to the market code.
 
 ### Arguments
 - `market::MySocialMarketModel`: the market; the function changes the two queues and the random stream
@@ -1225,8 +1236,9 @@ end
 
 Run step `t` of the market. A step has eight parts, in this order:
 
-1. Each social player forms its new color and its intention from the last intentions, in
-   `market.lastorders`, of the traders that its seat follows (`_updatesocial!(...)`).
+1. Each social player forms its new color and its intention from the traders that its seat follows: from
+   their last intentions in `market.lastorders` under `ReadIntentions()`, or from their last colors in
+   `market.lastcolors` under `ReadColors()` (`_updatesocial!(...)`).
 2. Each price-sensitive player forms its intention from the dealer's price (`_updatepricesensitive!(...)`).
 3. Each Buy or Sell intention that the player can back with cash or a share becomes an order at the back of
    the buy queue or the sell queue, with the seats visited in a random order (`_placeorders!(...)`).
@@ -1235,8 +1247,10 @@ Run step `t` of the market. A step has eight parts, in this order:
    price (`_matchorders!(...)`).
 6. The dealer fills up to `market.dealer.limit` of the orders that are left, and the dealer's price moves
    (`_dealerfill!(...)`).
-7. The intentions of this step become `market.lastorders`, which the players read in the next step,
-   except at the seats of the players who leave in part 8. When a buffer `colorcount` is given, the
+7. The intentions of this step become `market.lastorders`, and the shown colors of this step become
+   `market.lastcolors`: the color of a social player and `K` times the intention of a price-sensitive
+   player, with `K = div(market.number_of_colors - 1, 2)`. The players read one of the two in the next step,
+   as `market.reading` says, except at the seats of the players who leave in part 8. When a buffer `colorcount` is given, the
    function fills it with the number of social players at each color (`_countcolors!(...)`). The count
    comes before any player leaves, so it describes the players who held the seats during the step,
    including a player who sells its last share in the step and then leaves.
@@ -1246,14 +1260,15 @@ Run step `t` of the market. A step has eight parts, in this order:
    `RandomTurnover(chance)`, the player in each seat with the chance `chance`. Then the function goes
    through the players who leave in seat order: it adds an entry for the player in seat `i` to each column
    of `leaverlog` (`_logleaver!(...)`), when a log is given, and then puts a new player in seat `i` with
-   `_enter!(market, i, t)`, which sets `market.lastorders[i]` to Hold (`0`).
+   `_enter!(market, i, t)`, which sets `market.lastorders[i]` and `market.lastcolors[i]` to `0`.
    Last, the orders of the players who left are removed from the two queues (`_dropseatorders!(...)`).
 
 The player in each seat of the panic group, a seat with `panic[i] == true`, intends to sell in this step,
 social or price-sensitive. A player who leaves takes its cash and its shares out of the market, and a new
 player brings the starting cash and the starting shares in, so the total cash and the total shares of the
 players and the dealer stay fixed only in a closed market. A new player starts with a Hold intention in
-`market.lastorders`, which the followers of its seat read in the next step. At its end, the function sets
+`market.lastorders` and with the shown color `0` in `market.lastcolors`, and the followers of its seat read
+one of the two in the next step. At its end, the function sets
 the step count `market.steps` to `t`, so a later call of `simulate(...)` continues from step `t + 1`, even
 after a run that stopped early or a loop of `step!(...)` calls written by hand.
 
@@ -1326,6 +1341,7 @@ function step!(market::MySocialMarketModel, t::Int64; panic::Union{Nothing, BitV
 
     # initialize -
     N = length(market.cash) # the number of seats
+    K = div(market.number_of_colors - 1, 2) # the colors run from -K to K
     orders = zeros(Int64, N) # the intention of each player in this step: 1 Buy, 0 Hold, -1 Sell
     leaving = falses(N) # true for each seat whose player leaves at the end of this step
 
@@ -1348,8 +1364,17 @@ function step!(market::MySocialMarketModel, t::Int64; panic::Union{Nothing, BitV
     fills = _dealerfill!(market)
     price = dealerprice(market.dealer) # the price after the fills; leaving and entering do not change it
 
-    # 7. the intentions of this step are what the players read in the next step; part 8 sets the seat of each player who leaves to Hold -
+    # 7. the intentions and the shown colors of this step are what the players read in the next step; part 8 sets the seat of each player who leaves to 0 -
     market.lastorders = orders
+    lastcolors = zeros(Int64, N) # the shown color of each seat
+    for i in 1:N
+        if (market.pricesensitive[i] == true)
+            lastcolors[i] = K * orders[i] # a price-sensitive player shows K times its intention
+        else
+            lastcolors[i] = market.colors[i] # a social player shows its color
+        end
+    end
+    market.lastcolors = lastcolors
 
     # when a buffer is given, count the social players at each color, before any player leaves -
     if (colorcount !== nothing)

@@ -11,6 +11,9 @@
     @test exitrule("turnover", 0.001) == RandomTurnover(0.001)
     @test binrounding("down") isa RoundHalfDown
     @test binrounding("away") isa RoundHalfAwayFromZero
+    @test readingrule("color") isa ReadColors
+    @test readingrule("intention") isa ReadIntentions
+    @test_throws ArgumentError readingrule("colour")
     @test_throws ArgumentError graphkind("ring")
     @test_throws ArgumentError exitrule("open", 0.001)
 
@@ -29,6 +32,6 @@
     mix = build(MyEntryMixModel, (colors = 5, bins = 9, lean = 0.0, conformity = 0.0, hold = 0.0, pricesensitive = 20 / 225))
     byhand = build(MySocialMarketModel, (graph = graph, dealer = dealer, entrymix = mix, colors = 5, bins = 9, news = 0.01,
         patience = 5, activity = 0.1, windows = (10.0, 40.0), bands = (1.0, 2.0), cash = 1000.0, holdings = 10,
-        exitrule = ExitWhenEmpty(), rounding = RoundHalfTowardZero(), seed = 3))
+        exitrule = ExitWhenEmpty(), rounding = RoundHalfTowardZero(), reading = ReadIntentions(), seed = 3))
     @test simulate(market, 50; leavers = false).record == simulate(byhand, 50; leavers = false).record
 end

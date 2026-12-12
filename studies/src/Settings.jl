@@ -14,6 +14,7 @@
 #   graphkind(name)                  the kind of social graph with the given name
 #   exitrule(name, chance)           the exit rule with the given name
 #   binrounding(name)                the bin rounding with the given name
+#   readingrule(name)                the reading with the given name
 #   buildentrymix(settings)          builds the entry mix from the settings
 #   buildmarket(settings)            builds the market from the settings
 #   withreplicate(settings, r)       the settings of replicate r, with graph seed r and market seed r
@@ -35,7 +36,7 @@ market of the CHEME 5800 L16a lecture.
   `price`, `depth`, and `limit_per_trader`, the settings of the dealer; `colors`, `bins`, `lean`, `conformity`, `hold`, and `pricesensitive`,
   the settings of the entry mix; `news`, `patience`, `activity`, `windows`, `bands`, `cash`, and `holdings`, the settings of the market;
   `exit`, the name of the exit rule; `turnover`, the exit chance used only by the exit rule `"turnover"`;
-  `rounding`, the name of the bin rounding; and `seed`, the seed of the market.
+  `rounding`, the name of the bin rounding; `reading`, the name of the reading, `"intention"` or `"color"`; and `seed`, the seed of the market.
 
 ### Example
 ```julia
@@ -50,7 +51,7 @@ function baselinesettings()::NamedTuple
         price = 100.0, depth = 5.0, limit_per_trader = 10 / 225,
         colors = 5, bins = 9, lean = 0.0, conformity = 0.0, hold = 0.0, pricesensitive = 20 / 225,
         news = 0.01, patience = 5, activity = 0.1, windows = (10.0, 40.0), bands = (1.0, 2.0),
-        cash = 1000.0, holdings = 10, exit = "empty", turnover = 0.001, rounding = "zero", seed = 1)
+        cash = 1000.0, holdings = 10, exit = "empty", turnover = 0.001, rounding = "zero", reading = "intention", seed = 1)
 end
 
 """
@@ -159,6 +160,38 @@ function binrounding(name::String)::AbstractBinRounding
 end
 
 """
+    readingrule(name::String) -> AbstractReading
+
+Return the reading with the given name: what a social trader reads from the traders that it follows.
+
+### Arguments
+- `name::String`: the name of the reading, `"intention"` or `"color"`.
+
+### Returns
+- `AbstractReading`: the reading, `ReadIntentions()` for `"intention"` or `ReadColors()` for `"color"`.
+
+### Example
+```julia
+readingrule("color")   # ReadColors()
+```
+
+### Throws
+- `ArgumentError`: when `name` is not one of the two names; the message lists the allowed names.
+"""
+function readingrule(name::String)::AbstractReading
+
+    # return the reading that has this name -
+    if (name == "intention")
+        return ReadIntentions()
+    elseif (name == "color")
+        return ReadColors()
+    end
+
+    # the name is not one of the two names -
+    throw(ArgumentError("unknown reading \"$(name)\"; the allowed names are \"intention\" and \"color\""))
+end
+
+"""
     buildentrymix(settings::NamedTuple) -> MyEntryMixModel
 
 Build the entry mix, the distribution from which every new player draws its policy, from the settings.
@@ -219,7 +252,8 @@ function buildmarket(settings::NamedTuple)::MySocialMarketModel
     return build(MySocialMarketModel, (graph = graph, dealer = dealer, entrymix = mix, colors = settings.colors, bins = settings.bins,
         news = settings.news, patience = settings.patience, activity = settings.activity, windows = settings.windows,
         bands = settings.bands, cash = settings.cash, holdings = settings.holdings,
-        exitrule = exitrule(settings.exit, settings.turnover), rounding = binrounding(settings.rounding), seed = settings.seed))
+        exitrule = exitrule(settings.exit, settings.turnover), rounding = binrounding(settings.rounding),
+        reading = readingrule(settings.reading), seed = settings.seed))
 end
 
 """

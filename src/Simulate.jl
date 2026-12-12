@@ -183,7 +183,7 @@ step that finished. A study can therefore run a market, change it, for example w
 `panicsteps` and the snapshot steps `snapshots` are step numbers in the same count.
 
 A player is social or price-sensitive. A social player, the player in a seat with
-`market.pricesensitive[i] == false`, reads the intentions of the traders its seat follows; a
+`market.pricesensitive[i] == false`, reads the traders its seat follows, their intentions or their colors, as `market.reading` says; a
 price-sensitive player reads the dealer's price. In the steps inside `panicsteps`, the players in the seats
 of `panicgroup` intend to sell, whether social or price-sensitive. In every other step, the function passes
 no panic group to `step!(...)`. A run with an empty panic group, or with no panic step inside the run, is
@@ -527,10 +527,12 @@ end
 
 Return the share of the social players at each bin when every social player looks at every trader it follows.
 A social player is a player whose seat has `market.pricesensitive[i] == false`. For the social player in seat
-`i`, the sum `total` is the sum of the intentions `market.lastorders[j]`, the intentions that the traders
-showed in the last step, over the traders `j` in `market.graph.followed[i]`, and the bin is
-`neighborhoodbin(total, followed, B, market.rounding)`, where `followed` is the number of traders that seat `i`
-follows and `B = div(market.number_of_bins - 1, 2)`. The function ignores the attention weights, so a player looks at all the traders it follows, and the
+`i`, the sum `total` is the sum of the values `shown[j]` that the traders showed in the last step, over the
+traders `j` in `market.graph.followed[i]`. Under `ReadIntentions()`, `shown` is `market.lastorders`, and under
+`ReadColors()`, `shown` is `market.lastcolors`. The bin is `neighborhoodbin(total, S ⋅ followed, B, market.rounding)`,
+where `followed` is the number of traders that seat `i` follows, `B = div(market.number_of_bins - 1, 2)`, and the
+largest shown value `S` is `1` under `ReadIntentions()` and `K = div(market.number_of_colors - 1, 2)` under
+`ReadColors()`. The function ignores the attention weights, so a player looks at all the traders it follows, and the
 function draws no random number. Entry `b + B + 1` of the result is the number of social players with bin `b`,
 divided by the number of social players, for the bins `b = -B, ..., B`. When no player is social, all
 `market.number_of_bins` entries are `0.0`. The function does not change the market.
@@ -553,6 +555,13 @@ function binshares(market::MySocialMarketModel)::Vector{Float64}
     # count the social players at each bin; entry b + B + 1 holds bin b -
     bins = market.number_of_bins # the number of bins
     B = div(bins - 1, 2) # the bins run from -B to B
+    K = div(market.number_of_colors - 1, 2) # the colors run from -K to K
+    shown = market.lastorders # the shown values under ReadIntentions()
+    S = 1 # the largest shown value under ReadIntentions()
+    if (market.reading isa ReadColors)
+        shown = market.lastcolors # the shown values under ReadColors()
+        S = K # the largest shown value under ReadColors()
+    end
     counts = zeros(Int64, bins)
     number_of_social = 0
     for i in 1:length(market.pricesensitive)
@@ -562,14 +571,14 @@ function binshares(market::MySocialMarketModel)::Vector{Float64}
             continue
         end
 
-        # add up the last intentions of every trader that seat i follows -
+        # add up the shown values of every trader that seat i follows -
         total = 0
         for j in market.graph.followed[i]
-            total += market.lastorders[j]
+            total += shown[j]
         end
 
         # read the bin of the player from the sum, and count the player at that bin -
-        bin = neighborhoodbin(total, length(market.graph.followed[i]), B, market.rounding)
+        bin = neighborhoodbin(total, S * length(market.graph.followed[i]), B, market.rounding)
         counts[bin + B + 1] += 1
         number_of_social += 1
     end

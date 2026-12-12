@@ -19,6 +19,7 @@
 #                           RandomTurnover
 #   AbstractBinRounding     the family of bin roundings, with the tags RoundHalfTowardZero,
 #                           RoundHalfDown, and RoundHalfAwayFromZero
+#   AbstractReading         the family of readings, with the tags ReadIntentions and ReadColors
 #   MySocialMarketModel     the market: the graph, the dealer, the two queues, and the state of
 #                           the player in each seat
 # ------------------------------------------------------------------------------------------------ #
@@ -321,6 +322,39 @@ value `-1.5` becomes bin `-2`. This rounding treats Buy and Sell alike.
 struct RoundHalfAwayFromZero <: AbstractBinRounding end
 
 """
+    abstract type AbstractReading end
+
+The family of readings. A reading says what a social trader reads from the traders that it follows: their
+intentions from the last step, or their colors. The members are [`ReadIntentions`](@ref) and
+[`ReadColors`](@ref). The value that a followed trader shows is called the shown value. The largest shown
+value `S` is `1` when intentions are read and `K` when colors are read, with `K = div(colors - 1, 2)`. We
+pass a member as the `reading` setting of `build(MySocialMarketModel, ...)`.
+"""
+abstract type AbstractReading end
+
+# Reading tag types. A tag type has no fields. We create one with empty parentheses, e.g.,
+# ReadIntentions(), and pass it to build(...) to choose what a social trader reads -
+
+"""
+    struct ReadIntentions <: AbstractReading
+
+A tag for the reading in which a social trader reads the intentions of the traders that it follows. The
+shown value of a followed trader is its intention from the last step: Buy (`1`), Hold (`0`), or Sell
+(`-1`), so `S = 1`.
+"""
+struct ReadIntentions <: AbstractReading end
+
+"""
+    struct ReadColors <: AbstractReading
+
+A tag for the reading in which a social trader reads the colors of the traders that it follows. The shown
+value of a social trader is its color from the last step, from `-K` to `K`, so `S = K`. The shown value of
+a price-sensitive trader is `K` times its intention, and the shown value of a trader who entered at the
+end of the last step is `0`.
+"""
+struct ReadColors <: AbstractReading end
+
+"""
     mutable struct MySocialMarketModel
 
 The market of traders on a social graph. The market has one seat for each trader of the social graph. A
@@ -330,8 +364,8 @@ player who leaves.
 
 A player is social or price-sensitive. A social player has a hidden color from `-K`, the Sell end, to
 `K`, the Buy end, with `K = div(number_of_colors - 1, 2)`, and one base rule for each middle color
-`-K + 1` to `K - 1`. In each step, a social player reads the intentions of the traders it follows, and the
-base rule for its own color gives a signal that moves the color one step up (Buy), keeps the color (Hold),
+`-K + 1` to `K - 1`. In each step, a social player reads the traders it follows, their intentions or their colors, as the reading
+of the market says, and the base rule for its own color gives a signal that moves the color one step up (Buy), keeps the color (Hold),
 or moves the color one step down (Sell). A social player at the Buy end intends to buy, a social player at
 the Sell end intends to sell, and both return to color `0` in the next step; every other social player
 intends to hold. A price-sensitive player does not read the traders its seat follows. It keeps a moving
@@ -352,6 +386,8 @@ agree.
 - `number_of_colors::Int64`: the number of hidden colors, an odd number at least `3`.
 - `number_of_bins::Int64`: the number of bins, an odd number from `3` to `39`. A social player reads a bin
   from `-B` to `B` from the traders it follows, with `B = div(number_of_bins - 1, 2)`.
+- `reading::AbstractReading`: the reading, `ReadIntentions()` or `ReadColors()`: what a social player
+  reads from the traders it follows.
 - `rules::Matrix{Int64}`: the base rules, of size `N × (number_of_colors - 2)`, where `N` is the number
   of seats. Row `i` and column `s + K` hold the rule number of the player in seat `i` for middle color
   `s`, from `0` to `3^number_of_bins - 1`. The rule numbers are the only stored form of the base rules. A price-sensitive player has base rules too, which a step does not use.
@@ -362,6 +398,10 @@ agree.
   back it with cash or a share. At the seat of a player who left at the end of the last step, the entry is
   Hold (`0`), the intention of the new player, so the followers never read the last intention of a player
   who leaves.
+- `lastcolors::Vector{Int64}`: the value that the followers of each seat read in the next step when colors
+  are read: the color of a social player, `K` times the intention of a price-sensitive player, and `0` at
+  the seat of a player who entered at the end of the last step. The market keeps the entries under both
+  readings, and a step reads them only under `ReadColors()`.
 - `cash::Vector{Float64}`: the cash of the player in each seat.
 - `holdings::Vector{Int64}`: the shares that the player in each seat owns.
 - `born::Vector{Int64}`: the step at which the player in each seat entered, `0` for the players who start
@@ -404,7 +444,7 @@ The four fields `window`, `band`, `average`, and `spread` have one entry per sea
 entry only where the player in the seat is price-sensitive.
 
 ### How to create one
-Call `build(MySocialMarketModel, (graph = graph, dealer = dealer, entrymix = mix, colors = 5, bins = 9, news = 0.01, patience = 5, activity = 0.1, windows = (10.0, 40.0), bands = (1.0, 2.0), cash = 1000.0, holdings = 10, exitrule = NoExit(), rounding = RoundHalfTowardZero(), seed = 1))`,
+Call `build(MySocialMarketModel, (graph = graph, dealer = dealer, entrymix = mix, colors = 5, bins = 9, news = 0.01, patience = 5, activity = 0.1, windows = (10.0, 40.0), bands = (1.0, 2.0), cash = 1000.0, holdings = 10, exitrule = NoExit(), rounding = RoundHalfTowardZero(), reading = ReadIntentions(), seed = 1))`,
 defined in Factory.jl.
 """
 mutable struct MySocialMarketModel
@@ -414,12 +454,14 @@ mutable struct MySocialMarketModel
     dealer::MyDealerModel # the dealer that fills the orders left over and sets the price
     number_of_colors::Int64 # the number of hidden colors
     number_of_bins::Int64 # the number of bins
+    reading::AbstractReading # what a social player reads from the traders it follows
 
     # the players in the seats -
     rules::Matrix{Int64} # seat i, column s + K => the rule number of the base rule for middle color s
     pricesensitive::Vector{Bool} # whether the player in each seat is price-sensitive
     colors::Vector{Int64} # the hidden color of each player
     lastorders::Vector{Int64} # last step's intention of each seat, Hold for a new player: 1 Buy, 0 Hold, -1 Sell
+    lastcolors::Vector{Int64} # last step's shown color of each seat: the color, K times the intention, or 0 for a new player
     cash::Vector{Float64} # each player's cash
     holdings::Vector{Int64} # the shares each player owns
     born::Vector{Int64} # the step at which each player entered, 0 at the start

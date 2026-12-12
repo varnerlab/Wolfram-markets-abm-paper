@@ -39,7 +39,7 @@ of the quick start, which build an open market of 64 × 64 traders and run it fo
 using SocialGraphMarkets
 graph = build(MySocialGraphModel, (kind = PreferentialSocialGraph(), number_of_traders = 4096, mean_followed = 4, attention = (0.5, 1.0), rewire = 0.1, seed = 1));
 mix = build(MyEntryMixModel, (colors = 5, bins = 9, lean = 0.0, conformity = 0.0, hold = 0.0, pricesensitive = 20 / 225));
-market = build(MySocialMarketModel, (graph = graph, dealer = build(MyDealerModel, (price = 100.0, depth = 5.0, number_of_traders = 4096, limit_per_trader = 10 / 225)), entrymix = mix, colors = 5, bins = 9, news = 0.01, patience = 5, activity = 0.1, windows = (10.0, 40.0), bands = (1.0, 2.0), cash = 1000.0, holdings = 10, exitrule = ExitWhenEmpty(), rounding = RoundHalfTowardZero(), seed = 1));
+market = build(MySocialMarketModel, (graph = graph, dealer = build(MyDealerModel, (price = 100.0, depth = 5.0, number_of_traders = 4096, limit_per_trader = 10 / 225)), entrymix = mix, colors = 5, bins = 9, news = 0.01, patience = 5, activity = 0.1, windows = (10.0, 40.0), bands = (1.0, 2.0), cash = 1000.0, holdings = 10, exitrule = ExitWhenEmpty(), rounding = RoundHalfTowardZero(), reading = ReadIntentions(), seed = 1));
 result = simulate(market, 1000);
 ```
 

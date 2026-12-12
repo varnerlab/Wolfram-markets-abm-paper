@@ -1,0 +1,52 @@
+# nine seats by hand, every attention weight 1.0, no news, 5 colors and 5 bins -
+function handmarket(rounding)
+    graph = MySocialGraphModel()
+    graph.kind = RandomSocialGraph()
+    graph.followed = [[2, 3, 4, 5], Int64[], Int64[], Int64[], Int64[], [7], Int64[], [9], Int64[]]
+    graph.attention = [fill(1.0, length(f)) for f in graph.followed]
+    dealer = build(MyDealerModel, (price = 100.0, depth = 5.0, number_of_traders = 9, limit_per_trader = 10 / 225))
+    mix = build(MyEntryMixModel, (colors = 5, bins = 5, lean = 0.0, conformity = 0.0, hold = 0.0, pricesensitive = 0.0))
+    market = build(MySocialMarketModel, (graph = graph, dealer = dealer, entrymix = mix, colors = 5, bins = 5, news = 0.0,
+        patience = 5, activity = 0.1, windows = (10.0, 40.0), bands = (1.0, 2.0), cash = 1000.0, holdings = 10,
+        exitrule = NoExit(), rounding = rounding, reading = ReadColors(), seed = 1))
+    market.rules .= rulenumber([-1, -1, 0, 1, 1])      # every seat, every middle color: follow the bin
+    market.colors .= 0
+    return market
+end
+
+@testset "one step with colors read, by hand" begin
+    for (rounding, expected) in ((RoundHalfAwayFromZero(), 1), (RoundHalfTowardZero(), 0))
+        market = handmarket(rounding)
+        market.lastcolors = [0, 2, 0, 0, 0, 0, 2, 0, 0]    # seat 2 at the Buy end; seat 7 shows 2; seat 9 shows 0
+        orders = fill(0, 9)
+        SocialGraphMarkets._updatesocial!(market, orders, nothing)
+        @test market.colors[1] == expected     # the sum 2 of at most 8: the value 0.5, bin 1 away from 0, bin 0 toward 0
+        @test market.colors[6] == 1            # the sum 2 of at most 2: bin 2, Buy signal
+        @test market.colors[8] == 0            # the followed seat shows 0: bin 0, Hold signal
+        @test market.colors[2] == 0            # a trader who follows no one has bin 0
+    end
+end
+
+@testset "the shown colors after a step" begin
+    market = smallmarket(N = 256, bins = 5, reading = ReadColors(), rounding = RoundHalfAwayFromZero(), exitrule = RandomTurnover(0.05))
+    K = 2
+    for t in 1:40
+        step!(market, t)
+        for i in 1:256
+            if (market.born[i] == t)
+                @test market.lastcolors[i] == 0
+            elseif (market.pricesensitive[i] == true)
+                @test market.lastcolors[i] == K * market.lastorders[i]
+            else
+                @test market.lastcolors[i] == market.colors[i]
+            end
+        end
+    end
+    @test length(binshares(market)) == 5 && sum(binshares(market)) ≈ 1.0
+end
+
+@testset "intentions read is the market of Task 3" begin
+    a = simulate(smallmarket(N = 256, seed = 5), 100).record
+    b = simulate(smallmarket(N = 256, seed = 5, reading = ReadIntentions()), 100).record
+    @test isequal(a, b)
+end

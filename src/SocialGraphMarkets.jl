@@ -62,13 +62,16 @@ export AbstractBinRounding; # the family of bin roundings
 export RoundHalfTowardZero; # tag: the bin rounds a half toward bin 0 (the default)
 export RoundHalfDown; # tag: the bin rounds a half down, toward Sell
 export RoundHalfAwayFromZero; # tag: the bin rounds a half away from bin 0
+export AbstractReading; # the family of readings: what a social trader reads from the traders it follows
+export ReadIntentions; # tag: a social trader reads the intentions of the traders it follows
+export ReadColors; # tag: a social trader reads the colors of the traders it follows
 export MySocialMarketModel; # the market: the graph, the dealer, the queues, and the player in each seat
-export neighborhoodbin; # the bin, from -B to B, of a social player, from the intentions it sees
+export neighborhoodbin; # the bin, from -B to B, of a social player, from the values it sees
 export step!; # runs one step of the market: intentions, orders, fills, then leaving and entering
 export simulate; # runs many steps, and records each step, the colors, snapshots, and the players who leave
 export setentrymix!; # replaces the entry mix, from which the new players draw
 export setstartingbudget!; # replaces the cash and the shares with which a new player starts
-export binshares; # the share of the social players at each bin, when each looks at every trader it follows
+export binshares; # the share of the social players at each bin, when each looks at every trader it follows, under the reading of the market
 export traderpolicy; # the policy of the player in a seat, built from the rules of the market
 export saverun; # writes a run into a folder: record.csv, leavers.csv, and snapshots.jld2
 export loadrun; # reads a run back from its folder
