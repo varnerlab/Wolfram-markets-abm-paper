@@ -1,0 +1,23 @@
+\begin{table}[p]
+\centering
+\caption{\textbf{Trading in the two hours after the report.} Each row summarizes 200 matched pairs that traded under Stay or reverse until the report ended and under the policy in that row afterward. The control received background news alone. Volume counts the shares that investors bought and sold per minute, averaged over the two hours. Extra volume is the volume with the report minus the control volume, and the increase expresses it as a percentage of the control volume. Redrawn neighbors were drawn again every second. A rapid repeat is a filled order that the investor submitted one second after their previous trade. Brackets give 95\% bootstrap intervals from 20,000 resamples of seeds within network type. Intervals for the rapid-repeat shares lie within 0.2 percentage points of each estimate.}
+\label{tab:volume-recovery}
+\small
+\setlength{\tabcolsep}{3pt}
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}llrrrrr@{}}
+\toprule
+ & & Control & Extra & Increase & \multicolumn{2}{c}{Rapid repeats (\%)}\\
+\cmidrule(l){6-7}
+Policy & Neighbors & (shares/min) & (shares/min) & (\%) & Control & Report\\
+\midrule
+Return to neutral & Fixed & 72 & 17 [15, 19] & 23.4 [19.6, 28.1] & 0.3 & 0.5\\
+ & Redrawn & 133 & 28 [25, 31] & 21.0 [17.9, 24.5] & 0.2 & 0.3\\
+\addlinespace
+Stay or reverse & Fixed & 1,357 & 299 [263, 336] & 22.0 [18.5, 26.1] & 91.8 & 92.3\\
+ & Redrawn & 2,102 & 678 [622, 736] & 32.3 [28.2, 37.0] & 91.7 & 92.3\\
+\addlinespace
+Reverse & Fixed & 2,154 & 922 [827, 1,016] & 42.8 [36.1, 50.7] & 95.7 & 95.7\\
+ & Redrawn & 4,052 & 1,325 [1,201, 1,449] & 32.7 [28.4, 37.4] & 95.5 & 95.5\\
+\bottomrule
+\end{tabular*}
+\end{table}

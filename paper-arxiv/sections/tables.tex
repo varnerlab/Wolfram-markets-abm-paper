@@ -1,0 +1,55 @@
+\begin{table}[p]
+\centering
+\caption{\textbf{Timing of the price decline under fixed neighbors.} Each row summarizes 200 matched pairs. The minimum is calculated within each pair before averaging. A gap below \(-100\) is possible when the ordinary price rises above 100. The last two columns give the separate mean prices at the end of the report. Prices are scaled to a prior close of 100.}
+\label{tab:depth}
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lrrrr@{}}
+\toprule
+Policy after a fill & Mean minimum gap & End gap & Ordinary price & Report price\\
+\midrule
+Return to neutral & \( -103.40 \) & \( -27.28 \) & 104.7 & 77.4\\
+Stay or reverse & \( -77.08 \) & \( -63.20 \) & 103.9 & 40.7\\
+Reverse & \( -42.45 \) & \( -30.43 \) & 101.0 & 70.6\\
+\bottomrule
+\end{tabular*}
+\end{table}
+\clearpage
+
+\begin{table}[p]
+\centering
+\caption{\textbf{Recovery from a shared history.} The first two measures include the 199 initial declines. A pair still waiting after two hours contributes 120 minutes. Gaps are means over all 200 pairs at the indicated times after the report. All neighbors remained fixed.}
+\label{tab:recovery}
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lrrrr@{}}
+\toprule
+Policy after a fill & Wait (min) & Unconfirmed & Gap at 60 min & Gap at 120 min\\
+\midrule
+Return to neutral & 27.75 & 10/199 & \( -17.97 \) & \( -15.20 \)\\
+Stay or reverse & 63.39 & 37/199 & \( -38.01 \) & \( -24.45 \)\\
+Reverse & 86.20 & 69/199 & \( -51.00 \) & \( -28.08 \)\\
+\bottomrule
+\end{tabular*}
+\end{table}
+\clearpage
+
+\input{sections/table-forecast-hour}
+\clearpage
+
+\begin{table}[p]
+\centering
+\caption{\textbf{Forecast error per 100 of prior close.} Each entry averages absolute errors at 30, 60, 90 and 120 minutes over 200 pairs with fixed neighbors. Smaller errors indicate more accurate forecasts. A frozen gap retains the full shortfall and immediate recovery sets the gap to zero.}
+\label{tab:forecasts}
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lrrr@{}}
+\toprule
+Forecast & Return to neutral & Stay or reverse & Reverse \\
+\midrule
+Common decay rate & 34.22 & 34.88 & 29.26\\
+Policy rate from price and volume & 31.91 & 34.91 & 29.45\\
+Policy rate from price alone & 31.57 & 34.92 & 29.45\\
+Immediate recovery & 32.93 & 48.21 & 51.71\\
+Frozen gap & 53.02 & 45.79 & 33.85\\
+\bottomrule
+\end{tabular*}
+\end{table}
+\clearpage
+
+\input{sections/table-volume-recovery}
+\clearpage

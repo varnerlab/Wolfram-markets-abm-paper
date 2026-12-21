@@ -1,0 +1,63 @@
+\documentclass{article}
+\usepackage[T1]{fontenc}
+\usepackage{amsmath,amssymb}
+\PassOptionsToPackage{numbers,sort&compress}{natbib}
+\usepackage[preprint]{neurips_2026}
+\usepackage{microtype,booktabs,graphicx,caption,xcolor}
+\usepackage{algorithm,enumitem,needspace}
+\definecolor{teal}{HTML}{137F73}
+\definecolor{orange}{HTML}{B84C08}
+\definecolor{ink}{HTML}{193442}
+\definecolor{slate}{HTML}{556B75}
+\definecolor{papergray}{HTML}{EFF3F4}
+\usepackage[colorlinks=true,linkcolor=teal,citecolor=teal,urlcolor=teal]{hyperref}
+\hypersetup{pdftitle={How investor decisions shape the depth and duration of price declines},pdfauthor={Jeffrey D. Varner}}
+
+\title{How investor decisions shape the depth\\and duration of price declines}
+\author{%
+  Jeffrey D. Varner \\
+  Robert Frederick Smith School of Chemical and Biomolecular Engineering \\
+  Cornell University, Ithaca, NY 14850 \\
+  \texttt{jdv27@cornell.edu} \\
+}
+\begin{document}
+\maketitle
+\begin{abstract}
+\input{abstract.txt}
+\end{abstract}
+\input{sections/introduction}
+\input{sections/results}
+\input{sections/discussion}
+\input{sections/methods}
+\input{sections/analysis}
+
+\subsection{Computational assistance and verification}
+
+OpenAI Codex and Anthropic's Claude Code assisted with experimental design, writing and running the simulation and analysis code, preparing the figures, and drafting and editing the manuscript. Separate analysis code recomputed the two primary estimates from the minute records. We also checked the copied markets against uninterrupted simulations and recomputed the SPY statistics from the original minute prices.
+
+\Needspace{16\baselineskip}
+\section*{Data availability}
+The simulation data are in the repository for this paper, \url{https://github.com/varnerlab/Wolfram-markets-abm-paper}, in the folder \path{studies/figures/results}. The folder contains the simulation protocol, seeds, ordinary transition matrices, minute records, paired estimates, SPY summary statistics and the source tables for the figures. The raw SPY bars are excluded. They can be obtained from \href{https://docs.alpaca.markets/us/reference/stockbars}{Alpaca's historical stock data service} using the consolidated SIP feed with split adjustment, subject to the provider's access terms.
+
+\section*{Code availability}
+The same repository contains the Julia simulator, the analysis scripts, the scripts that draw the figures and the project environment. The \texttt{README.md} file explains how to repeat the analysis and redraw the figures. The documentation for the simulation package, \texttt{SocialGraphMarkets}, is at \url{https://varnerlab.github.io/Wolfram-markets-abm-paper/}.
+\renewcommand{\bibfont}{\small}
+\setlength{\bibsep}{3pt}
+\bibliographystyle{unsrtnat}
+\bibliography{References_v1}
+
+\clearpage
+\input{sections/tables}
+
+\input{figs/Fig1-Decision}
+\clearpage
+\input{figs/Fig2-Prices}
+\clearpage
+\input{figs/Fig3-Forecasts}
+\clearpage
+\input{figs/Fig4-Volume}
+\clearpage
+\input{figs/Fig5-Stylized-facts}
+
+\input{sections/supplement}
+\end{document}

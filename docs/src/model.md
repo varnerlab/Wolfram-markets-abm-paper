@@ -8,9 +8,8 @@ The market holds ``N`` traders on a directed social graph and runs in steps ``t 
 each step, every trader forms an intention to buy, hold, or sell one share. A social player forms its
 intention from what the traders it follows showed in the step before, while a price-sensitive player
 forms its intention from the dealer's price. The intentions that the players can back with cash or a
-share become orders. The orders that can trade under the fill rule of the market are matched with each
-other, and a dealer fills the orders that are left over and can trade, and sets the price. In an open
-market, players leave under the exit rule of the market, for example when a player owns no share or its
+share become orders. Every order goes to the dealer. When an order fills, the dealer buys from the seller or sells to the buyer.
+In an open market, players leave under the exit rule of the market, for example when a player owns no share or its
 cash is below the dealer's price, and a new player takes the seat of each player who leaves. The section
 [Settings and their names in the code](@ref) lists every setting of the model with its symbol.
 
@@ -444,16 +443,8 @@ The two queues are first in, first out. An order placed at step ``t_0`` is cance
 after the new orders of the step join the queues and before any order trades, so an order can trade in
 the ``\tau`` steps from ``t_0`` to ``t_0 + \tau - 1``.
 
-After the cancellation, the Buy orders and the Sell orders that can trade at the dealer's price ``P``
-under the fill rule trade with each other, one pair at a time, in their order of arrival, until the end
-of one queue. An order that cannot trade is passed over and keeps its place in its queue. Under the fill
-rule `FillAtAnyPrice()`, every order can trade, so the Buy order at the front of the buy queue and the
-Sell order at the front of the sell queue trade with each other. Each trade moves one share from the
-seller to the buyer, and the buyer pays the seller the dealer's price ``P``, which the trades between
-players do not change. Before each trade, the market checks the two orders again. When both orders belong
-to the same player, the older order is canceled, and only under `FillAtAnyPrice()` can a player hold two
-orders. A Buy order whose player no longer has the cash ``P`` is removed and counted as rejected, and so
-is a Sell order whose player no longer owns a share.
+After cancellation the dealer checks the remaining orders against its one-share price. If the order
+can trade, the dealer checks the trader's cash or share again before executing it.
 
 ## The dealer
 
@@ -466,18 +457,18 @@ P = \frac{W}{Q}
 
 The dealer starts with ``Q_0 = d N`` shares, where ``d`` is the depth (the setting `depth`), and with
 the cash ``W_0 = P_0 Q_0`` that makes its price equal to the starting price ``P_0`` (the setting
-`price`). After the trades between players, the dealer fills the orders that are left, one share at a
+`price`). The dealer fills eligible orders from its queues, one share at a
 time, up to ``\Lambda`` filled orders in a step, counted over Buy orders and Sell orders together. The
 fill limit is ``\Lambda = \max\left(1, \operatorname{round}(\ell N)\right)``, where ``\ell`` is the fill
 limit per trader (the setting `limit_per_trader`), so the fill limit ``\Lambda`` grows with the number of
-traders ``N``. The dealer goes through the buy queue, front first, and then through the sell queue, front
-first. The fill price is the dealer's price for one share, ``W / (Q - 1)`` for a Buy order and
+traders ``N``. The dealer considers orders from both queues in the order in which they arrived. Orders submitted
+in the same step retain their position in that step’s random submission sequence. The fill price is the dealer's price for one share, ``W / (Q - 1)`` for a Buy order and
 ``W / (Q + 1)`` for a Sell order, and the dealer passes over an order that cannot trade at its fill price
 under the fill rule. Each fill keeps the product ``WQ`` fixed:
 
 - For a Buy order, the dealer sells one share for ``W / (Q - 1)`` and then holds ``Q - 1`` shares. The
-  dealer never sells its last share: when the dealer holds fewer than 2 shares, it stops filling orders
-  for the step.
+  dealer keeps at least one share. When fewer than two shares remain, Buy orders wait and the dealer
+  can still buy from sellers.
 - For a Sell order, the dealer buys one share for ``W / (Q + 1)`` and then holds ``Q + 1`` shares.
 
 A Buy order whose player cannot pay the fill price ``W / (Q - 1)`` is removed and counted as rejected,
@@ -493,8 +484,7 @@ P' = P \left(\frac{Q}{Q - k}\right)^{2}
 
 ## The fill rule and orders that wait
 
-The setting `fill` chooses the fill rule, which says when an order in a queue can trade, with another
-player at the dealer's price ``P`` or with the dealer at the fill price. The fill rule has three values:
+The setting `fill` chooses the fill rule, which says when the dealer can fill an order. The fill rule has three values:
 
 - Any price, `FillAtAnyPrice()`: every order can trade at any price, and a social player at an end of the
   ladder returns to color ``0`` in the next step whether or not its order filled. The market of the
@@ -503,8 +493,7 @@ player at the dealer's price ``P`` or with the dealer at the fill price. The fil
   dealer's price is ``P`` carries the limit price ``L = P (1 + \delta)`` for a Buy order and
   ``L = P (1 - \delta)`` for a Sell order. A Buy order trades only at a price at or below its limit price
   ``L``, and a Sell order trades only at a price at or above its limit price ``L``. A Buy order can
-  therefore trade with another player when ``L \ge P`` and with the dealer when ``W / (Q - 1) \le L``,
-  and a Sell order can trade with another player when ``L \le P`` and with the dealer when
+  trade with the dealer when ``W / (Q - 1) \le L``, and a Sell order can trade when
   ``W / (Q + 1) \ge L``. With the tolerance ``\delta = \infty``, the value `Inf`, every order can trade
   at any price.
 - Fixed chance, `ChanceFill(chance)`, with the chance ``\varphi`` from ``0`` to ``1``: in each step,
@@ -516,7 +505,7 @@ player at the dealer's price ``P`` or with the dealer at the fill price. The fil
 Under `FillAtAnyPrice()` and `ChanceFill(chance)`, an order carries no limit price that the fill rule
 reads, and the market stores the limit price `Inf` for a Buy order and `-Inf` for a Sell order. Under
 `FillAtAnyPrice()`, an order waits in its queue only when the dealer has filled ``\Lambda`` orders in the
-step or holds fewer than 2 shares, and a player can hold several orders. Under
+step or a Buy order would take its last share. A player can hold several orders. Under
 `LimitPriceFill(tolerance)` and `ChanceFill(chance)`, an order can also fail to fill because of the fill
 rule and wait in its queue, and four rules tie a player to its order:
 
@@ -535,15 +524,13 @@ rule and wait in its queue, and four rules tie a player to its order:
    intention, returns to color ``0`` in the next step.
 
 The market checks whether a player can still back its order only when the order can trade, at the
-dealer's price ``P`` in the trades between players and at the fill price in the dealer's fills. An order
-that cannot trade therefore keeps its place in its queue even when its player can no longer back it,
+dealer's one-share execution price. An order that cannot trade keeps its place in its queue even when its player can no longer back it,
 until the order can trade and is removed as rejected, or has waited the patience ``\tau`` and is
 canceled. The orders of a price-sensitive player follow the fill rule and rule 1, and a price-sensitive
 player has no ladder, so rules 2 to 4 do not apply to that player.
 
-Two properties follow from the limit price. With the tolerance ``\delta = 0``, the dealer fills no order,
-because the fill price is always worse for the player than the dealer's price ``P``, so the players trade
-only with each other and the price does not move. With a tolerance ``\delta > 0``, the Sell orders placed
+Two properties follow from the limit price. With zero tolerance, an order placed at the current quote cannot fill until
+the quote moves far enough to put the execution price inside the limit. With a tolerance ``\delta > 0``, the Sell orders placed
 in one step stop filling once the dealer's price has fallen by about the fraction ``\delta``, and the Buy
 orders placed in one step stop filling once the price has risen by about the fraction ``\delta``, so the
 orders placed in one step move the price by at most about the fraction ``\delta`` in that step.
@@ -581,7 +568,8 @@ part in step ``t + 1``, its first full step, and leaves at the end of step ``t +
 still below the price ``P`` after the fills, so it stays only if it sells a share in step ``t + 1`` or
 the price ``P`` falls to its cash or below. The cash of a player grows only when the player sells a
 share, so while the price ``P`` is above the starting cash, only the players who have sold shares can
-buy. Two sets of four runs of 256 × 256 traders show the price leveling off below that limit. Each set
+buy. In an earlier version, traders could exchange shares directly at the quoted price. Two sets of four
+runs of that earlier market, each with 256 × 256 traders, showed the price leveling off below that limit. Each set
 of four runs holds two runs on the preferential-attachment graph with `mean_followed = 4` and two runs on
 the grid, and every run uses ``C = 5`` colors, nine bins, the largest step ``D = 1``, intentions read,
 the bin rounding `RoundHalfTowardZero()`, the fill rule `FillAtAnyPrice()`, the conformity ``J_s = 0``
@@ -599,7 +587,7 @@ steps of 243.5 to 264.3, 81% to 88% of the starting cash.
 
 ## The order of a step
 
-A step ``t`` runs eight parts, in this order:
+A step ``t`` runs seven parts, in this order:
 
 1. Each social player forms its new color ``s_i(t)`` and its intention ``x_i(t)`` from the shown values
    ``y_j(t - 1)`` of the step before.
@@ -613,13 +601,10 @@ A step ``t`` runs eight parts, in this order:
 4. The orders that have waited ``\tau`` steps are canceled. Under the fill rule `ChanceFill(chance)`, each
    order left in the two queues then takes one draw from the fill stream, which says whether the order can
    trade in this step.
-5. The Buy orders and the Sell orders that can trade under the fill rule trade with each other at the
-   dealer's price ``P``, in their order of arrival.
-6. The dealer fills up to ``\Lambda`` of the orders that are left and can trade under the fill rule at
-   the fill price, and its price ``P`` moves.
-7. The shown values ``y_i(t)`` of the step become the values that the followers read in step ``t + 1``,
+5. The dealer fills up to ``\Lambda`` eligible orders at its one-share prices.
+6. The shown values ``y_i(t)`` of the step become the values that the followers read in step ``t + 1``,
    in place of the shown values ``y_i(t - 1)``.
-8. The exit rule marks the players who leave, a new player takes each of their seats, and the shown value
+7. The exit rule marks the players who leave, a new player takes each of their seats, and the shown value
    ``y_i(t)`` of each seat of a player who leaves becomes ``0``. The orders of the players who left are
    removed from the two queues.
 
@@ -633,8 +618,7 @@ earlier in the same step. The function `step!(market, t)` runs one step, and the
 The function `simulate(market, number_of_steps)` returns four records of the run:
 
 - The record, a table with one row per step: the step, the dealer's price ``P`` after the fills, the
-  Buy share and the Sell share, the numbers of new Buy orders, of new Sell orders, of trades between
-  players, of orders that the dealer filled, of canceled orders, and of rejected intentions and orders,
+  Buy share and the Sell share, the numbers of new Buy orders, of new Sell orders, of orders that the dealer filled, of canceled orders, and of rejected intentions and orders,
   the dealer's net sale, the lengths of the two queues, the number of players who left, the share of
   players who can buy and the share of players who can sell, the number of price-sensitive players, the
   number of social players in the seats of the panic group (see [A forced panic](@ref)), and the trait

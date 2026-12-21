@@ -160,6 +160,8 @@ selling accompanies a small price decline or a simulated crash.
 
 ### Terminology
 
+Use **growth rate** in figures, captions, tables, and discussion. The one-step price growth rate in percent is $100 \ln(P_t/P_{t-1})$, where $P_t$ is the price at step $t$. Label the axis **Growth rate (%)**.
+
 | Use in prose | Never use in prose | Notes |
 |---|---|---|
 | rule switch; switched market (treated arm) | rule change, activation, treated, changed-rule, quench, contrarian activation | Author decision 23 Sep 2026. "Quench" survives only in filenames, LaTeX labels, and Julia |
@@ -411,6 +413,10 @@ layout (it costs a page).
 
 ## Figures, Tables, Algorithms, and Equations
 
+- Label panels with bold lowercase letters. Keep titles, panel descriptions
+  and captions in LaTeX. Place every legend and color scale inside a plot
+  without covering data. When panels share a key, show it once in the panel
+  with the most open space. Check the artwork at its printed width.
 - Citation forms: `Fig.~\ref{fig:x}`, `Figs.~\ref{fig:a}--\ref{fig:b}`,
   `Supplementary Table~\ref{tab:x}`, `Algorithm~\ref{alg:x}`,
   `Eq.~\ref{eq:x}`, `Appendix~\ref{app:x}`. Always parenthetical at the end

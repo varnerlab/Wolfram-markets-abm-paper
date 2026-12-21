@@ -1,0 +1,2 @@
+seed,graph,seconds,last_trade,eligible_a,eligible_b,expected_a,expected_b,actions_a,actions_b,contrarians_a,contrarians_b
+61060,preferential,57400,66.39865901590963,13485429,13523297,35329.65383333742,35401.46750000603,35483,35376,75,70

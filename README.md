@@ -1,5 +1,8 @@
 # SocialGraphMarkets: a market of traders on a social graph
 
+[![Tests](https://github.com/varnerlab/Wolfram-markets-abm-paper/actions/workflows/Tests.yml/badge.svg?branch=main)](https://github.com/varnerlab/Wolfram-markets-abm-paper/actions/workflows/Tests.yml?query=branch%3Amain)
+[![Documentation](https://img.shields.io/badge/docs-dev-blue.svg)](https://varnerlab.github.io/Wolfram-markets-abm-paper/dev/)
+
 This repository holds `SocialGraphMarkets`, a Julia package that simulates a stock market of traders on a
 social graph. Each trader follows a set of other traders and is either a social player or a
 price-sensitive player. A social player has a color on a ladder of colors from a Sell end to a Buy end,
@@ -10,14 +13,14 @@ of bins. Its own policy, a set of base rules, each of which maps a bin to a sign
 then moves its color up or down the ladder by at most the largest step, a number of colors that a setting
 of the market chooses. A price-sensitive player reads only the price. The intentions that the players can
 back with cash or a share become orders for one share. The fill rule of the market says when an order can
-trade: at any price, only inside the limit price of the order, or with a fixed chance in each step. The
-orders that can trade under the fill rule of the market are matched with each other, and a dealer that
-keeps the product of its cash and its shares fixed fills the orders that are left over and can trade, and
-sets the price. In an open market, players leave under the exit rule of the market, for example when a
+trade: at any price, only inside the limit price of the order, or with a fixed chance in each step.
+The dealer considers orders in the order traders submitted them, across buys and sells. Each completed
+trade is between a trader and the dealer. Each trade preserves the product of the dealer's
+cash and shares. In an open market, players leave under the exit rule of the market, for example when a
 player owns no share or its cash is below the dealer's price. A new player then takes the place of each
 player who leaves, with a policy drawn from the entry mix, the distribution from which every new player
-draws its policy. The repository also holds the studies of the paper that uses the package, and the
-repository will hold the manuscript of the paper.
+draws its policy. The repository also holds the paper that uses the package, with its simulation data
+and the scripts that draw its figures.
 
 ## Install
 
@@ -57,6 +60,31 @@ rule `FillAtAnyPrice()` are those of the market of the CHEME 5800 L16a lecture. 
 `result.record` holds one row per step, with the dealer's price, the Buy share and the Sell share of the
 social players, the order counts, and the number of players who left. The section "Settings and their
 names in the code" of the model page of the documentation explains each setting.
+
+## The paper
+
+The paper, "How investor decisions shape the depth and duration of price declines", is in the folder
+`paper-arxiv/`. The file `paper-arxiv/market-recovery.pdf` is the compiled paper, and
+`paper-arxiv/main.tex` is its LaTeX source. The paper simulates two exchanges, each with its own dealer.
+The file `studies/src/Routing.jl` adds the second dealer and the broker that sends each order to the
+dealer with the best price.
+
+The simulation data are in the folder `studies/figures/results/policy-timing/julia-1.13.5/`. The scripts
+that analyze the simulation data, draw Figures 1 through 5 and Supplementary Figure S1, and write Tables
+3 and 5 are in the folder `studies/figures/paper/`. The simulations and the analysis used Julia 1.13.5,
+and the figures also need pdfLaTeX. To repeat the analysis and redraw the figures from the simulation
+data, run these two commands in the repository folder:
+
+```sh
+julia --project=studies --startup-file=no -e 'using Pkg; Pkg.instantiate()'
+julia --project=studies --startup-file=no studies/figures/paper/run-all.jl
+```
+
+The `run-all.jl` script writes its tables and figures to the folder `studies/figures/results/paper-julia/`.
+The file `studies/figures/results/policy-timing/julia-1.13.5/REPRODUCE.txt` describes the columns of the
+simulation data and gives the commands that run the simulations again. The one-minute prices of SPY, an
+exchange-traded fund that tracks the S&P 500 index, are not part of the repository. The `REPRODUCE.txt`
+file says how to obtain the SPY prices.
 
 ## The studies
 

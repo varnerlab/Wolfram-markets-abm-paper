@@ -9,7 +9,6 @@
         before = (dealerprice(market.dealer), market.dealer.shares)
         SocialGraphMarkets._placeorders!(market, orders, t)
         SocialGraphMarkets._cancelorders!(market, t)
-        SocialGraphMarkets._matchorders!(market)
         filled = SocialGraphMarkets._dealerfill!(market)
         @test sum(market.holdings) + market.dealer.shares == shares
         @test sum(market.cash) + market.dealer.cash ≈ cash rtol = 1e-10
@@ -69,16 +68,9 @@ end
     market.holdings[7] = 0
     placed = SocialGraphMarkets._placeorders!(market, orders, 1)
     @test placed == (buys = 1, sells = 0, rejected = 2)
-    @test market.buyqueue.items == [MyOrderModel(6, 1, 1, Inf)] && isempty(market.sellqueue)
-
-    # matching: a buyer who can no longer pay the dealer's price is removed, and the Sell order waits -
-    market = smallmarket()
-    push!(market.buyqueue, MyOrderModel(1, 1, 1, Inf))
-    push!(market.sellqueue, MyOrderModel(2, -1, 1, -Inf))
-    market.cash[1] = 50.0
-    result = SocialGraphMarkets._matchorders!(market)
-    @test result == (matched = 0, canceled = 0, rejected = 1)
-    @test isempty(market.buyqueue) && market.sellqueue.items == [MyOrderModel(2, -1, 1, -Inf)]
+    order = only(market.buyqueue.items)
+    @test (order.trader, order.side, order.step, order.limit) == (6, 1, 1, Inf)
+    @test 1 <= order.rank <= 1024 && isempty(market.sellqueue)
 
     # the dealer: a buyer with exactly the dealer's price cannot pay the fill price W / (Q - 1), which is higher -
     market = smallmarket()
@@ -102,29 +94,6 @@ end
     @test market.sellqueue.items == [MyOrderModel(4, -1, 4, -Inf)]
     @test SocialGraphMarkets._cancelorders!(market, 9) == 2
     @test isempty(market.buyqueue) && isempty(market.sellqueue)
-end
-
-@testset "a trader does not trade with itself" begin
-    # trader 7's older Buy order is canceled, and trader 8's Buy order then trades with trader 7's Sell order -
-    market = smallmarket()
-    push!(market.buyqueue, MyOrderModel(7, 1, 1, Inf))
-    push!(market.buyqueue, MyOrderModel(8, 1, 2, Inf))
-    push!(market.sellqueue, MyOrderModel(7, -1, 2, -Inf))
-    result = SocialGraphMarkets._matchorders!(market)
-    @test result == (matched = 1, canceled = 1, rejected = 0)
-    @test isempty(market.buyqueue) && isempty(market.sellqueue)
-    @test market.cash[8] == 900.0 && market.holdings[8] == 11   # one share at the dealer's price of 100
-    @test market.cash[7] == 1100.0 && market.holdings[7] == 9
-    @test market.dealer.cash == 512000.0 && market.dealer.shares == 5120.0
-
-    # trader 7's older Sell order is canceled, and its Buy order waits -
-    market = smallmarket()
-    push!(market.buyqueue, MyOrderModel(7, 1, 3, Inf))
-    push!(market.sellqueue, MyOrderModel(7, -1, 2, -Inf))
-    result = SocialGraphMarkets._matchorders!(market)
-    @test result == (matched = 0, canceled = 1, rejected = 0)
-    @test market.buyqueue.items == [MyOrderModel(7, 1, 3, Inf)] && isempty(market.sellqueue)
-    @test market.cash[7] == 1000.0 && market.holdings[7] == 10
 end
 
 @testset "the dealer fills orders" begin

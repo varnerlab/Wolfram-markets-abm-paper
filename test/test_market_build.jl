@@ -32,7 +32,9 @@ end
     m1 = build(MySocialMarketModel, marketsettings(dealer))
     m2 = build(MySocialMarketModel, marketsettings(dealer))
     @test m1.dealer !== dealer && m2.dealer !== m1.dealer
-    simulate(m1, 50; panicgroup = mostfollowed(graph, 50), panicsteps = 1:50)
+    # A step containing only Sell orders gives the first dealer a known change in inventory.
+    step!(m1, 1; panic = trues(1024))
+    @test m1.dealer.shares == dealer.shares + dealer.limit
     @test dealerprice(m1.dealer) < 100.0
     @test dealerprice(m2.dealer) == 100.0 && dealerprice(dealer) == 100.0                # the second market and the dealer are unchanged
     @test (m2.dealer.cash, m2.dealer.shares, m2.dealer.limit, m2.dealer.number_of_traders) == (dealer.cash, dealer.shares, dealer.limit, 1024)

@@ -1,0 +1,16 @@
+\setcounter{figure}{0}
+\renewcommand{\thefigure}{S\arabic{figure}}
+\providecommand{\theHfigure}{}
+\renewcommand{\theHfigure}{supplement.\arabic{figure}}
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=\linewidth]{figs/FigS1-Robustness.pdf}
+\caption{\textbf{Price gaps and the wait for half recovery.}
+\textbf{a,b},~We subtracted the control price from the price with the report in each of 200 pairs with fixed neighbors. The prior close was 100. Lines show mean gaps when we assigned policies at the start (\textbf{a}) or end (\textbf{b}) of the shaded hour.
+\textbf{c},~For the markets in \textbf{a} we averaged the minimum gap during the report and the gap at its end separately. Each pair could reach its minimum at a different time.
+\textbf{d},~Of the 200 pairs in \textbf{b}, 199 had a shortfall at report end. Curves show the share still waiting for five consecutive minute closes with at least half that shortfall erased.
+\textbf{e},~Mean gap at report end under Stay or reverse minus the mean gap under Return to neutral, with policies assigned at the start of the report.
+\textbf{f},~Mean wait under Reverse minus the mean wait under Return to neutral, with policies assigned at the end of the report. We counted any wait beyond two hours as 120 minutes.
+Diamonds in \textbf{e} and \textbf{f} show how much each difference changed when investors drew new neighbors every second. Whiskers show 97.5\% bootstrap confidence intervals for the fixed-neighbor differences in \textbf{e} and \textbf{f} and 95\% intervals elsewhere.}
+\label{fig:recovery-measures}
+\end{figure}

@@ -163,7 +163,6 @@ end
             # the rest of the step: orders, fills, leaving, and entering -
             SocialGraphMarkets._placeorders!(twin, orders, t)
             SocialGraphMarkets._cancelorders!(twin, t)
-            SocialGraphMarkets._matchorders!(twin)
             SocialGraphMarkets._dealerfill!(twin)
             twin.lastorders = orders
             leaving = falses(1024)

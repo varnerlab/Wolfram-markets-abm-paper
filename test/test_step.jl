@@ -1,3 +1,70 @@
+@testset "ladder moves after filled dealer orders" begin
+    market = smallmarket(N=64, colors=5, news=0.0, fill=LimitPriceFill(0.02),
+        mix=(lean=0.0, conformity=0.0, hold=0.0, pricesensitive=0.0), limit_per_trader=1.0)
+    market.rules .= rulenumber(zeros(Int, 9), 1)
+    for (i, side) in enumerate((1, -1, 1, -1))
+        market.colors[i] = side
+        market.rules[i, side+2] = rulenumber(fill(side, 9), 1)
+    end
+    first = step!(market, 1)
+    @test first.filled == 4 && first.matched == 0 && first.dealer == 0
+    @test market.lastcolors[1:4] == [2, -2, 2, -2]
+    ordinary = deepcopy(market)
+    @test step!(ordinary, 2).filled == 0 && all(iszero, ordinary.colors)
+
+    switching = deepcopy(market)
+    opposite = zeros(Int, 64)
+    opposite[1:4] .= -2
+    switched = step!(switching, 2; endreset=opposite)
+    @test switching.lastcolors[1:4] == [-2, 2, -2, 2]
+    @test switched.filled == 4 && switched.matched == 0 && switched.dealer == 0
+    @test switching.holdings[1:4] == fill(10, 4)
+
+    reset = zeros(Int, 64)
+    reset[1:4] = [1, 1, 2, 2]
+    second = step!(market, 2; endreset=reset)
+    @test market.lastcolors[1:4] == [1, -1, 2, -2]
+    @test second.buys == second.sells == 1 && second.filled == 2 && second.matched == 0
+    @test market.holdings[1:4] == [11, 9, 12, 8]
+    @test_throws ArgumentError step!(market, 3; endreset=[1])
+    @test_throws ArgumentError step!(market, 3; endreset=fill(3, 64))
+    @test_throws ArgumentError step!(market, 3; endreset=fill(-3, 64))
+
+    # A waiting buyer keeps exactly one buy order even if the reset would switch sides.
+    market.waiting[3] = true
+    push!(market.buyqueue, MyOrderModel(3, 1, 2, 0.01))
+    opposite .= 0
+    opposite[3] = -2
+    step!(market, 3; endreset=opposite)
+    @test market.waiting[3] && market.colors[3] == 2
+    @test count(order -> order.trader == 3, market.buyqueue.items) == 1
+end
+
+@testset "opposite readings of a headline move traders on the ladder" begin
+    market = smallmarket(N=64, colors=5, news=0.0, fill=LimitPriceFill(0.05),
+        mix=(lean=0.0, conformity=0.0, hold=0.0, pricesensitive=0.0), limit_per_trader=1.0)
+    market.rules .= rulenumber(zeros(Int, 9), 1)
+    moves = zeros(Int8, 64)
+    @test_throws ArgumentError step!(market, 1; headline_moves=Int8[1])
+    @test_throws ArgumentError step!(market, 1; headline_moves=fill(Int8(-2), 64))
+    @test market.steps == 0
+    moves[1:2] = [1, -1]
+    @test step!(market, 1; headline_moves=moves).filled == 0
+    @test market.lastcolors[1:2] == [1, -1] && all(iszero, market.lastcolors[3:end])
+    second = step!(market, 2; headline_moves=moves)
+    @test second.buys == second.sells == 1 && second.filled == 2 && second.matched == 0
+    reset = zeros(Int, 64)
+    reset[1:2] = [2, -2]
+    moves[1:2] .= -1
+    step!(market, 3; headline_moves=moves, endreset=reset)
+    @test market.lastcolors[1:2] == [2, 2]
+    market.waiting[1] = true
+    push!(market.buyqueue, MyOrderModel(1, 1, 3, 0.01))
+    step!(market, 4; headline_moves=moves)
+    @test market.waiting[1] && market.colors[1] == 2
+    @test count(order -> order.trader == 1, market.buyqueue.items) == 1
+end
+
 @testset "closed market" begin
     market = smallmarket()
     shares = sum(market.holdings) + market.dealer.shares
@@ -138,4 +205,21 @@ end
             @test sum(open.cash) + open.dealer.cash ≈ cash + 1000.0 * entries - sum(run.leavers.cash) rtol = 1e-10
         end
     end
+end
+
+@testset "reassigned signal bins and submitted seats" begin
+    market = smallmarket(N=16, kind=GridSocialGraph(), bins=5, fill=LimitPriceFill(0.002),
+        mix=(lean=0.0, conformity=0.0, hold=0.0, pricesensitive=0.0), news=0.0)
+    # This rule moves up on a positive bin and down on a negative bin.
+    market.rules .= rulenumber([-1,-1,0,1,1],1)
+    submitted = [-1]
+    @test_throws ArgumentError step!(market,1; observedbins=[2], submitted=submitted)
+    @test_throws ArgumentError step!(market,1; observedbins=fill(3,16), submitted=submitted)
+    @test submitted==[-1] && market.steps==0
+    bins = repeat([-2,2],8)
+    step!(market,1;observedbins=bins,submitted=submitted)
+    @test market.colors==sign.(bins) && isempty(submitted)
+    placed = step!(market,2;observedbins=bins,submitted=submitted)
+    @test sort(submitted)==collect(1:16)
+    @test placed.buys==placed.sells==8
 end

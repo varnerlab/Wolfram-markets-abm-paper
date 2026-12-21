@@ -19,3 +19,6 @@ include(joinpath(@__DIR__, "src", "Settings.jl"))
 include(joinpath(@__DIR__, "src", "Measures.jl"))
 include(joinpath(@__DIR__, "src", "Runs.jl"))
 include(joinpath(@__DIR__, "src", "Pilots.jl"))
+
+# The two-exchange pilot shares one broker across two local markets.
+include(joinpath(@__DIR__, "src", "Routing.jl"))

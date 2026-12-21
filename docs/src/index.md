@@ -10,9 +10,8 @@ base rules, each of which maps a bin to a signal to buy, hold, or sell, then mov
 the ladder by at most the largest step, a number of colors that a setting of the market chooses. A
 price-sensitive player reads only the price. The intentions that the players can back with cash or a
 share become orders for one share. The fill rule of the market says when an order can trade: at any
-price, only inside the limit price of the order, or with a fixed chance in each step. The orders that can
-trade under the fill rule of the market are matched with each other, and a dealer that keeps the product
-of its cash and its shares fixed fills the orders that are left over and can trade, and sets the price.
+price, only inside the limit price of the order, or with a fixed chance in each step. The dealer buys from each seller and sells to each buyer. Each trade
+preserves the product of the dealer's cash and shares.
 In an open market, players leave under the exit rule of the market, for example when a player owns no
 share or its cash is below the dealer's price. A new player then takes the place of each player who
 leaves, with a policy drawn from the entry mix, the distribution from which every new player draws its

@@ -1,0 +1,98 @@
+\clearpage
+\appendix
+\setcounter{table}{0}
+\renewcommand{\thetable}{S\arabic{table}}
+\renewcommand{\theHtable}{supplement.\arabic{table}}
+\section{Supplementary information}
+\input{figs/FigS1-Robustness}
+
+\subsection{Ordinary trading and the visible state of investors}
+Including the fraction of investors showing Sell reduced mean absolute error by 20.70 shares per minute in the 80 markets and 23.19 in the 200 markets (Supplementary Table~\ref{tab:volume}). In the additional sample of 40 markets the reduction was 24.59 shares per minute (95\% interval 19.94 to 29.60). The forecast improved in 38 of the 40 markets. Adding the link fraction reduced mean error by about one share per minute in each exploratory sample. In the additional 40 markets it increased mean error by 0.57 shares per minute.
+
+\begin{table}[!ht]
+\centering
+\caption{\textbf{Five-minute volume forecasts.} Errors are in shares per minute. Each row includes the predictors in the previous row.}
+\label{tab:volume}
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lrrr@{}}
+\toprule
+Predictors & 80 markets & 200 markets & 40 additional markets\\
+\midrule
+Price and recent trades & 326.72 & 328.15 & 306.06\\
+Add the fraction showing Sell & 306.02 & 304.96 & 281.47\\
+Add the fraction of links to Sell & 304.87 & 304.15 & 282.03\\
+\bottomrule
+\end{tabular*}
+\end{table}
+
+\Needspace{19\baselineskip}
+\subsection{Comparison with one-minute SPY observations}
+The simulated markets and SPY both showed little correlation between signed growth rates one minute apart (Supplementary Table~\ref{tab:spy}). Compared with SPY, the magnitudes of simulated moves were more strongly correlated at one minute and less strongly correlated at ten and fifty minutes. The 136 overlapping SPY windows do not supply independent replications.
+
+\begin{table}[!ht]
+\centering
+\caption{\textbf{Variation in one-minute growth rates.} The simulated markets traded under Stay or reverse with fixed neighbors. The last row is expressed per trading year.}
+\label{tab:spy}
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lrr@{}}
+\toprule
+Statistic & Simulated markets & SPY\\
+\midrule
+Correlation of \(g\), one minute apart & 0.012 & 0.002\\
+Correlation of \(|g|\), one minute apart & 0.250 & 0.204\\
+Correlation of \(|g|\), ten minutes apart & 0.025 & 0.162\\
+Correlation of \(|g|\), fifty minutes apart & 0.009 & 0.108\\
+Excess kurtosis of \(g\) & 8.22 & 5.29\\
+Standard deviation of \(g\) & 5,281.39 & 26.47\\
+\bottomrule
+\end{tabular*}
+\end{table}
+
+\Needspace{20\baselineskip}
+\subsection{How policy timing changes the interpretation}
+We compared six policies for decisions after a fill (Supplementary Table~\ref{tab:screen}). Each policy applied from the first second, so it could change which investors and dealer inventories were present when the report began. In 80 markets with fixed neighbors, the median gap at report end was \(-34.18\) for Return to neutral and \(-38.69\) for Reverse. An hour later, the median gaps were \(-13.09\) and \(-34.86\), respectively. The main experiment used different seeds and copied the same market at report end to isolate the influence of subsequent decisions.
+
+\begin{table}[!ht]
+\centering
+\caption{\textbf{Exploratory screen with behavior assigned before warmup.} The first three columns give probabilities conditional on staying in the market after a fill. The last column is the median gap at report end across 80 pairs.}
+\label{tab:screen}
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}rrrr@{}}
+\toprule
+Stay & Neutral & Reverse & Median gap \\
+\midrule
+\(1/2\) & 0 & \(1/2\) & \( -63.6\)\\
+\(1/3\) & \(1/3\) & \(1/3\) & \( -47.5\)\\
+\(2/3\) & \(1/3\) & 0 & \( -21.1\)\\
+0 & 0 & 1 & \( -38.7\)\\
+0 & 1 & 0 & \( -34.2\)\\
+\(2/3\) & 0 & \(1/3\) & \( -69.8\)\\
+\bottomrule
+\end{tabular*}
+\end{table}
+
+\Needspace{14\baselineskip}
+\subsection{Order size and the opportunity to trade again}
+In 80 markets, redrawing neighbors increased extra volume over two hours by an average of 419 shares per minute with one-share orders. With ten-share orders and ten starting shares, a single sale could exhaust the initial shares. The increase was then 154 shares per minute (95\% interval 0.4 to 306). Increasing both the initial cash and the initial shares tenfold with ten-share orders raised the estimate to 1,977 shares per minute (95\% interval 1,358 to 2,594).
+
+In the 200 markets used to study a temporary delay after each fill, redrawing neighbors increased extra volume during minutes 31 through 120 of recovery by 541.0 shares per minute with the delay and 347.9 without it. The mean difference for normal timing minus temporary delay was \(-193.1\) shares per minute (95\% interval \(-273.1\) to \(-113.4\)). This experiment changed when an order could enter the queue. The main experiment changed the decision following a fill while leaving the submission clock unchanged.
+
+\Needspace{20\baselineskip}
+\subsection{Policy comparisons by network}
+We estimated the two primary differences separately within each network type. All four estimates of the end gap difference were negative, and all four estimates of the waiting time difference were positive. One small-world market had a positive initial gap and was excluded from the waiting time comparison. These estimates describe the direction and size of the policy effects within each network. We did not test for differences between network types.
+
+\begin{table}[!ht]
+\centering
+\caption{\textbf{Paired effects with fixed neighbors.} The gap column gives the mean gap at report end under Stay or reverse minus that under Return to neutral, per 100 of prior close. The wait column gives the mean wait after the report under Reverse minus that under Return to neutral. Counts are given separately because a negative starting gap was required only for the second comparison.}
+\label{tab:networks}
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lrrrr@{}}
+\toprule
+Network & Pairs & Gap difference & Initial declines & Extra wait (min)\\
+\midrule
+Grid & 50 & \(-39.38\) & 50 & 59.4\\
+Random & 50 & \(-36.52\) & 50 & 52.7\\
+Small-world & 50 & \(-34.54\) & 49 & 56.4\\
+Preferential attachment & 50 & \(-33.25\) & 50 & 65.3\\
+\bottomrule
+\end{tabular*}
+\end{table}
+
+\subsection{Do more detailed market states improve the price forecast?}
+Adding the fraction of investors showing Sell and the fraction of links to them changed the estimated half-life from 78.28 minutes for eight states to 78.43 minutes for 32 states. Averaged over the four half-hour checkpoints, expanding the matrix from eight to 32 states increased mean absolute error by 0.219 per 100 of prior close in the 80 pairs (95\% interval 0.040 to 0.410) and by 0.154 in the 200 pairs (0.024 to 0.289). These increases were small relative to the errors of 38.82 and 36.47 for the eight-state forecasts.

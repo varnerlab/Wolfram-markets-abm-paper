@@ -1,0 +1,140 @@
+\section{Methods}
+
+We modeled the trading of a single asset on two exchanges, each with its own dealer and a population of investors connected by a social network. Investors observed their neighbors on their home exchange but could trade with either dealer through a broker who routed each executable order to the dealer offering the best price within the investor's limit. In this way, two investors who could never observe one another could influence the prices each paid through their trades with a common dealer. To allow investors to enter and leave the market, we assigned the social connections to 256 seats on each exchange and the decision policies to the people occupying those seats. When an investor left with the cash and shares remaining in the account, a new investor occupied the same seat with ten shares, \(\$1{,}000\) and a newly drawn policy. Trading could thus change the distribution of policies even when the social connections remained fixed.
+
+\subsection{Investor policies and the colors of neighboring seats}
+
+We adapted the local updates of the cellular automata studied by Wolfram~\cite{wolfram1983statistical} by associating each cell with a seat on the social network and each update policy with the investor occupying that seat. We represented the public state of the investor at seat \(i\) by an integer \(s_i\), which we call a color, on a ladder extending from Sell (\(-K\)) through neutral (\(0\)) to Buy (\(K\)). An investor moved along the interior of the ladder until reaching an endpoint, at which time the investor could submit an order to the broker. Although a neighbor could see the Sell color, a pending order and a completed sale could produce the same observation. The investor's policy, account balances and order status remained private.
+
+To allow two investors who followed the same people to form different impressions of their neighbors, we distinguished the seats an investor followed from those the investor noticed in a given second. Let \(N_i\) denote the set of seats followed by the investor at seat \(i\), and let \(A_{ij}(t)\) equal one if the investor noticed the color at seat \(j\) at second \(t\) and zero otherwise. When constructing the network, we drew an observation probability uniformly from \([0.5,1]\) for each position on each contact list. Conditional on these probabilities, we drew the indicators independently each second, using the colors displayed at the end of the preceding second for all observations. For \(d_i=|N_i|>0\) contacts, we scaled the sum of the observed colors by the largest possible sum \(Kd_i\) and rounded the result to one of \(2B+1\) integer signals between \(-B\) and \(B\),
+\begin{equation}
+ b_i(t)=\operatorname{round}\!\left[
+       \frac{B}{K d_i}\sum_{j\in N_i}A_{ij}(t)s_j(t-1)\right].
+ \label{eq:signal}
+\end{equation}
+We rounded half integers away from zero and assigned a signal of zero to an investor with no contacts. By retaining the full list size in the denominator, we gave a missed observation the same contribution as a neutral color. For example, when \(K=B=2\), noticing one seller and missing the other three contacts gives a signal of \(-1\), while noticing the same seller as the only person on the list gives a signal of \(-2\).
+
+The investor's own color selected a row of the policy table \(\pi_i\), while the signal from the neighbors selected a column. Each entry specified a move of at most \(D\) rungs in either direction, including the possibility of staying in place. For the \(2K-1\) interior colors the policy was the map
+\begin{equation}
+ \pi_i:\{-K+1,\ldots,K-1\}\times\{-B,\ldots,B\}
+      \longrightarrow \{-D,\ldots,D\}.
+ \label{eq:table}
+\end{equation}
+Each of the \((2K-1)(2B+1)\) entries admitted \(2D+1\) possible moves, giving \(3^{15}=14{,}348{,}907\) policies for the five colors, five signals and one-rung moves used here (\(K=B=2\), \(D=1\)). Consider two investors at \(-1\) who both received the signal \(-1\) in the four-contact example. If \(\pi_i(-1,-1)=-1\), the first investor would move to Sell, whereas a move of \(+1\) in the same cell of the second investor's table would return that investor to neutral. The two investors could therefore act differently even when they started at the same color and observed exactly the same neighbors.
+
+\subsection{How news influenced new and continuing investors}
+
+We allowed a public news score \(n(t)\in[-1,1]\) to affect both the policies of investors entering the market and the decisions of investors already trading. The distinction matters after an adverse report has ended because an investor who entered during the report can continue to act on a policy drawn while the news was unfavorable. For an investor entering at second \(\tau_i\), we drew the move in each cell \((s,b)\) of the policy table independently, conditional on the news score \(n(\tau_i)\), and kept the completed table for the investor's entire time in the market. The probability of assigning move \(a\) to that cell was
+\begin{equation}
+ \Pr\!\bigl\{\pi_i(s,b)=a\mid n(\tau_i)\bigr\}
+ =\frac{\exp\!\left[n(\tau_i)a/(2D)\right]}
+        {\displaystyle\sum_{u=-D}^{D}\exp\!\left[n(\tau_i)u/(2D)\right]} .
+ \label{eq:policy}
+\end{equation}
+Under neutral news all moves were equally likely, whereas at the most adverse score, \(n(\tau_i)=-1\), a move of \(-D\) was \(e^{1/2}/e^{-1/2}=e\) times as likely as a move of \(+D\). Because the distribution was the same for every column, adverse news favored downward moves even in cells corresponding to positive signals. The colors an investor noticed determined which of the independently drawn entries the investor used. On returning to the same color with the same signal, an investor following the table would make the same move, even if the news had since changed.
+
+An investor at an interior color could also respond directly to the current news by moving one rung, with each investor deciding independently each second whether to do so. Before an investor's first decision, we drew an interpretation \(\eta_i\) that determined whether the investor would move in the direction of the news (\(\eta_i=+1\)) or in the opposite direction (\(\eta_i=-1\)). We held this interpretation fixed until the investor left. For an investor starting second \(t\) at an interior color \(s=s_i(t-1)\), we selected a single move \(a_i(t)\) and bounded the resulting color by the two endpoints,
+\begin{align}
+ a_i(t)&=
+ \begin{cases}
+   \eta_i\operatorname{sgn} n(t) & \text{with probability } |n(t)|/60,\\
+   \pi_i\bigl(s,b_i(t)\bigr) & \text{with probability } 1-|n(t)|/60,
+ \end{cases} \label{eq:move}\\
+ s_i(t)&=\max\{-K,\min\{K,s+a_i(t)\}\}. \label{eq:color}
+\end{align}
+A direct response replaced the policy move for that second and left the table unchanged. For example, consider the investor at \(-1\) whose policy would give a move of \(-1\) on observing a signal of \(-1\). At the peak of an adverse report, \(n(t)=-1\), a direct response occurred with probability \(1/60\). A contrarian responding to that report would move up one rung to neutral, whereas following the policy would take the same investor to Sell. On the next visit to this cell the policy would still prescribe a downward move.
+
+During ordinary trading we allowed the intensity of news to persist while choosing the sign of the score independently each second with equal probability of either sign. The magnitude alternated between 0.01 and 0.75 for geometrically distributed intervals averaging 90 and 30 minutes, respectively, with probability 0.25 of starting at 0.75. Independently of the news, we varied the probability that a new investor would interpret the news as a contrarian. We selected 0.25 or 0.75 with equal probability at the start and switched between these values after geometrically distributed intervals averaging 45 minutes. Because a switch affected only the assignments made to new investors, the fraction of contrarians present during a report depended on the preceding history of entry and exit.
+
+\Needspace{11\baselineskip}
+\subsection{Execution of limit orders by competing dealers}
+
+When an investor reached Buy or Sell, the price at which the investor could trade depended on how much cash and how many shares each dealer had made available for trading. We divided each dealer's holdings between an active account and a reserve account, and denoted the dollars and shares in the active account just before a trade by \(C\) and \(Q\), respectively. Taking \(q=+1\) for a customer purchase and \(q=-1\) for a customer sale, a trade at \(p\) dollars per share transferred \(qp\) dollars to the dealer and \(q\) shares to the investor. We determined the price by requiring that the product of the active balances remain constant across the trade and that the dealer retain at least one share. Solving for \(p\) gave
+\begin{equation}
+ (C+qp)(Q-q)=CQ
+ \qquad\Longrightarrow\qquad
+ p(q)=\frac{C}{Q-q},\qquad Q-q\geq 1 .
+ \label{eq:dealer}
+\end{equation}
+The dealer thus bid \(C/(Q+1)\) to buy a share and, provided that \(Q\geq2\), asked \(C/(Q-1)\) to sell one. To see how one trade affects the next, suppose an investor sells a share for \(p_-=C/(Q+1)\). The dealer now holds \(C-p_-\) dollars and \(Q+1\) shares, so its new ask is \((C-p_-)/Q=p_-\). If the investor buys the share back from the same dealer before either balance changes again, the two trades restore both accounts exactly while contributing two shares to volume. If the broker instead routes the purchase to the other dealer, the investor recovers the share, but one dealer now holds an extra share and the other holds one fewer.
+
+Each dealer began with 2,000 shares and \(\$200{,}000\), including reserves. Before computing the opening quotes each second, we allowed the price to fluctuate independently of trading by multiplying each dealer's active cash balance by \(\exp(\sigma Z)\). We drew \(Z\) independently from the standard normal distribution for each dealer and each second and used \(\sigma=0.06/\sqrt{252\cdot390\cdot60}\) for a trading year of 252 days of 390 minutes each. We also varied how much of the dealer's holdings was available for trading by moving cash and shares together between the two accounts at \(C/Q\) dollars per share. Such a transfer preserved \(C/Q\), but the ratio of the ask to the bid in Eq.~\eqref{eq:dealer} was \((Q+1)/(Q-1)\) for \(Q>1\), so withdrawing shares widened the spread. Both dealers made this adjustment after the cash shocks in the first second and subsequently with probability \(1/120\) per second. At each adjustment they shared a target fraction \(f=\min\{1,\exp(0.625\,Z')/8\}\) drawn using a fresh standard normal variate \(Z'\). Each dealer applied \(f\) to the sum of the active shares and the reserve shares for which the dealer held matching reserve cash, rounding down to whole shares and keeping at least two active whenever available.
+
+All investors saw the best bid and ask across the two exchanges at the beginning of the second. To submit a one-share buy order, an investor needed enough cash to cover the lowest ask and set a limit 0.2\% above that ask. When neither dealer could sell, we used the highest bid as the reference for a new buy order. An investor selling one share had to own the share and set a limit 0.2\% below the highest bid. Because an investor could have only one outstanding order, an investor whose order was waiting continued to display the corresponding endpoint until the order filled or expired or the investor left the market. An order submitted at second \(t\) could trade through second \(t+4\) and expired before execution at \(t+5\).
+
+Although two buyers submitting orders in the same second used identical limits, the first purchase could change both the price and the identity of the dealer offering the next share. We processed purchases and sales together in order of submission, breaking ties by randomly ordering the seats across both exchanges. For each order the broker recomputed the quotes using the balances left by preceding trades, excluding any dealer that had already filled 256 orders that second or could not retain one share. The broker chose the lowest available ask for a buyer or the highest available bid for a seller, favoring the investor's home dealer on a tie. If neither dealer could meet the limit, the order kept its original submission time, rank and limit for the next second while the broker considered later orders. Otherwise, the broker settled the trade immediately at the selected dealer's price, discarding the order if the investor could no longer cover it.
+
+\Needspace{9\baselineskip}
+\subsection{Decisions following a trade}
+
+An investor selling the last share in an account left the market, so the next decision at that seat belonged to someone else. After the broker had processed all orders for the second, we used the updated dealer balances to compute the midpoint of the best bid and ask, using the best bid alone if neither dealer quoted an ask. An investor with no shares or with less cash than this reference price left the market, and the broker canceled any remaining order from that investor. Each replacement began at neutral with a policy drawn under the current news and first acted in the following second. A seller who remained in the market kept the original policy table, even if the news at the time of the sale differed from the news at entry.
+
+For an investor who remained after a trade, let \(Y\) denote the color at the next update divided by \(K\). Given the side \(q\) of the completed order, we drew \(Y=q\) with probability \(p_s\) to stay on that side, \(Y=0\) with probability \(p_0\) to return to neutral and \(Y=-q\) with probability \(p_r\) to reverse. The investor took the color \(KY\) on the next update without a further move in response to neighbors or news. Since \(Y^2\) equals one at either endpoint and zero at neutral, the first two moments distinguish the mean direction of the next decision from the probability of an immediate opportunity to place another order,
+\begin{equation}
+ \mathbb E[Y\mid q]=q(p_s-p_r),\qquad
+ \mathbb E[Y^2\mid q]=\Pr(|Y|=1\mid q)=p_s+p_r .
+ \label{eq:after}
+\end{equation}
+We compared three policies. After a sale, the Stay or reverse policy \((p_s,p_0,p_r)=(1/2,0,1/2)\) gave equal probabilities of returning to Sell and moving to Buy. Its mean direction was therefore zero, just as it was under the Return to neutral policy \((0,1,0)\). The second moment distinguishes the two cases. Under Stay or reverse the seller could attempt another order in the next second, whereas under Return to neutral the seller first returned to zero and needed at least two subsequent moves to reach either endpoint. Comparing the Reverse policy \((0,0,1)\) with Stay or reverse allowed us to vary the direction of the next decision while holding the opportunity to submit again fixed. In all three cases, expiration or rejection returned a continuing investor to neutral. We used the preceding colors for all social observations within a second, then settled orders sequentially using the balances left by earlier trades (Algorithm~\ref{alg:market}).
+
+\begin{algorithm}[!ht]
+\caption{Trading one asset on two exchanges}\label{alg:market}
+\small
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{3pt}
+\setlength{\abovedisplayskip}{4pt}
+\setlength{\belowdisplayskip}{4pt}
+\setlength{\abovedisplayshortskip}{3pt}
+\setlength{\belowdisplayshortskip}{3pt}
+\textbf{Initialize}\quad Market state \(X_{t_0}\), news \(\{n(t)\}_{t=t_0+1}^{t_0+L}\) and probabilities \((p_s,p_0,p_r)\).
+\begin{itemize}[leftmargin=1.6em,topsep=2pt,itemsep=1pt,parsep=0pt]
+\item \textbf{Investor \(i\)}\quad Cash and shares \((w_i,h_i)\), pending \(Y_i\) (default \(0\)), order \(o_i=\varnothing\) or \((q,\ell,\tau,r)\) (side, limit, time, rank).
+\item \textbf{Dealer \(j\)}\quad Active cash and shares \((C_j,Q_j)\), remaining capacity \(m_j\).
+\end{itemize}
+
+For \(t=t_0+1,\ldots,t_0+L\) \textbf{do}
+\begin{enumerate}[leftmargin=1.6em,label=\arabic*.,topsep=2pt,itemsep=5pt,parsep=0pt]
+\item \textbf{Quotes}\quad Redraw contacts if scheduled. For \(j=1,2\), \(Z_j\sim\mathcal N(0,1)\), \(C_j\gets C_j e^{\sigma Z_j}\), \(m_j\gets256\). Apply scheduled reserve transfers. With \(p_j(q)=C_j/(Q_j-q)\) for \(Q_j-q\geq1\),
+\[
+ P_{-1}\gets\max_j p_j(-1),\qquad
+ P_{+1}\gets\begin{cases}
+ \min_{j:\,Q_j>1}p_j(+1) & \max_j Q_j>1,\\
+ P_{-1} & \text{otherwise}.
+ \end{cases}
+\]
+\item \textbf{Colors}\quad Draw \(\eta_i\) for new investors. For each \(i\), \(s\gets s_i(t-1)\). For \(|s|<K\), use Eqs.~\eqref{eq:signal} and~\eqref{eq:move} for \(b_i(t)\) and \(a_i(t)\).
+\[
+ s_i(t)\gets
+ \begin{cases}
+ s & o_i\ne\varnothing,\\
+ KY_i & o_i=\varnothing,\ |s|=K,\\
+ \max\{-K,\min\{K,s+a_i(t)\}\} & |s|<K .
+ \end{cases}
+ \qquad Y_i\gets0 .
+\]
+\item \textbf{Orders}\quad \((r_1,\ldots,r_{512})\gets\operatorname{randperm}(512)\). For each \(i\) with \(|s_i(t)|=K\) and \(o_i=\varnothing\), \(q\gets s_i(t)/K\).
+\[
+ \text{If } w_i-qP_q\geq0\ \text{ and }\ h_i+q\geq0,\quad
+ \textbf{then}\quad o_i\gets\bigl(q,(1+0.002q)P_q,t,r_i\bigr).
+\]
+\item \textbf{Execution}\quad \(\mathcal F_t\gets[\,]\). Discard all orders with \(t-\tau\geq5\). For each remaining \(o_i=(q,\ell,\tau,r)\) in \((\tau,r)\) order \textbf{do}
+  \begin{enumerate}[leftmargin=1.5em,label=\alph*.,topsep=2pt,itemsep=2pt,parsep=0pt]
+  \item \(\mathcal D\gets\{j:m_j>0,\ Q_j-q\geq1,\ q\,p_j(q)\leq q\ell\}\). If \(\mathcal D=\varnothing\), \textbf{then} keep \(o_i\) and \textbf{continue}.
+  \item \(j\gets\arg\min_{k\in\mathcal D}q\,p_k(q)\) (home dealer wins ties), \(p\gets p_j(q)\), \(o_i\gets\varnothing\).
+  \item If \(w_i-qp<0\) or \(h_i+q<0\), \textbf{then continue}. Otherwise,
+  \[
+  \begin{aligned}
+    (w_i,h_i)&\gets(w_i-qp,h_i+q), & (C_j,Q_j)&\gets(C_j+qp,Q_j-q),\\
+    m_j&\gets m_j-1, & \mathcal F_t&\gets\operatorname{append}(\mathcal F_t,(i,j,q,p)).
+  \end{aligned}
+  \]
+  \end{enumerate}
+\item \textbf{Entry and exit}\quad Recompute \(P_{\pm1}\) from the closing balances.
+\[
+ \mathcal E_t\gets\{i:h_i=0\ \text{or}\ w_i<(P_{-1}+P_{+1})/2\}.
+\]
+For each \(i\in\mathcal E_t\), \((w_i,h_i,s_i(t),o_i)\gets(1000,10,0,\varnothing)\). Draw \(\pi_i\) from Eq.~\eqref{eq:policy} at \(n(t)\).
+\item \textbf{After a fill}\quad For each \((i,j,q,p)\in\mathcal F_t\) with \(i\notin\mathcal E_t\), \(Y_i\sim p_s\delta_q+p_0\delta_0+p_r\delta_{-q}\), where \(\delta_x\) is a point mass at \(x\).
+\end{enumerate}
+\textbf{Output}\quad \(X_{t_0+L}\) and the ordered fills \(\{\mathcal F_t\}_{t=t_0+1}^{t_0+L}\).
+\end{algorithm}

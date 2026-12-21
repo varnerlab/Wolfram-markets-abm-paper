@@ -1,0 +1,104 @@
+Policy timing with continuous public news
+
+Both exchanges receive the same news from the first simulated second.
+Investors decide independently whether to respond. The design file describes
+the experiment. The protocol records the seed assignments, comparison rules
+and forecast coefficients.
+
+Run the commands from the repository folder, or from the extracted directory if
+you have the replication archive. The simulations and the analysis used Julia
+1.13.5 with the studies project. The figures and tables also require pdfLaTeX.
+Simulation outputs are separate from the saved SPY summary statistics. No SPY
+bars are included.
+
+julia --project=studies -e 'using Pkg; Pkg.instantiate()'
+
+Check the saved records
+
+julia --startup-file=no --project=studies studies/figures/paper/run-all.jl
+
+The run-all.jl script runs every analysis script in studies/figures/paper in
+order. The simulation records are in
+studies/figures/results/policy-timing/julia-1.13.5. The script writes the
+analysis tables, the supplementary estimates, the figures and Tables 3 and 5 to
+studies/figures/results/paper-julia.
+
+The check-replay.jl script reads the four control markets. The
+fit-ordinary-forecasts.jl script compares the ordinary market fits with the
+saved protocol. The analyze-policy-timing.jl script checks all 432,000 minute
+records, and recount-outcomes.jl independently recounts the primary outcomes.
+The mode-uncertainty.jl script resamples the training markets for the half-life
+intervals, and analyze-supplement.jl computes the supplementary estimates.
+
+Read the results
+
+In analysis/estimates.csv, select primary=true for the two primary comparisons and
+their 97.5% intervals. Other comparisons use 95% intervals. A positive waiting
+time difference means a longer wait under Reverse than under Return to neutral. In analysis/market-endpoints.csv,
+the unconfirmed column distinguishes an unfinished recovery from confirmation at
+minute 120. The network summary reports each comparison by graph type.
+
+The raw records use minutes 1 through 60 for the report and 61 through 180 for
+recovery. The paired price paths and time courses restart the clock at 1 for
+recovery. Every recovery follows the fixed-neighbor reference history through
+minute 60. The price gap is the earnings price minus the ordinary price, scaled
+by 100 divided by the shared prior close.
+
+The repeated_fills column counts executions of orders submitted one second
+after that investor's previous execution. It includes inherited_repeated_fills,
+the subset already waiting when the market was copied. These columns count
+executions in the current minute, while repeats counts new submissions.
+
+The exposure table records eligible decisions, expected news responses and
+observed responses for each exchange before the opening. The main forecast
+errors cover the price gap. The supplementary forecast errors cover volume
+and the effect of using more detailed market states.
+
+Rebuild the simulations
+
+Work in a separate copy. Install the dependencies listed in studies/Project.toml.
+To force regeneration, move the common, training, replay, experiment and supplement
+directories and replay-verified.txt outside the results directory in
+that copy. Keep settings.toml, design.txt and protocol.json. Completed simulation files are reused.
+
+julia --startup-file=no --project=studies -t 8 studies/figures/continuous-news.jl replay
+julia --startup-file=no --project=studies -t 1 studies/figures/check-continuous-news.jl
+julia --startup-file=no --project=studies -t 8 studies/figures/continuous-news.jl training common
+julia --startup-file=no --project=studies studies/figures/paper/fit-ordinary-forecasts.jl
+julia --startup-file=no --project=studies -t 8 studies/figures/continuous-news.jl experiment
+julia --startup-file=no --project=studies -t 8 studies/figures/continuous-controls.jl
+julia --startup-file=no --project=studies -t 8 studies/figures/record-prior-prices.jl
+julia --startup-file=no --project=studies -t 8 studies/figures/continue-prices.jl
+
+The continuity test recounts exposure on each exchange and compares 720 minute
+closes with trading that ran straight through both copying times. The
+fit-ordinary-forecasts.jl script checks the fitted coefficients against the saved
+protocol. Numerical libraries can differ in their last digits. Keep the archived
+coefficients when reproducing the primary analysis. The record-prior-prices.jl script
+recovers the last hour of trading before the report for Figure 2. The
+continue-prices.jl script follows the neutral and reverse markets of Figure 2a for two
+hours after the report.
+
+After simulation, rerun the run-all.jl command.
+
+Reproduce the SPY comparison separately
+
+The simulation checks require no external price data. For Figure 5
+and Supplementary Table S2 we used Alpaca consolidated SIP bars for SPY, adjusted for splits
+and retrieved on 18 November 2026. Obtain these data under the provider's
+access terms at https://docs.alpaca.markets/us/reference/stockbars.
+
+Supply a CSV with columns timestamp, close and volume in chronological order. Use
+local New York minute starts such as 2026-04-27T09:30:00 without a zone
+suffix. Include the 390 regular session bars from 09:30 through 15:59
+on each of the 141 trading days from 27 April through 13 November 2026.
+The script compares six medians from 136 overlapping six-session windows
+with spy-benchmark.csv. Later vendor revisions can affect exact agreement.
+
+julia --startup-file=no --project=studies studies/figures/check-spy-benchmark.jl SPY.csv
+
+To rebuild the source tables of Figure 5 from the same file, set the
+SPY_ONE_MINUTE_FILE variable. Without the variable, run-all.jl keeps the saved
+tables.
+
+SPY_ONE_MINUTE_FILE=SPY.csv julia --startup-file=no --project=studies studies/figures/paper/run-all.jl

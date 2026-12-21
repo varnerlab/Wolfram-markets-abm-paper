@@ -1,0 +1,162 @@
+% Figure 1. Run pdflatex from the repository root after exporting the two Fig1 tables.
+% The graph and ladder adapt CHEME 5800 L16a (Hidden Attention and Ladder).
+% The rule table adapts CHEME 5660 L13a and grid-market-v1 Fig1-RuleComparison.
+% The ladder shows all five colors. The network shows only the colors Alice sees.
+\RequirePackage{fix-cm}
+\documentclass[tikz,border=1bp]{standalone}
+\usepackage[T1]{fontenc}
+\usepackage{tgheros,amsmath,newtxsf,pgfplotstable}
+\pgfplotsset{compat=1.18}
+\usetikzlibrary{arrows.meta,backgrounds}
+\definecolor{ink}{HTML}{193442}
+\definecolor{slate}{HTML}{526C78}
+\definecolor{faint}{HTML}{B6C6CA}
+\definecolor{buy}{HTML}{137F73}
+\definecolor{sell}{HTML}{B84C08}
+\definecolor{cool}{HTML}{DDF0EA}
+\definecolor{warm}{HTML}{FCE6D7}
+\definecolor{quiet}{HTML}{EFF3F4}
+
+\newcommand{\readvalues}[2]{\pgfplotstableread[col sep=comma]{paper-arxiv/figs/data/Fig1#1.csv}#2}
+\readvalues{A-contacts}{\contacts}
+\readvalues{B-policy}{\policy}
+\newcommand{\valueat}[4]{\pgfplotstablegetelem{#2}{#3}\of{#1}\edef#4{\pgfplotsretval}}
+\newcommand{\signed}[1]{\ifnum#1>0 +\fi#1}
+% A missed contact counts toward the neighborhood size but reveals no color.
+\newcommand{\actual}[4]{%
+  \valueat{\contacts}{#1}{noticed}{\seen}
+  \def\yes{True}
+  \ifx\seen\yes
+    \valueat{\contacts}{#1}{color}{\colval}
+    \ifnum\colval=-2 \def\shade{seller}\else
+      \ifnum\colval=2 \def\shade{buyer}\else \def\shade{middle}\fi
+    \fi
+    \node[tile,\shade] (#2) at (#3,#4) {$\signed{\colval}$};
+  \else
+    \node[tile,missed] (#2) at (#3,#4) {Unseen};
+  \fi}
+
+\begin{document}
+\begin{tikzpicture}[
+  x=1bp,y=-1bp,every node/.style={inner sep=0pt,outer sep=0pt,text=ink,
+    font=\sffamily\fontsize{9}{10.5}\selectfont},
+  letter/.style={anchor=base west,font=\sffamily\bfseries\fontsize{11}{12}\selectfont,text=black},
+  labeltext/.style={font=\sffamily\fontsize{9}{10.5}\selectfont,text=slate},
+  strong/.style={font=\sffamily\bfseries\fontsize{9}{10.5}\selectfont},
+  tile/.style={minimum size=16bp,line width=.7bp},
+  seller/.style={draw=sell,fill=warm,text=sell},
+  buyer/.style={draw=buy,fill=cool,text=buy},
+  middle/.style={draw=slate!75,fill=quiet},
+  missed/.style={draw=slate,fill=white,text=slate,minimum width=38bp,dash pattern=on 2bp off 1.5bp},
+  alice/.style={tile,draw=ink,fill=ink,text=white},
+  edge/.style={draw=faint,line width=.65bp},
+  arrow/.style={draw=ink,line width=1bp,-{Latex[length=5.2bp,width=4.2bp]}},
+  follows/.style={arrow,shorten >=1.8bp,shorten <=1.8bp,line width=1.2bp}
+]
+\path[use as bounding box] (0,0) rectangle (466,292);
+
+% a. The four neighbors occupy the same positions in the graph and in the rule table.
+\node[letter] at (2,10) {a};
+\valueat{\policy}{0}{own_color}{\own}
+
+% The observed colors supply the numerator. The count includes the missed neighbor.
+\newcount\observedsum
+\observedsum=0
+\foreach \seat in {0,...,3}{
+  \valueat{\contacts}{\seat}{noticed}{\seen}
+  \def\yes{True}
+  \ifx\seen\yes
+    \valueat{\contacts}{\seat}{color}{\colval}
+    \global\advance\observedsum by \colval\relax
+  \fi
+}
+\begin{scope}[shift={(202,76)},scale=1.5,tile/.append style={minimum size=19bp}]
+  \foreach \id/\x/\y in {1/-119/-4,2/-107/28,3/-93/-34,4/-76/39,5/-58/-43,
+                          6/-83/9,7/-33/-23,8/-31/28}{
+    \node[draw=faint,fill=quiet,minimum size=11bp] (g\id) at (\x,\y) {};
+  }
+  \actual{0}{northseat}{0}{-37}
+  \actual{1}{westseat}{-52}{0}
+  \actual{2}{southseat}{0}{37}
+  \actual{3}{eastseat}{52}{0}
+  \node[alice,minimum size=24bp] (me) at (0,0) {$\own$};
+  \begin{scope}[on background layer]
+    \foreach \a/\b in {g1/g2,g1/g3,g1/g6,g2/g4,g2/g6,g3/g5,g3/g6,g3/westseat,
+      g4/g6,g4/g8,g5/g7,g5/westseat,g5/northseat,g6/westseat,g7/northseat,
+      g7/westseat,g8/westseat,g8/southseat,northseat/eastseat,eastseat/southseat}{
+      \draw[edge] (\a) -- (\b);
+    }
+  \end{scope}
+  \foreach \who in {northseat,westseat,southseat}\draw[follows] (me) -- (\who);
+  \draw[follows,draw=slate,dashed] (me) -- (eastseat);
+  \draw[edge,dashed] (me.north east) -- (99,-47);
+  \draw[edge,dashed] (me.south east) -- (99,47);
+\end{scope}
+% Mark Alice's current position on the five-color ladder.
+\begin{scope}[shift={(350.5,76)}]
+  \foreach \i/\tone/\fg in {2/cool/buy,1/white/ink,0/quiet/ink,-1/ink/white,-2/warm/sell}{
+    \pgfmathsetmacro{\y}{-28.2*\i}
+    \fill[\tone] (0,\y-14.1) rectangle (40,\y+14.1);
+    \node[text=\fg] at (20,\y) {$\signed{\i}$};
+  }
+  \draw[ink,line width=.85bp] (0,-70.5) rectangle (40,70.5);
+  \foreach \i in {1,...,4}\draw[ink,line width=.65bp] (0,{-70.5+28.2*\i}) -- ++(40,0);
+  \node[strong,anchor=west,text=buy] at (49,-56.4) {Buy};
+  \node[labeltext,anchor=west] at (49,0) {Neutral};
+  \node[strong,anchor=west] at (49,28.2) {Alice at start};
+  \node[strong,anchor=west,text=sell] at (49,56.4) {Sell};
+  \draw[arrow,draw=sell,line width=1.2bp] (57,35) -- (57,50);
+\end{scope}
+
+
+% Link the entire neighborhood in a to the matching column in b.
+\draw[ink,line width=.65bp] (114,149) -- (114,153) -- (299,153) -- (299,149);
+\draw[arrow] (202,153) -- (202,169);
+
+% b. Read each column from the observed colors through the rule to the next color.
+\node[letter] at (2,181) {b};
+\node[anchor=west] at (23,200) {Neighborhood};
+\node[anchor=west] at (23,240) {Signal $b$};
+\node[anchor=west] at (23,260) {Alice's rule at $s=\own$};
+\node[anchor=west] at (23,280) {Color change};
+\foreach \ix/\x/\up/\leftval/\down/\rightval in {
+  0/131/-2/-2/-2/-2,1/202////,2/289/-2/0/0/2,3/360/2/2/0/0,4/431/2/2/2/2}{
+  \begin{scope}[shift={(\x,200)}]
+    \valueat{\policy}{\ix}{signal}{\signal}
+    \valueat{\policy}{\ix}{move}{\stepval}
+    \pgfmathtruncatemacro{\nextcolor}{\own+\stepval}
+
+    % Reserve the full network colors for the neighborhood seen in a.
+    \ifnum\ix=1
+      \edef\total{\the\observedsum}
+      \tikzset{entry/.style={strong,execute at begin node=\boldmath}}
+      \actual{0}{n}{0}{-18}
+      \actual{1}{w}{-18}{0}
+      \actual{2}{s}{0}{18}
+      \actual{3}{e}{29}{0}
+    \else
+      \pgfmathtruncatemacro{\total}{\up+\leftval+\down+\rightval}
+      \tikzset{entry/.style={labeltext},alice/.style={tile,draw=slate,fill=slate,text=white}}
+      \foreach \c/\dx/\dy in {\up/0/-18,\leftval/-18/0,\down/0/18,\rightval/18/0}{
+        \node[tile,draw=faint,text=slate] at (\dx,\dy) {$\signed{\c}$};
+      }
+    \fi
+    \node[alice] at (0,0) {$\own$};
+
+    % Each of these examples has an exact integer signal before rounding.
+    \ifnum\total=\numexpr4*\signal\relax\else
+      \PackageError{Fig1}{Example colors do not give the indicated signal}{Check the four colors.}
+    \fi
+    \node[entry] at (0,40) {$\signed{\signal}$};
+    \ifnum\ix=1
+      \tikzset{entry/.style={strong,text=sell,execute at begin node=\boldmath}}
+    \fi
+    \ifcase\numexpr\stepval+1\relax
+      \def\move{Down one}\or\def\move{Stay}\or\def\move{Up one}
+    \fi
+    \node[entry] at (0,60) {\move};
+    \node[entry] at (0,80) {$\own\rightarrow\nextcolor$};
+  \end{scope}
+}
+\end{tikzpicture}
+\end{document}

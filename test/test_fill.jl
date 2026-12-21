@@ -8,6 +8,50 @@ function quiet(fill; patience = 5)
 end
 sellsnext!(market, i) = (market.rules[i, :] .= 0; market.colors[i] = -1)   # rule 0 sells at every bin: seat i reaches -2 in the next step
 
+@testset "dealer fills in submission order across sides by default" begin
+    for seed in 1:8
+        market = quiet(LimitPriceFill(0.05))
+        market.orderrng = Xoshiro(seed)
+        market.dealer.limit = 1
+        for i in (1,3)
+            sellsnext!(market, i)
+        end
+        for i in (2,4)
+            market.rules[i,:] .= 242
+            market.colors[i] = 1
+        end
+        submitted = Int[]
+        first = step!(market, 1; submitted=submitted)
+        @test first.matched == 0 && first.filled == 1
+        @test !market.waiting[submitted[1]]
+        @test all(market.waiting[submitted[2:end]])
+        sellsnext!(market, 5)
+        second = step!(market, 2)
+        @test second.matched == 0 && second.filled == 1
+        @test !market.waiting[submitted[2]] && market.waiting[5]
+    end
+    @test_throws ArgumentError step!(quiet(FillAtAnyPrice()), 1; arrivalrank=zeros(Int,64))
+
+    # Multiple waiting orders from the same trader retain their own submission positions.
+    market = quiet(FillAtAnyPrice())
+    market.dealer.limit = 1
+    sides = zeros(Int, 64)
+    sides[1:2] = [1, -1]
+    expected = Tuple{Int, Int}[]
+    for t in 1:2
+        submitted = Int[]
+        SocialGraphMarkets._placeorders!(market, sides, t, submitted)
+        append!(expected, [(i, sides[i]) for i in submitted])
+        sides .*= -1
+    end
+    for (trader, side) in expected
+        shares = market.holdings[trader]
+        fill = SocialGraphMarkets._dealerfill!(market)
+        @test fill.filled == 1 && fill.net == side
+        @test market.holdings[trader] == shares + side
+    end
+end
+
 @testset "limit prices" begin
     market = quiet(LimitPriceFill(0.01))
     orders = zeros(Int64, 64)
@@ -92,8 +136,8 @@ end
     push!(market.sellqueue, MyOrderModel(3, -1, 1, 99.0))
     push!(market.buyqueue, MyOrderModel(4, 1, 1, 101.0))
     market.waiting[2:4] .= true
-    result = SocialGraphMarkets._matchorders!(market)
-    @test result.matched == 1
+    result = SocialGraphMarkets._dealerfill!(market)
+    @test result == (net = 0, filled = 2, rejected = 0)
     @test market.holdings[3] == 9 && market.holdings[4] == 11 && market.holdings[2] == 10
     @test length(market.sellqueue) == 1 && peek(market.sellqueue).trader == 2
     @test findall(market.waiting) == [2]
@@ -245,4 +289,48 @@ end
     @test peek(market.buyqueue).trader == 1 && peek(market.buyqueue).limit == Inf
     @test peek(market.sellqueue).trader == 2 && peek(market.sellqueue).limit == -Inf
     @test all(market.waiting .== false)
+end
+
+@testset "the dealer is the only buyer and seller" begin
+    market = quiet(LimitPriceFill(0.01))
+    market.dealer.limit = 1
+    market.rules[1, :] .= 242
+    market.colors[1] = 1
+    sellsnext!(market, 2)
+    cash = market.dealer.cash
+    shares = market.dealer.shares
+    buyprice = cash / (shares - 1)
+    first = step!(market, 1; buys_first=true) # replay the documented buyer-then-seller example
+    @test first.buys == first.sells == first.filled == 1
+    @test first.matched == 0 && first.dealer == 1
+    @test market.cash[1] ≈ 1000 - buyprice
+    @test market.holdings[1:2] == [11, 10] && market.cash[2] == 1000
+    @test market.dealer.shares == shares - 1 && market.dealer.cash ≈ cash + buyprice
+    @test market.waiting[2] && first.sellqueue == 1
+    sellprice = market.dealer.cash / (market.dealer.shares + 1)
+    second = step!(market, 2)
+    @test second.matched == 0 && second.filled == 1 && second.dealer == -1
+    @test market.cash[2] ≈ 1000 + sellprice
+    @test market.holdings[2] == 9 && !market.waiting[2]
+    @test market.dealer.shares == shares && market.dealer.cash ≈ cash
+
+    # Both price limits accept the posted quote, but neither accepts the dealer's execution price.
+    market = quiet(LimitPriceFill(0.0))
+    market.rules[1, :] .= 242
+    market.colors[1] = 1
+    sellsnext!(market, 2)
+    first = step!(market, 1)
+    @test first.matched == first.filled == 0 && first.buyqueue == first.sellqueue == 1
+    @test findall(market.waiting) == [1, 2]
+
+    # At its inventory floor the dealer can accept a trader's sale to replenish its stock.
+    market.dealer.cash = 100.0
+    market.dealer.shares = 1.0
+    buy = only(market.buyqueue.items)
+    market.buyqueue.items[1] = MyOrderModel(buy.trader, buy.side, buy.step, buy.limit, 1)
+    market.sellqueue.items[1] = MyOrderModel(2, -1, 1, 50.0, 2)
+    next = step!(market, 2)
+    @test next.matched == 0 && next.filled == 1 && next.dealer == -1
+    @test market.dealer.shares == 2 && market.dealer.cash == 50
+    @test market.waiting[1] && !market.waiting[2]
 end

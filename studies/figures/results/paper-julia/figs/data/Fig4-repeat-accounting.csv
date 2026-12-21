@@ -1,0 +1,13 @@
+policy,observers,arm,volume,repeated_fills,new_repeated_fills,inherited_repeated_fills,inherited
+neutral,fixed,background,1735963,5685,4083,1602,1760
+neutral,fixed,background_earnings,2141794,10722,7710,3012,3248
+neutral,sampled,background,3200613,5697,4086,1611,1775
+neutral,sampled,background_earnings,3872073,10829,7774,3055,3294
+reference,fixed,background,32558504,29896904,29895251,1653,1817
+reference,fixed,background_earnings,39732030,36666583,36663536,3047,3292
+reference,sampled,background,50444604,46281274,46279625,1649,1810
+reference,sampled,background_earnings,66719307,61603667,61600623,3044,3283
+reverse,fixed,background,51696754,49481661,49480018,1643,1804
+reverse,fixed,background_earnings,73816890,70658561,70655527,3034,3278
+reverse,sampled,background,97244546,92872835,92871190,1645,1810
+reverse,sampled,background_earnings,129036960,123267847,123264832,3015,3250

@@ -1,0 +1,20 @@
+Policy timing with continuous public news
+
+Both exchanges receive the same signed news score from the first simulated
+second. Founding investors enter before news arrives. Each subsequent entrant
+draws a policy using the current score. For each eligible investor the chance
+of moving in response to news is the absolute score divided by 60 per second.
+Investors draw their responses and interpretations independently. A direct
+response replaces the move selected from the investor's policy for that second.
+
+We simulate 57,400 seconds of ordinary trading before the report. The two
+exchanges retain investors, orders, dealer balances and random streams when
+we copy a market. We compare the price gap at the end of a one-hour report
+and the wait for confirmed half recovery over the following two hours.
+
+The 200 paired markets use seeds 61001 through 61200, with 50 markets per
+network type. These seeds were used during model development. The forecast
+fits use separate ordinary histories. We estimate the common rate and volume
+cutoff from 160 sessions, then fit a rate for each policy using 80 markets
+with six sessions each. The protocol lists every seed assignment, comparison
+and fitted transition matrix.

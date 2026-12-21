@@ -1,0 +1,42 @@
+How investor decisions shape the depth and duration of price declines
+
+To redraw Figures 1 through 5 and Supplementary Figure S1 and rewrite Tables 3
+and 5, run the commands below from the extracted directory. The scripts use
+Julia 1.13.5 with the packages listed in studies/Manifest.toml. Figure 1 also
+requires pdfLaTeX with standalone, TikZ, pgfplotstable, tgheros and newtxsf.
+
+julia --project=studies -e 'using Pkg; Pkg.instantiate()'
+julia --startup-file=no --project=studies studies/figures/paper/draw-figures.jl
+julia --startup-file=no --project=studies studies/figures/paper/write-tables.jl
+julia --startup-file=no --project=studies studies/figures/paper/install-figures.jl
+
+The first two scripts write to studies/figures/results/paper-julia. The
+install-figures.jl script copies the figures, their source tables and the two
+LaTeX tables to paper-arxiv. The source tables are the CSV files in
+studies/figures/results/paper-julia/figs/data. The start of each file name
+gives the figure. Tables 3 and 5 use Fig3-forecast-table.csv and
+Fig4-volume-table.csv.
+
+The editable drawing in studies/figures/investor-decision.tex reads
+Fig1A-contacts.csv and Fig1B-policy.csv. Edit the captions in the LaTeX files
+beside the figures in paper-arxiv/figs.
+
+Fig3-state-fit.csv reports the fraction of variation explained among the
+eight mean prices, with states weighted by their departure counts. Compare
+Fig3-forecasts.csv for the forecast and observed gaps after the report.
+
+Fig4-repeat-accounting.csv gives totals over the two hours of recovery.
+Inherited orders were already waiting when the report ended. New orders
+were submitted during recovery. In either group an order counts as a rapid
+repeat if submitted one second after the same investor's last fill. For
+each policy and contact arrangement, subtract background totals from the
+corresponding background_earnings totals. Divide the difference in repeated
+fills by the difference in volume to obtain the share in Fig4-repeat-shares.csv.
+
+The Fig5 tables contain summary statistics of SPY and no price bars. The
+replication archive includes the script that computes them from the bars.
+
+Compile the six figures with their captions from the extracted directory.
+
+cd paper-arxiv
+latexmk -pdf figures-and-captions.tex

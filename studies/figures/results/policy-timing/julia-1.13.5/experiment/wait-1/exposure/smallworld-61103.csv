@@ -1,0 +1,2 @@
+seed,graph,seconds,last_trade,eligible_a,eligible_b,expected_a,expected_b,actions_a,actions_b,contrarians_a,contrarians_b
+61103,smallworld,57400,87.08647744931406,13756754,13737606,24114.75100000047,24046.353333332743,24273,24212,108,104

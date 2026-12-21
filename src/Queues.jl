@@ -24,8 +24,8 @@ at the start of the vector and the back at the end.
 
 Interact with a queue only through `push!`, `popfirst!`, `peek`, `isempty`, and `length`. The
 `items` field is internal, private by convention, and may change without notice. The order
-functions of the market in `src/Market.jl` are the one exception. The three functions that match
-the orders, let the dealer fill the orders, and remove the orders of the players who leave read the
+functions of the market in `src/Market.jl` are the one exception. The functions that fill orders with the dealer
+and remove the orders of the players who leave read the
 vector `items` of the buy queue or the sell queue and rewrite that vector in place, in one pass, so
 that each order that stays in its queue, such as an order that cannot trade, keeps its place. The two
 functions that cancel the Buy orders of a panic group and take the draws of the fill rule

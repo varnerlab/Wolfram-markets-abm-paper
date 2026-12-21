@@ -1,0 +1,30 @@
+reserve_width = 0.625
+
+# The experiment assigns graph type, seeds, population and dealer funding for each run.
+[market]
+patience = 5
+tolerance = 0.002
+price = 100.0
+fillchance = 1.0
+colors = 5
+reading = "color"
+mean_followed = 4
+attention = [0.5, 1.0]
+# The public feed supplies news. Disable the independent random rung move.
+news = 0.0
+hold = 0.0
+pricesensitive = 0.0
+rounding = "away"
+lean = 0.0
+fill = "limit"
+conformity = 0.0
+bands = [1.0, 2.0]
+windows = [10.0, 40.0]
+bins = 5
+cash = 1000.0
+rewire = 0.1
+exit = "empty"
+turnover = 0.001
+activity = 0.1
+maxstep = 1
+holdings = 10

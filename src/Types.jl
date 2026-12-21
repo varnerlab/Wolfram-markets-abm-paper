@@ -209,6 +209,9 @@ Sell order, and the fill rule does not read it.
   `P ⋅ (1 + tolerance)` for a Buy order and `P ⋅ (1 - tolerance)` for a Sell order, where `P` is the dealer's
   price when the trader placed the order. Under the other two fill rules, the limit price is `Inf` for a Buy
   order and `-Inf` for a Sell order.
+- `rank::Int64`: the position at which the trader submitted this order within the step. The
+  four-argument constructor uses zero for an order whose original position is unknown. A buy
+  precedes a sell if both have the same submission step and the same recorded rank.
 
 ### How to create one
 Call `MyOrderModel(trader, side, step, limit)`, e.g., `MyOrderModel(7, 1, 12, 100.2)` for a Buy order that
@@ -220,19 +223,18 @@ struct MyOrderModel
     side::Int64 # 1 Buy, -1 Sell
     step::Int64 # the step at which the order was placed
     limit::Float64 # the limit price: Inf for a Buy order and -Inf for a Sell order that can trade at any price
+    rank::Int64 # position in the submission sequence of this step
 end
+
+MyOrderModel(trader, side, step, limit) = MyOrderModel(trader, side, step, limit, 0)
 
 """
     mutable struct MyDealerModel
 
 The constant-product dealer of the market. The dealer keeps the product of its cash `W` and its shares `Q`
 fixed, and the price of the dealer is its cash divided by its shares, `W / Q`, the value that
-`dealerprice(...)` returns. In each step, the orders in the buy queue and the sell queue that can trade
-under the fill rule of the market trade with each other at the dealer's price, in their order of arrival.
-The dealer then fills the orders that are left over and can trade under the fill rule, at its price for one
-share, `W / (Q - 1)` for a Buy order and `W / (Q + 1)` for a Sell order. Under `FillAtAnyPrice()`, every
-order can trade, so the orders at the fronts of the two queues trade with each other, and the dealer fills
-the orders that are left over. Under `LimitPriceFill(tolerance)`, an order can trade only at a price inside
+`dealerprice(...)` returns. The dealer is the buyer or seller in every trade. Each fill moves
+one share at `W / (Q - 1)` for a Buy order or `W / (Q + 1)` for a Sell order. Under `LimitPriceFill(tolerance)`, an order can trade only at a price inside
 its limit price. Under `ChanceFill(chance)`, the draw of an order in the step decides whether the order can
 trade, whatever the price.
 
@@ -393,8 +395,7 @@ struct ReadColors <: AbstractReading end
 """
     abstract type AbstractFillRule end
 
-The family of fill rules. A fill rule says when an order in the buy queue or the sell queue can trade, with
-another player or with the dealer. The members are [`FillAtAnyPrice`](@ref), [`LimitPriceFill`](@ref), and
+The family of fill rules. A fill rule says when an order in the buy queue or the sell queue can trade with the dealer. The members are [`FillAtAnyPrice`](@ref), [`LimitPriceFill`](@ref), and
 [`ChanceFill`](@ref). Under `FillAtAnyPrice()`, every order can trade at any price, a player can hold several
 orders, and a social player at an end of the ladder returns to color `0` in the next step whether or not its
 order filled. Under `LimitPriceFill(tolerance)` and `ChanceFill(chance)`, an order can fail to fill and wait in
@@ -432,7 +433,7 @@ A tag for the fill rule under which every order can trade at any price. An order
 (Buy) or `-Inf` (Sell), the market marks no seat as waiting (every entry of the field `waiting` of the market
 stays `false`), and a player can hold several orders in the two queues. A social player at an end of the
 ladder returns to color `0` in the next step whether or not its order filled. An order still waits in its
-queue when the dealer has filled its limit of orders in the step or holds fewer than `2` shares, and the order
+queue when the dealer has filled its limit of orders in the step or a Buy order would take the dealer's last share. The order
 is canceled after `patience` steps.
 """
 struct FillAtAnyPrice <: AbstractFillRule end
@@ -443,12 +444,11 @@ struct FillAtAnyPrice <: AbstractFillRule end
 A fill rule under which each order carries a limit price set by a tolerance. An order placed when the dealer's
 price is `P` carries the limit price `L = P ⋅ (1 + tolerance)` for a Buy order and `L = P ⋅ (1 - tolerance)`
 for a Sell order. A Buy order trades only at a price at or below its limit price `L`, and a Sell order trades
-only at a price at or above its limit price `L`. The price of a trade is the dealer's price when two players
-trade with each other, and the dealer's price for one share when the dealer fills the order: `W / (Q - 1)` for
+only at a price at or above its limit price `L`. The dealer's execution price is `W / (Q - 1)` for
 a Buy order and `W / (Q + 1)` for a Sell order, where `W` is the dealer's cash and `Q` is the dealer's shares.
 An order that cannot trade waits in its queue, and the four rules of `AbstractFillRule` tie its player to it.
-With the tolerance `0`, the dealer fills no order, because the dealer's price for one share is always worse for
-the player than the dealer's price, so the players trade only with each other and the price does not move.
+With zero tolerance and a fixed dealer quote, the one-share price is outside the limit on both sides.
+A later change in the quote can make a waiting order eligible.
 With the tolerance `Inf`, every order can trade at any price, and the four rules still tie a player to its
 order.
 
@@ -469,8 +469,8 @@ end
 A fill rule under which each order in a queue can trade with a fixed chance in each step, whatever the price.
 An order carries the limit price `Inf` (Buy) or `-Inf` (Sell). In each step, after the orders that have waited
 `patience` steps are canceled, the market takes one uniform draw from the fill stream `fillrng` for each order
-of the buy queue, front first, and then for each order of the sell queue. An order can trade in that step,
-with another player or with the dealer, when its draw is below `chance`. No other part of the market draws
+of the buy queue, front first, and then for each order of the sell queue. An order can trade with the dealer in that step
+when its draw is below `chance`. No other part of the market draws
 from the fill stream. An order that cannot trade waits in its queue, and the four rules of `AbstractFillRule`
 tie its player to it. The fixed chance is a control for the limit price: the chance can be set so that as
 many orders wait as under `LimitPriceFill(tolerance)`, and the wait does not depend on the price.
@@ -513,16 +513,13 @@ the price from `P̄`. With its band width `β`, it intends to buy when the price
 
 Each player holds cash and shares, and an intention becomes an order only when the player can back it.
 Orders wait in the buy queue and the sell queue in their order of arrival. The fill rule of the market says
-when an order can trade: the orders that can trade under the fill rule trade with each other at the
-dealer's price, in their order of arrival, and the dealer fills the orders that are left over and can trade
-under the fill rule, at the dealer's price for one share, and sets the price. Each mechanism draws from its
+when an order can trade with the dealer. Each fill moves cash and one share between the dealer and the trader. Each mechanism draws from its
 own random stream, a seeded random number generator, so that two runs that differ in one setting use the
 same random numbers wherever the two runs agree.
 
 ### Fields
 - `graph::MySocialGraphModel`: the social graph: whom each seat follows, and its attention weights.
-- `dealer::MyDealerModel`: the dealer, which fills the orders that are left over and can trade under the
-  fill rule of the market, at its price for one share, and sets the price. The market holds its own copy of
+- `dealer::MyDealerModel`: the dealer, which fills eligible orders at its one-share price. The market holds its own copy of
   the dealer that the builder was given, so two markets never share a dealer.
 - `number_of_colors::Int64`: the number of colors, an odd number at least `3`.
 - `number_of_bins::Int64`: the number of bins, an odd number at least `3`, with
@@ -621,7 +618,7 @@ mutable struct MySocialMarketModel
 
     # the parts of the market -
     graph::MySocialGraphModel # whom each seat follows
-    dealer::MyDealerModel # the dealer that fills the orders left over that can trade, and sets the price
+    dealer::MyDealerModel # the dealer that executes each trade and sets the price
     number_of_colors::Int64 # the number of colors
     number_of_bins::Int64 # the number of bins
     maxstep::Int64 # the largest step D: a signal is a whole number from -D to D
