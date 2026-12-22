@@ -6,8 +6,8 @@
 
 # Each script reads files that the scripts before it write.
 const SCRIPTS = ("check-replay.jl", "fit-ordinary-forecasts.jl", "mode-uncertainty.jl", "analyze-policy-timing.jl",
-                 "recount-outcomes.jl", "analyze-supplement.jl", "figure-data.jl", "stylized-facts.jl",
-                 "draw-figures.jl", "write-tables.jl")
+                 "analyze-repeat-trades.jl", "recount-outcomes.jl", "analyze-supplement.jl", "figure-data.jl",
+                 "stylized-facts.jl", "draw-figures.jl", "write-tables.jl")
 
 """
     runall()

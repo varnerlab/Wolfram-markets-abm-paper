@@ -29,6 +29,7 @@ saved protocol. The analyze-policy-timing.jl script checks all 432,000 minute
 records, and recount-outcomes.jl independently recounts the primary outcomes.
 The mode-uncertainty.jl script resamples the training markets for the half-life
 intervals, and analyze-supplement.jl computes the supplementary estimates.
+The analyze-repeat-trades.jl script computes Supplementary Tables S5 and S6.
 
 Read the results
 
@@ -69,6 +70,7 @@ julia --startup-file=no --project=studies -t 8 studies/figures/continuous-news.j
 julia --startup-file=no --project=studies -t 8 studies/figures/continuous-controls.jl
 julia --startup-file=no --project=studies -t 8 studies/figures/record-prior-prices.jl
 julia --startup-file=no --project=studies -t 8 studies/figures/continue-prices.jl
+julia --startup-file=no --project=studies -t 8 studies/figures/repeat-trade-flows.jl
 
 The continuity test recounts exposure on each exchange and compares 720 minute
 closes with trading that ran straight through both copying times. The
@@ -77,7 +79,9 @@ protocol. Numerical libraries can differ in their last digits. Keep the archived
 coefficients when reproducing the primary analysis. The record-prior-prices.jl script
 recovers the last hour of trading before the report for Figure 2. The
 continue-prices.jl script follows the neutral and reverse markets of Figure 2a for two
-hours after the report.
+hours after the report. The repeat-trade-flows.jl script records the direction of every
+rapid repeat and repeats the recovery without replacing investors, for Supplementary
+Tables S5 and S6. The script checks its prices and trades against the experiment.
 
 After simulation, rerun the run-all.jl command.
 

@@ -54,7 +54,7 @@ function forecasttable()
         raw"100, averaged over 200 pairs with fixed neighbors. All pairs traded under Stay or reverse " *
         raw"until the report ended and under the policy in each row afterward. Each forecast multiplies " *
         raw"the mean shortfall at report end, " * number(-start[1]) * raw", twice by the 30-minute decay " *
-        raw"factor of the slowest-decaying mode of the transition matrix fitted to ordinary trading under " *
+        raw"factor of the slowest-decaying eigenmode of the transition matrix fitted to ordinary trading under " *
         raw"that policy. Brackets give 95\% bootstrap intervals from 20,000 resamples. Simulated intervals " *
         raw"resample the 200 pairs, and forecast intervals also resample the 80 markets of ordinary trading.}",
         raw"\label{tab:forecast-hour}",

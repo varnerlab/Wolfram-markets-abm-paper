@@ -96,3 +96,67 @@ Preferential attachment & 50 & \(-33.25\) & 50 & 65.3\\
 
 \subsection{Do more detailed market states improve the price forecast?}
 Adding the fraction of investors showing Sell and the fraction of links to them changed the estimated half-life from 78.28 minutes for eight states to 78.43 minutes for 32 states. Averaged over the four half-hour checkpoints, expanding the matrix from eight to 32 states increased mean absolute error by 0.219 per 100 of prior close in the 80 pairs (95\% interval 0.040 to 0.410) and by 0.154 in the 200 pairs (0.024 to 0.289). These increases were small relative to the errors of 38.82 and 36.47 for the eight-state forecasts.
+
+\Needspace{24\baselineskip}
+\subsection{Direction of rapid repeats}
+Rapid repeats and other orders moved shares in opposite directions under Stay or reverse and Reverse (Supplementary Table~\ref{tab:repeat-direction}). We divided the report at 40 minutes, the median time at which the gap reached its minimum under Return to neutral. In the markets that received the report, half of the repeat orders were to buy and half were to sell in every period, but the two sides did not fill equally often. During the report, 95.4\% of repeat orders to buy and 89.7\% of repeat orders to sell filled under Stay or reverse, compared with 96.7\% and 94.4\% under Reverse. During the two hours of recovery, 92.0\% of repeat orders to buy and 93.9\% of repeat orders to sell filled under Stay or reverse, compared with 95.2\% and 96.4\% under Reverse.
+
+\begin{table}[!ht]
+\centering
+\caption{\textbf{Net sales to dealers from rapid repeats and from other orders.} Entries are mean shares per market, sold minus bought, with the report minus the control, over 200 pairs with fixed neighbors. A negative entry means that investors bought more than they sold. During recovery every pair started from the market that traded under Stay or reverse until the report ended. The last column gives the percentage of net trading by other orders that rapid repeats cancelled, with 95\% bootstrap intervals in brackets. We rounded each entry separately.}
+\label{tab:repeat-direction}
+\small
+\setlength{\tabcolsep}{3pt}
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}llrrrr@{}}
+\toprule
+Period & Policy & Other orders & Rapid repeats & Total & Cancelled (\%)\\
+\midrule
+Report, 60 minutes & Return to neutral & 168 & 0 & 168 & 0\\
+ & Stay or reverse & 5,687 & \(-5{,}451\) & 236 & 95.9 [95.6, 96.1]\\
+ & Reverse & 3,053 & \(-2{,}965\) & 88 & 97.1 [96.7, 97.5]\\
+\addlinespace[2pt]
+First 40 minutes & Return to neutral & 480 & 0 & 480 & 0\\
+ & Stay or reverse & 3,788 & \(-3{,}634\) & 154 & 95.9 [95.6, 96.2]\\
+ & Reverse & 1,322 & \(-1{,}291\) & 32 & 97.6 [96.9, 98.2]\\
+\addlinespace[2pt]
+Last 20 minutes & Return to neutral & \(-312\) & 0 & \(-312\) & 0\\
+ & Stay or reverse & 1,899 & \(-1{,}818\) & 82 & 95.7 [95.3, 96.1]\\
+ & Reverse & 1,730 & \(-1{,}675\) & 56 & 96.8 [96.4, 97.1]\\
+\addlinespace[2pt]
+Recovery, first hour & Return to neutral & \(-157\) & \(-1\) & \(-158\) & \(-0.5\) [\(-1.1\), 0.0]\\
+ & Stay or reverse & \(-1{,}306\) & 1,189 & \(-117\) & 91.0 [88.9, 92.7]\\
+ & Reverse & \(-683\) & 645 & \(-38\) & 94.4 [91.2, 96.2]\\
+\addlinespace[2pt]
+Recovery, two hours & Return to neutral & \(-164\) & \(-1\) & \(-165\) & \(-0.5\) [\(-1.0\), 0.0]\\
+ & Stay or reverse & \(-1{,}830\) & 1,672 & \(-158\) & 91.4 [89.5, 92.8]\\
+ & Reverse & \(-2{,}361\) & 2,231 & \(-130\) & 94.5 [93.4, 95.3]\\
+\bottomrule
+\end{tabular*}
+\end{table}
+
+\Needspace{20\baselineskip}
+\subsection{Recovery without new investors}
+In the main experiment a new investor took the seat of every investor who ran short of cash or shares. In the markets that received the report, new investors took an average of 569 seats during the two hours of recovery under Return to neutral, 1,401 under Stay or reverse and 315 under Reverse. When we stopped replacing investors at the end of the report, recovery slowed under all three policies and the differences between policies narrowed (Supplementary Table~\ref{tab:no-replacement}).
+
+\begin{table}[!ht]
+\centering
+\caption{\textbf{Wait for half recovery with and without the replacement of investors.} Mean minutes over the 199 pairs with an initial decline and fixed neighbors. A pair still waiting after two hours contributes 120 minutes, and the columns headed Unconfirmed count those pairs. Brackets give 95\% bootstrap intervals. The main text gives a 97.5\% interval for the primary comparison, Reverse minus Return to neutral.}
+\label{tab:no-replacement}
+\small
+\setlength{\tabcolsep}{2pt}
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lrrrr@{}}
+\toprule
+ & \multicolumn{2}{c}{Investors replaced} & \multicolumn{2}{c}{No replacement}\\
+\cmidrule(lr){2-3}\cmidrule(l){4-5}
+Policy after a fill & Wait (min) & Unconfirmed & Wait (min) & Unconfirmed\\
+\midrule
+Return to neutral & 27.7 [23.6, 32.1] & 10 & 77.6 [70.6, 84.4] & 103\\
+Stay or reverse & 63.4 [58.3, 68.6] & 37 & 82.6 [76.7, 88.4] & 96\\
+Reverse & 86.2 [81.3, 91.0] & 69 & 102.8 [98.6, 106.8] & 136\\
+\midrule
+Stay or reverse minus Return to neutral & 35.6 [29.5, 41.7] & & 5.0 [\(-0.9\), 11.1] & \\
+Reverse minus Stay or reverse & 22.8 [16.7, 28.9] & & 20.2 [14.4, 25.9] & \\
+Reverse minus Return to neutral & 58.4 [52.1, 64.6] & & 25.2 [19.1, 31.5] & \\
+\bottomrule
+\end{tabular*}
+\end{table}
