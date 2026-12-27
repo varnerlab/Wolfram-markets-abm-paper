@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Balanced baseline markets · One-minute growth rates</title>
+<style>
+:root{color-scheme:light;--ink:#142d42;--teal:#006e6b;--dim:#426075;--line:#c9dce1}
+*{box-sizing:border-box}body{background:#f3f7f8;font:17px/1.55 -apple-system,BlinkMacSystemFont,"Helvetica Neue",Arial,sans-serif;color:var(--ink);margin:0}
+header{background:#102c3e;color:white;padding:30px 0 27px}header div,main{width:min(95%,1200px);margin:auto}header p{color:#d2e5e9;margin:4px 0;max-width:88ch}
+h1{font-size:clamp(31px,4.3vw,47px);line-height:1.2;margin:.2em 0;letter-spacing:-.02em}
+h2{font-size:23px;letter-spacing:-.01em;margin-top:0}p{max-width:96ch;margin:.5em 0}main{margin:20px auto 70px}
+button,select{font:inherit;color:var(--ink);border:1px solid #abc4ca;border-radius:6px;background:white;min-height:40px;padding:6px 10px;cursor:pointer;max-width:100%}
+button:disabled{opacity:.5;cursor:default}button:hover:enabled,select:hover{background:#edf7f7}
+button.primary{background:#006967;color:white;border-color:#006967;font-weight:600}button.primary:hover:enabled{background:#084e53}
+a{color:#00645f;text-underline-offset:.18em;font-weight:550}
+:focus-visible{outline:3px solid #bd622f;outline-offset:3px}
+label{font-size:14px;display:grid;gap:4px;font-weight:630;color:#38566a}
+select{font-size:16px;font-weight:450}
+.controls{display:flex;align-items:end;flex-wrap:wrap;gap:10px 12px;padding:18px 20px 16px;background:white;border-bottom:1px solid var(--line)}
+.controls label:nth-child(3){min-width:220px;flex:1}
+.actions{display:flex;gap:8px}#status{margin-right:auto;font-variant-numeric:tabular-nums;font-weight:600}
+.info{display:flex;flex-wrap:wrap;gap:10px 20px;font-size:15px;color:var(--dim);padding:10px 20px;background:#edf5f5}
+.card,details{background:#fff;border:1px solid var(--line);border-radius:10px;overflow:hidden;margin:12px 0}
+img{display:block;width:100%;height:auto;max-width:1200px;margin:0 auto}img[hidden],a[hidden],details[hidden]{display:none}
+summary{font-weight:630;font-size:18px;color:var(--teal);cursor:pointer;padding:15px 20px}
+.pad{padding:0 20px 21px;overflow:auto}
+table{border-collapse:collapse;font-variant-numeric:tabular-nums;white-space:nowrap;font-size:16px;width:100%;margin:.8em 0}
+th,td{padding:8px 12px;border-bottom:1px solid #dbe6ea;text-align:right}th{background:#e8f2f3}th:first-child,td:first-child{text-align:left}
+.links{display:flex;flex-wrap:wrap;gap:18px;margin:14px 0;font-size:16px}
+.eyebrow{font-weight:600;text-transform:uppercase;letter-spacing:.1em;font-size:13px;color:#96ded3}
+@media(max-width:740px){body{font-size:16px}.controls{padding:12px}.controls label{flex:1}.actions{width:100%;justify-content:space-between}.info{padding:10px 12px}.controls label:nth-child(3){min-width:70%}.pad{padding:0 12px 14px}img{min-width:780px}.canvas{overflow:auto}header{padding:22px 0}}
+</style></head>
+<body>
+<header><div>
+<span class="eyebrow">Simulated markets · Six sessions each</span>
+<h1>Balanced baseline markets</h1>
+<p>@@COUNT@@ distinct markets passed all seven SPY checks in @@TOTAL@@ attempts. Select a population and network to browse the qualifying price histories and their one-minute growth rates.</p>
+</div></header>
+<main>
+<div class="card">
+<div class="controls">
+<label>Investors<select id="size"><option value="">All sizes</option>@@SIZES@@</select></label>
+<label>Network<select id="network"><option value="">All networks</option>@@GRAPHS@@</select></label>
+<label>Market<select id="market"></select></label>
+<div class="actions"><button type="button" id="prev">← Previous</button><button type="button" class="primary" id="next">Next →</button><button type="button" id="reset">Clear filters</button></div>
+</div>
+<div class="info">
+<span id="status" aria-live="polite"></span>
+<span id="rate"></span><a href="#" id="data" download>Minute data (.csv.gz)</a>
+</div>
+<div class="canvas"><img id="chart" alt="Price, growth rate distribution, normal fit and two autocorrelation curves" width="1200" height="1180"></div>
+</div>
+<details id="zoom"><summary>Inspect the six sessions separately</summary>
+<div class="canvas"><img id="detail" alt="Six sessions on a shared price scale with expanded time axes" width="1120" height="620"></div></details>
+<details><summary>Generation results and files</summary><div class="pad">
+<p>Each size has 128 independent starts for each of four combinations of network and social bias. A qualifying market must pass all seven checks on the same six sessions. We kept every pass and every failure in the counts.</p>
+<table><thead><tr><th>Investors</th><th>Can consult neighbors</th><th>Attempted</th><th>Passed</th><th>Pass rate</th><th>Passes per hour · 8 workers</th></tr></thead>
+<tbody>@@RATES@@</tbody></table>
+<p>The final column uses complete, uncached batches run with eight Julia workers. It includes simulation, scoring and numerical checks. It excludes startup, export and visual review. A separate paired pilot ran concurrently during part of the study. Rates vary with machine load and the number of qualifying starts.</p>
+<div class="links"><a href="markets.csv">Qualifying markets</a><a href="attempts.csv">All attempts</a><a href="settings.csv">Results by network</a><a href="worker-rates.csv">Throughput</a><a href="README.md">Data guide</a><a href="Pilot.html">Matched pilot at 131,072 investors</a></div>
+</div></details>
+<details><summary>Market settings and the seven checks</summary><div class="pad">
+<p>Two exchanges each have half the investors. Randomly selected seats retain access to neighbors. All other seats use a neutral neighbor signal. Everyone can trade, respond to news and be observed by neighbors. New investors receive 1,000 cash units, ten shares and a new policy. They inherit the seat’s access.</p>
+<p>Grid and preferential attachment markets use policies biased toward opposing neighbors. Small-world and random markets have no average social bias. The network and social policy vary together. Continuing investors reverse after each trade. Each dealer starts with 2,000 shares and matching cash.</p>
+<p>Prices are the most recent trade at each minute close. The continuously compounded growth rate is gⱼ = ln(Pⱼ / Pⱼ₋₁) / Δt with Δt = 1 minute. Each session contributes 389 growth rates. Neither growth rates nor lagged pairs cross sessions.</p>
+<p>The first five checks compare excess kurtosis, the signed growth rate autocorrelation at one minute and the absolute growth rate autocorrelations at one, ten and 50 minutes with the middle 80% of 136 overlapping SPY windows. The other two compare both curves to the SPY medians over lags 1–50. Root mean square errors must be at most 0.03596 and 0.08438 respectively, using unrounded limits.</p>
+<p>Volatility magnitude is unconstrained. The median SPY standard deviation is 0.0269% per minute. These simulations typically have much larger fluctuations. The normal fit and 95% bands around zero are visual references.</p>
+</div></details>
+</main>
+<script>
+const items = [@@DATA@@];
+const el = id => document.getElementById(id);
+const size = el("size"), network = el("network"), market = el("market");
+let choices = [];
+function show(i) {
+  const ok = choices.length > 0;
+  for(const id of ["detail","chart","zoom","data"]) el(id).hidden = !ok;
+  market.disabled = !ok;
+  el("prev").disabled = el("next").disabled = choices.length < 2;
+  if (!ok) {
+    el("status").textContent = "No qualifying market for this combination. Clear filters to see all markets.";
+    el("rate").textContent = "";
+    return;
+  }
+  i=(i+choices.length)%choices.length;
+  market.selectedIndex = i;
+  const m=choices[i];
+  el("chart").src=m.chart;
+  el("detail").src=m.detail;
+  el("status").textContent="Market "+(i+1)+" of "+choices.length+"  ·  Start "+m.seed;
+  el("rate").textContent="Growth rate SD  "+m.sd+"% per minute";
+  el("data").href=m.file;
+}
+function filterItems(){
+  choices=items.filter(m=>(!size.value||size.value===m.n)&&(!network.value||network.value===m.graph));
+  market.replaceChildren(...choices.map(m=>new Option(m.label)));
+  show(0);
+}
+size.onchange=network.onchange=filterItems;
+market.onchange=()=>show(market.selectedIndex);
+el("prev").onclick=()=>show(market.selectedIndex-1);
+el("next").onclick=()=>show(market.selectedIndex+1);
+el("reset").onclick=()=>{size.value="";network.value="";filterItems();};
+filterItems();
+</script></body></html>

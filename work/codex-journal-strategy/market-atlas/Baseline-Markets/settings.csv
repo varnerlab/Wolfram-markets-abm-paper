@@ -1,0 +1,17 @@
+population,graph,social,attempts,passes
+524288,smallworld,0.0,128,17
+524288,grid,-0.75,128,25
+524288,preferential,-0.75,128,16
+524288,random,0.0,128,9
+131072,smallworld,0.0,128,20
+131072,grid,-0.75,128,20
+131072,preferential,-0.75,128,19
+131072,random,0.0,128,15
+32768,smallworld,0.0,128,19
+32768,grid,-0.75,128,14
+32768,preferential,-0.75,128,16
+32768,random,0.0,128,11
+8192,smallworld,0.0,128,12
+8192,grid,-0.75,128,12
+8192,preferential,-0.75,128,12
+8192,random,0.0,128,16

@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Market atlas · Boltzmann policies</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f2f5f4;color:#18364a;font:17px/1.48 -apple-system,BlinkMacSystemFont,Arial,sans-serif}
+main,header>div{max-width:1150px;margin:auto;padding:24px}header{background:#123249;color:#fff}
+h1,h2{font:600 35px/1.14 Georgia,serif;letter-spacing:-.025em;margin:8px 0 12px}
+h2{font-size:27px}p{margin:8px 0 15px;max-width:90ch}a{color:#126390;text-underline-offset:3px}
+header p{font-size:16px;color:#cee3e9;margin-bottom:0}.eyebrow{font-size:12px;font-weight:700;letter-spacing:.15em;text-transform:uppercase;color:#94e1cc}
+button,select{border-radius:7px;padding:9px 13px;border:1px solid #b6cacf;background:white;color:#14364a;font:600 15px -apple-system,Arial;cursor:pointer}
+button:hover,button[aria-pressed=true]{color:white;background:#00695f;border-color:#00695f}
+nav,.strip,.filter,.buttons{display:flex;align-items:center;gap:12px;flex-wrap:wrap}.strip{justify-content:space-between}
+nav{margin-bottom:18px}nav button{padding:11px 16px}section,details{background:white;border:1px solid #d6e1e3;border-radius:13px;padding:24px;margin-bottom:18px}
+section[hidden],div[hidden]{display:none}summary{font-size:18px;font-weight:650;cursor:pointer}
+.filter{margin-bottom:15px;gap:9px}.filter label{display:flex;flex-direction:column;gap:4px;font-size:13px;color:#496576;flex:1}
+.filter select{width:100%}.buttons{margin-bottom:17px;font-size:15px}.buttons a{margin-left:auto}
+.cards{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin:14px 0 10px}.cards div{border-radius:9px;background:#edf6f4;padding:12px 15px;font-size:14px}
+.cards b{font-size:23px;display:block;font-variant-numeric:tabular-nums}.fine,.strip span,footer{font-size:15px;color:#415d71}
+img,svg{display:block;width:100%;height:auto}.plot{max-width:950px;margin:12px auto}.plot svg{min-width:600px}
+p.fine{max-width:106ch}.wrap{overflow:auto}table{width:100%;border-collapse:collapse;font-size:16px;font-variant-numeric:tabular-nums;margin:12px 0 18px}
+th,td{padding:9px;border-bottom:1px solid #dae4e7;text-align:right}th{background:#eff5f4}th:first-child,td:first-child{text-align:left}
+.gold{color:#a83f1d}.blue{color:#115993}.alert{background:#edf6f4;border-left:4px solid #00796d;padding:14px 18px;margin-bottom:18px}
+.eq{font:20px/1.5 Georgia,serif;padding:12px 0}.minor{color:#007061;font-size:13px;letter-spacing:.1em;text-transform:uppercase;font-weight:700}
+@media(max-width:730px){main,header>div{padding:12px}section,details{padding:13px}.cards{grid-template-columns:1fr 1fr}.cards b{font-size:19px}h1{font-size:29px}.filter label{min-width:44%}button,select{font-size:14px;padding:8px}body{font-size:16px}.buttons a{margin-left:0}}
+</style></head><body>
+<header><div><div class="eyebrow">Market atlas &nbsp; / &nbsp; Fixed investor policies</div>
+<h1>Which policies produce the patterns we see?</h1>
+<p>All 362 markets below passed the seven SPY checks on one-minute growth rates and a separate visual review. Every investor keeps the same policy until exit.</p></div></header>
+<main>
+<nav><button id="marketsTab" aria-pressed="true">Qualified markets</button><button id="studyTab" aria-pressed="false">What the comparison shows</button></nav>
+<div id="markets">
+<section>
+<div class="filter">
+<label>Investors<select id="pop"><option value="">All sizes</option><option value="8192">8,192</option><option value="32768">32,768</option><option value="131072">131,072</option><option value="524288">524,288</option></select></label>
+<label>Social network<select id="graph"><option value="">All networks</option><option value="grid">Grid</option><option value="preferential">Preferential attachment</option><option value="random">Random</option><option value="smallworld">Small world</option></select></label>
+<label>Collection<select id="set"><option value="">Both collections</option><option value="baseline">Balanced baseline</option><option value="earlier">Earlier exploration</option></select></label>
+<label>Market start<select id="seed"></select></label></div>
+<div class="buttons"><button id="prev">← Previous</button><button id="next">Next →</button><span id="pos"></span><button id="reset">Reset</button><a id="raw" download>Download minute data</a></div>
+<div id="facts" aria-live="polite"></div>
+<img id="chart" width="1200" height="1180" alt="Six trading sessions with the growth rate distribution and autocorrelations">
+</section>
+<details id="daily"><summary>Inspect each of the six sessions</summary><img id="sessions" width="1120" height="620" alt="Individual sessions for this market"></details>
+<details><summary>What the policy numbers mean</summary>
+<p>The cards describe the investors present at initialization. Each policy contains 15 instructions, one for each of three interior investor states and five neighbor signals. Each instruction gives a step down, a hold or a step up.</p>
+<p>Score each instruction by multiplying its step by half the signed neighbor signal. The sum of these scores is the policy’s alignment <i>A</i>. The preference <i>J</i> controls the weight given to alignment. A positive alignment means the investor tends to move with neighbors. At initialization the policy energy is <i>E = −JA</i>, and the probability of drawing that policy is proportional to <i>exp(−E)</i>. The displayed mean energy averages over the actual starting investors.</p>
+<p>At <i>J</i> = 0 every policy is equally likely and all energies are zero. At <i>J</i> = −0.75, the draw favors contrarian instructions. Entropy at entry measures the uncertainty of this initial draw. Empirical entropy uses the observed frequencies of complete policies among the starting investors. Both use natural logarithms, giving units of nats. The empirical value depends on the population size. Later entrants draw policies with a bias from the news at their entry.</p>
+<p>The SPY checks cover excess kurtosis, four growth rate autocorrelations and two curve errors. The magnitude of volatility remains much larger in the simulator. For consecutive closing prices <i>P</i> within a session, the continuously compounded growth rate is <i>g = ln(P<sub>t</sub>/P<sub>t−1</sub>)/Δt</i>, where Δt is one minute.</p>
+</details></div>
+<div id="study" hidden>
+<section>
+<div class="minor">01 &nbsp; / &nbsp; All original attempts</div>
+<h2>Initial energy gave little guidance for finding qualifying markets</h2>
+<p>We reconstructed the policies of 416,677,888 initial investors from the saved random seeds. The original collections link grid and preferential-attachment networks to a contrarian preference and the other two networks to neutral policies. We compared passes and misses within the same size and network.</p>
+<div class="wrap"><table><tr><th>Investors</th><th>Baseline passes</th><th>Earlier passes</th><th>Available</th><th>Within 25 per network</th></tr>
+<tr><td>8,192</td><td>52 / 512</td><td>52 / 432</td><td>104</td><td>94</td></tr>
+<tr><td>32,768</td><td>60 / 512</td><td>19 / 192</td><td>79</td><td>79</td></tr>
+<tr><td>131,072</td><td>74 / 512</td><td>29 / 192</td><td>103</td><td>97</td></tr>
+<tr><td>524,288</td><td>67 / 512</td><td>9 / 48</td><td>76</td><td>74</td></tr>
+<tr><th>Total</th><th>253 / 2,048</th><th>109 / 864</th><th>362</th><th>344</th></tr></table></div>
+<p>Of the two original distributions, only the contrarian distribution assigns different energies to different initial policies. In the 1,024 contrarian baseline histories, 134 passed. The initial mean energy of the investors with access to neighbors was just 0.025 standard deviations lower for passes than for misses. Randomly shuffling the pass labels within each size and network gave a difference at least this large in either direction 79% of the time.</p>
+<p>Empirical policy entropy was slightly lower in qualifying markets in the baseline sample, by 0.152 standard deviations. In the earlier collection this gap shrank to 0.025 standard deviations. The evidence is too weak to use entropy as a filter.</p>
+</section>
+<section><div class="minor">02 &nbsp; / &nbsp; Separate experiment with 8,192 investors</div>
+<h2>Two opposite preferences increased trading</h2>
+<p>For 32 starts, each simulated three times, we can hold the graph and external draws fixed while varying the preference <i>J</i>. The following and contrarian distributions have equal initial entropy, 15.222 nats per policy, compared with 16.479 for neutral. All 96 histories enter this comparison, including the 84 that failed one or more checks. None contributes to the original collection.</p>
+<div class="alert">The Boltzmann distribution predicts the same chance of moving for equally strong preferences in opposite directions. For a neighbor signal of +1 or −1, the formula below gives the probability that a starting investor steps up or down on first use of the instruction.<div class="eq">P(move) = 2 cosh(J/2) / [1 + 2 cosh(J/2)]</div></div>
+<p>The magnitude of <i>J</i> controls the chance of taking a step. For nonzero <i>J</i>, its sign determines whether that step is more likely to follow or oppose the signal. The table compares the prediction with first uses of the corresponding private state and signal, including warm-up.</p>
+<div class="wrap"><table><tr><th>Per market</th><th>Contrarian</th><th>Neutral</th><th>Following</th></tr>
+<tr><td>Preference J</td><td>−0.75</td><td>0</td><td>+0.75</td></tr>
+<tr><td>Predicted move probability</td><td>68.18%</td><td>66.67%</td><td>68.18%</td></tr>
+<tr><td>Observed move frequency</td><td>68.17%</td><td>66.65%</td><td>68.16%</td></tr>
+<tr><td>Trading seats per minute</td><td>115.4</td><td>106.7</td><td>116.6</td></tr>
+<tr><td>Trades per minute</td><td>2,307</td><td>2,105</td><td>2,339</td></tr>
+<tr><td>Passed all seven checks</td><td>5 / 32</td><td>3 / 32</td><td>4 / 32</td></tr></table></div>
+<p>Both preferences increased volume at 30 of 32 starts. Averaging the two directions within each start gave 218 more trades per minute than the neutral case, with a 95% paired interval of 175 to 262. About 73% of the increase came from investors trading again one second after a fill.</p>
+<div class="plot wrap"><b class="gold">● Contrarian</b> &nbsp; <b class="blue">● Following</b> &nbsp; <span class="fine">Each dot compares one history with its neutral counterpart.</span>@@PLOT@@</div>
+<p>The formula predicts an individual decision. The experiment holds the trading rules fixed, including the mandatory switch to the opposite side after a fill for investors who stay. Changing <i>J</i> affects several features of the policy distribution at once. The experiment cannot isolate an effect of entropy alone.</p>
+</section>
+<section><div class="minor">03 &nbsp; / &nbsp; Growth rate statistics</div>
+<h2>More trading did not reliably improve the SPY match</h2>
+<p>These changes compare the average of the two nonzero preferences with the neutral preference within each start. The intervals use 20,000 resamples of complete starts within networks. They are pointwise intervals for exploratory comparisons.</p>
+<div class="wrap"><table><tr><th>Statistic</th><th>Neutral</th><th>Mean of both signs</th><th>Change</th><th>95% interval</th></tr>
+<tr><td>Excess kurtosis</td><td>5.147</td><td>4.493</td><td>−0.654</td><td>−1.351 to +0.051</td></tr>
+<tr><td>Signed growth autocorrelation at 1 min</td><td>0.0232</td><td>0.0187</td><td>−0.0045</td><td>−0.0150 to +0.0062</td></tr>
+<tr><td>Absolute growth autocorrelation at 1 min</td><td>0.2712</td><td>0.2547</td><td>−0.0165</td><td>−0.0290 to −0.0042</td></tr>
+<tr><td>Absolute growth autocorrelation at 10 min</td><td>0.1471</td><td>0.1359</td><td>−0.0112</td><td>−0.0228 to +0.0005</td></tr>
+<tr><td>Absolute growth autocorrelation at 50 min</td><td>0.0737</td><td>0.0697</td><td>−0.0040</td><td>−0.0139 to +0.0058</td></tr>
+<tr><td>Pass rate</td><td>9.4%</td><td>14.1%</td><td>+4.7 pp</td><td>−6.25 to +15.63 pp</td></tr></table></div>
+<p class="fine">The pass rate difference is in percentage points (pp). Each of the four networks contributes eight starts. Effects at other populations remain untested in this matched design.</p>
+</section></div>
+<footer><a href="checks/boltzmann/qualified.csv" download>362 qualified markets</a> &nbsp; · &nbsp; <a href="checks/boltzmann/all.csv" download>All 2,912 starts</a> &nbsp; · &nbsp; <a href="checks/boltzmann/README.md">Methods and files</a></footer>
+</main>
+@@RECORDS@@
+<script>
+const el=id=>document.getElementById(id)
+const records=Array.from(document.querySelectorAll('template'))
+const filters=['pop','graph','set']
+let selected=[]
+function show(i){
+ const index=(selected.length+i)%selected.length
+ const current=selected[index]
+ const r=current.dataset
+ el('seed').selectedIndex=index
+ el('facts').replaceChildren(current.content.cloneNode(true))
+ el('pos').textContent=(index+1)+' of '+selected.length
+ el('chart').src='checks/'+r.dir+'/panels/market-'+r.id+'.svg'
+ el('sessions').src='checks/'+r.dir+'/panels/sessions-'+r.id+'.svg'
+ el('raw').href=r.path
+}
+function filter(){
+ selected=records.filter(t=>filters.every(k=>!el(k).value||t.dataset[k]===el(k).value))
+ el('seed').replaceChildren(...selected.map(t=>new Option(t.dataset.id,t.dataset.id)))
+ show(0)
+}
+for(const id of filters)el(id).onchange=filter
+el('seed').onchange=()=>show(el('seed').selectedIndex)
+el('prev').onclick=()=>show(el('seed').selectedIndex-1)
+el('next').onclick=()=>show(el('seed').selectedIndex+1)
+el('reset').onclick=()=>{filters.forEach(k=>el(k).value='');filter()}
+for(const id of ['markets','study'])el(id+'Tab').onclick=()=>{
+ for(const k of ['markets','study']){
+ el(k).hidden=k!==id
+ el(k+'Tab').setAttribute('aria-pressed',String(k===id))
+ }
+}
+filter()
+</script></body></html>

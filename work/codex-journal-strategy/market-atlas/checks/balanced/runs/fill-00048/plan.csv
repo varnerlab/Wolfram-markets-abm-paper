@@ -1,0 +1,9 @@
+group,side,population,inventory,delay,config,graph,social,reset,width,budget,seed,file,limit,fixed,case_index,method
+fill-00048,64,8192,2000,1,31,smallworld,0.0,reverse,0.375,512,35525002138,unused,5792,true,77,base
+fill-00048,64,8192,2000,1,15,grid,-0.75,reverse,0.375,512,27925001606,unused,5792,true,58,base
+fill-00048,64,8192,2000,1,31,smallworld,0.0,reverse,0.375,512,37125002250,unused,5792,true,81,base
+fill-00048,64,8192,2000,1,15,grid,-0.75,reverse,0.375,512,29525001718,unused,5792,true,62,base
+fill-00048,64,8192,2000,1,31,smallworld,0.0,reverse,0.375,512,38725002362,unused,5792,true,85,base
+fill-00048,64,8192,2000,1,15,grid,-0.75,reverse,0.375,512,31125001830,unused,5792,true,66,base
+fill-00048,64,8192,2000,1,31,smallworld,0.0,reverse,0.375,512,40325002474,unused,5792,true,89,base
+fill-00048,64,8192,2000,1,15,grid,-0.75,reverse,0.375,512,32725001942,unused,5792,true,70,base

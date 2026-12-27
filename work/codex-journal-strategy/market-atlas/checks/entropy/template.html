@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>What does a fixed policy change?</title><style>@@STYLE@@</style></head>
+<body><main><header>
+<div class="label">Market atlas &nbsp; / &nbsp; Exploratory study &nbsp; / &nbsp; 8,192 investors</div>
+<h1>What does a fixed policy change?</h1>
+<p>In this market, volatility clustered much less when investors could reconsider a familiar decision. Changing whether they tended to follow or oppose their neighbors had a much smaller estimated effect. The key question is how a persistent policy changes who gets to trade.</p>
+<nav><a href="#theory">Explore the policies</a><a href="#direction">Reverse the preference</a><a href="#memory">Change the memory</a><a href="#checks">Inspect the tests</a></nav>
+</header>
+<section id="theory"><div class="label">01 &nbsp; / &nbsp; Exact calculation</div>
+<h2>A Boltzmann distribution over investor policies</h2>
+<p>An investor has a private policy with 15 instructions. The investor’s state (−1, 0 or +1) and a neighbor signal (−2 through +2) select a step of −1, 0 or +1. Reaching −2 or +2 creates a sell or buy intention. A trade still requires an accepted order and a willing dealer.</p>
+<p>Let <i>J</i> set the preference for moving with neighbors. The alignment score <i>A</i> adds up the 15 prescribed steps, each weighted by its neighbor signal divided by two. At initialization a policy’s probability is proportional to <b>exp(<i>JA</i>)</b>. An investor can draw a contrarian policy even when the population favors following. Each bar gives the probability of one alignment score for an investor at initialization.</p>
+<div class="row"><button type="button" data-place="15">Contrarian −0.75</button><button type="button" data-place="30">Neutral 0</button><button type="button" data-place="45">Following +0.75</button><b><label for="slider">J = <output id="jval">+0.75</output></label></b></div>
+<input id="slider" type="range" min="0" max="60" step="1" value="45" aria-label="Social preference">
+@@PANELS@@
+<p class="small">These probabilities apply to a new investor starting at zero with no interruptions. The slider changes the exact calculation only. Entropy measures uncertainty in a newly drawn policy. A nat is the unit obtained with natural logarithms. Exponentiating the entropy gives the number of equally probable policies that would give the same uncertainty. All 14,348,907 policies remain possible for every setting shown.</p>
+<h3>Why some investors never reach an endpoint</h3>
+<p>Start a single investor at zero and hold the neighbor signal at +1. Exclude news interruptions. Reaching Buy requires two consecutive up instructions at states 0 and +1. If the second instruction takes the investor back to zero, the same two decisions repeat forever. Holding also traps the investor. The same argument applies on the sell side.</p>
+<p>At <i>J</i> = +0.75, a fixed policy reaches either endpoint with probability <b>26.2%</b>. If the investor draws a fresh instruction on each repeat visit, the probability rises to <b>100%</b> given unlimited time. In both cases, <b>81.8%</b> of those reaching an endpoint reach Buy. The preference for which side to take can stay the same while participation changes sharply.</p>
+</section>
+<section id="direction"><div class="label">02 &nbsp; / &nbsp; Matched simulation · 32 starts × 3 policies</div>
+<h2>Does following neighbors strengthen clustering?</h2>
+<p>For the following group we took each policy drawn at <i>J</i> = −0.75 and reversed its five signal columns. For example, the instruction for signal +1 now applies at −1 and vice versa. The middle column and the counts of up, hold and down instructions stay identical. At each news score the two policy distributions have the same entropy. This transformation gives the following group <i>J</i> = +0.75. A third group had no social preference (<i>J</i> = 0).</p>
+<p>The main comparison measures whether a large one-minute growth rate tends to be followed by another large one ten minutes later, regardless of sign. The mean autocorrelation rose from <b>0.133 to 0.139</b>. The paired difference was <b>+0.0062</b> with a 95% interval of <b>−0.0030 to +0.0154</b>. The data allow a small effect in either direction.</p>
+@@PAIRS@@
+<p class="small">Each dot compares the two policy directions at one start. Twenty of 32 differences were positive. Each network has only eight starts. The contrast on the random graph needs an independent test.</p>
+@@MIRRORTABLE@@
+<p class="small">Each simulated column averages 32 complete histories. Growth rows with lags give autocorrelations. The SPY column gives medians across 136 overlapping six-session windows. Matching a mean does not qualify a market. All seven checks must pass on one history.</p>
+<h3>A decision is rarely new</h3>
+<p>For a nonzero neighbor signal, score a step with the signal as +1, a hold as 0 and a step against it as −1. We counted the first time an investor used each combination of private state and signal, including prior use during warm-up. Each replacement started with an empty record.</p>
+<p>In the following group, first uses averaged <b>+0.264</b>, close to the model prediction of +0.265 for those inputs. On repeated visits, the mean score was only <b>+0.058</b>. A fresh draw for those same inputs would average +0.235. Each investor kept the same policy. Some instructions get used much more often than others. Repeats accounted for about <b>99.98%</b> of decisions with nonzero signals in both the following and contrarian groups.</p>
+</section>
+<section id="memory"><div class="label">03 &nbsp; / &nbsp; Exploratory follow-up · 16 starts × 2 preferences × 2 treatments</div>
+<h2>Clustering fell in all 32 comparisons</h2>
+<p>We reused the first 16 starts in planned order. For each preference we kept the first instruction in each situation. On later visits with a nonzero neighbor signal we drew a fresh step using the original probabilities at the investor’s birth. We left the middle column fixed. The change applied from initialization, including warm-up.</p>
+<p>The ten-minute autocorrelation of absolute growth rates fell from <b>0.1432 to 0.0177</b>. Both preferences showed a decline at every start. The paired mean change was <b>−0.1255</b> with a 95% interval of <b>−0.1427 to −0.1087</b>. Six of the 32 matched fixed-policy histories passed all seven SPY checks. No redrawn history passed. All 32 missed the absolute growth checks at both ten and fifty minutes.</p>
+@@LAGS@@
+<p class="small">Each line shows the change in autocorrelation from redrawing decisions, measured against the fixed policies. Zero means no change. Shading gives pointwise 95% intervals across paired starts. The dots mark ten minutes.</p>
+@@MEMTABLE@@
+<p class="small">Each column averages both preferences within each of 16 starts. A trading seat is a position occupied by an investor who completed at least one trade in that minute. One seat can contribute many trades. The interval for each change uses the unrounded measurements.</p>
+<h3>What the comparison can establish</h3>
+<p>With fresh draws, repeated moves in the following group averaged +0.254, matching the prediction for the new inputs. Trading volume increased about <b>56-fold</b>. The number of seats trading each minute rose from 115 to 5,517, and replacements rose from 3.4 to 173.6 per minute. This experiment measures the combined consequences of allowing reconsideration. It leaves open how much of the change in clustering comes from participation, turnover or execution. A useful control would vary the frequency of order submission separately from decision memory, then compare fresh markets with similar activity.</p>
+</section>
+<section><div class="label">04 &nbsp; / &nbsp; Exact prediction · one investor</div>
+<h2>How often does a decision need to change?</h2>
+<p>Let <i>r</i> be the probability of drawing a new instruction on a repeat visit. Otherwise keep the most recent instruction. The parameter <i>r</i> controls how long a response persists independently of the preference <i>J</i>. The entropy of the policy drawn at entry stays fixed as we vary <i>r</i>. The uncertainty about the next response changes.</p>
+<p>For one instruction queried at preset times, the correlation between actions <i>k</i> visits apart is <b>(1 − <i>r</i>)<sup>k</sup></b>. Only an uninterrupted sequence of retained instructions carries information about the initial step. The second column measures the average uncertainty of the next action given the last one on that schedule. Actual investors choose which instruction they use next through their evolving states.</p>
+@@LAW@@
+<p class="small">The table uses <i>J</i> = +0.75, signal +1, no news and one update per second. The 81 possibilities combine three interior states with 27 assignments of the three instructions for this signal. A fixed policy can stay trapped forever. At a 1% redraw chance, 37.6% reach an endpoint within one minute. Only 0% and 100% redraw chances were tested in the full market.</p>
+</section>
+<details><summary>How the policy energy and entropy work</summary>
+<p>Write <i>a</i> for the step in a cell, <i>b</i> for its signal from −2 through +2 and <i>x = b/2</i>. Sum over the 15 cells to get direction <i>D = Σa</i>, alignment <i>A = Σxa</i> and activity <i>L = Σ|a|</i>. Positive values of <i>h</i>, <i>J</i> and <i>μ</i> favor upward steps, alignment and holding, respectively. For a policy π, energy is a dimensionless score. The inverse temperature β controls how strongly it affects the draw.</p>
+<div class="eq">E(π) = −hD − JA + μL &nbsp; &nbsp; P(π) = exp(−βE(π)) / Z</div>
+<p>This distribution maximizes Shannon entropy at the corresponding mean values of <i>D</i>, <i>A</i> and <i>L</i>. Because the energy adds across cells, we can draw a complete policy one cell at a time. The three actions have weights proportional to exp{β[(h + Jx)a − μ|a|]}. Summing these weights gives a factor for each cell. Multiplying all factors gives the normalizing constant <i>Z</i>.</p>
+<div class="eq">Z = ∏<sub>cells</sub> [1 + 2 exp(−βμ) cosh(β(h + Jx))]<br>S = ln Z + β⟨E⟩</div>
+<p>The current simulator uses β = 1 and μ = 0. Initial investors have <i>h</i> = 0. Replacements use half the news score at entry, so <i>h</i> is ±0.005 or ±0.375. Changing temperature rescales all three fields. With only <i>J</i> active, temperature and <i>J</i> cannot be estimated separately.</p>
+<p>For <i>N</i> independent initial policies the energy of a configuration is the sum over investors and its entropy is <i>N</i> times the single-policy entropy. The social graph influences which cells investors use. Entry, trading and exit can change the distribution among surviving investors. This calculation makes no equilibrium assumption about the trading market.</p>
+<p>With <i>h</i> = <i>μ</i> = 0 and β = 1, a policy of alignment <i>A</i> has weight exp(<i>JA</i>). We counted 37 alignment values from −9 to +9. Exactly 1,253,907 policies have zero alignment and 27 have maximum positive alignment. The same count holds at the negative extreme. The entropy of this distribution is smooth in <i>J</i>. Any collective transition would require separate evidence from the dynamics.</p>
+<h3>The constant-signal calculation</h3>
+<p>Let <i>u</i> and <i>d</i> be the up and down probabilities at a given nonzero signal, identical in all three interior states. The two-step calculation gives endpoint probabilities <i>u²</i> and <i>d²</i> with a fixed policy. A fresh draw on every repeat visit turns the three interior states into a random walk between two absorbing endpoints. Solving the three first-step equations gives the same conditional buy share <i>u²/(u² + d²)</i> and a mean wait of <i>2(u + d)/(u² + d²)</i> updates. A fixed policy that enters a cycle has an infinite wait in this isolated case. In the full market a changed signal or a direct news response can break the cycle.</p>
+</details>
+<details id="checks"><summary>Simulation design and all seven SPY checks</summary>
+<p>Each open market has 8,192 investors on two exchanges. A fixed set of 5,792 seats can consult neighbors in the main experiments. We used grid, small-world, preferential-attachment and random graphs. Each investor starts with $1,000 and ten shares. An investor who can no longer afford one share or has no shares is replaced. Orders are for one share. After a fill, an investor who stays takes the opposite side. Each dealer starts with 2,000 shares. Both dealers use the same random fraction of their reserves for quoting. Its logarithm has a standard deviation of 0.375 before caps and rounding.</p>
+<p>Matched histories share the initial graph, listening seats, public news and dealer random draws. Different transactions can change which investors leave and when. Each history starts with 57,400 seconds of warm-up. The six measured sessions each contain 390 minutes. We use the last execution price, carrying it forward through any empty minute. With Δt = 1 minute, the continuously compounded growth rate is <i>g = ln(P<sub>t</sub>/P<sub>t−1</sub>)/Δt</i>. This gives 2,334 growth rates per history, with no overnight changes or cross-session lag pairs.</p>
+<p>The primary comparison used 32 starts with each preference, plus 32 neutral histories. Four extra pairs with zero listening seats matched in all recorded columns. The memory comparison added 32 histories on 16 of the original starts. All 136 simulations enter the accounting below. The intervals use 20,000 bootstrap resamples of entire starts within each network, with each related history kept together. They describe simulation uncertainty for these settings. They do not adjust for multiple comparisons.</p>
+<p>Only the Passed column counts successes. Each later column counts failures, which can overlap. The first five checks use the middle 80% of SPY windows for excess kurtosis and four growth autocorrelations. The interval at ten minutes for absolute growth is 0.1012 to 0.2277. The final two use the root mean square distance from each median SPY curve over lags 1–50, with the 90th percentile of errors against nonoverlapping reference windows as the cutoff.</p>
+@@CHECKS@@
+<p class="small">All outcomes were retained. The independent audit reproduced the seven decisions from minute prices for every history. A pass covers the seven shape and correlation checks only. It says nothing about matching the magnitude of SPY volatility.</p>
+</details>
+<p class="small">Offline research note &nbsp; · &nbsp; <a href="checks/entropy/README.md">Reproduction guide</a> &nbsp; · &nbsp; <a href="checks/entropy/effects.csv">Policy comparisons</a> &nbsp; · &nbsp; <a href="checks/entropy/memory/effects.csv">Memory comparisons</a> &nbsp; · &nbsp; <a href="checks/entropy/memory/curves.csv">Lag estimates</a></p>
+</main>
+<script>
+const panels=Array.from(document.querySelectorAll('.panel'))
+const choices=Array.from(document.querySelectorAll('button[data-place]'))
+const slider=document.querySelector('#slider')
+function selectPosition(){
+ const i=Number(slider.value)
+ panels.forEach((p,k)=>p.hidden=k!==i)
+ document.querySelector('#jval').textContent=panels[i].dataset.j
+ slider.setAttribute('aria-valuetext',panels[i].dataset.j)
+ choices.forEach(b=>b.setAttribute('aria-pressed',Number(b.dataset.place)===i))
+}
+slider.addEventListener('input',selectPosition)
+choices.forEach(b=>b.addEventListener('click',()=>{slider.value=b.dataset.place;selectPosition()}))
+document.querySelector('a[href="#checks"]').addEventListener('click',()=>document.querySelector('#checks').open=true)
+selectPosition()
+</script></body></html>

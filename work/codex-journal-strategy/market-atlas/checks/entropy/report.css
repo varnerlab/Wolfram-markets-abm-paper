@@ -1,0 +1,33 @@
+*{box-sizing:border-box}
+:root{--ink:#122d43;--blue:#235eb3;--orange:#aa4424;--teal:#007565;--rule:#d2dedf}
+body{margin:0;background:#f4f6f3;color:var(--ink);font:17px/1.54 -apple-system,BlinkMacSystemFont,Arial,sans-serif}
+main{max-width:1024px;margin:0 auto;padding:52px 40px 70px}
+h1,h2,h3{line-height:1.14;letter-spacing:-.028em}
+h1{font:600 clamp(33px,4.1vw,54px)/1.06 Georgia,serif;margin:18px 0 20px;max-width:920px}
+h2{font:600 32px/1.14 Georgia,serif;margin:0 0 20px}
+h3{font-size:21px;margin:24px 0 8px}
+p,li{max-width:81ch;margin:10px 0 14px}
+header p{font-size:20px;max-width:70ch}
+.label{font-size:13px;color:var(--teal);text-transform:uppercase;letter-spacing:.115em;font-weight:700;margin:0 0 12px}
+nav{display:flex;flex-wrap:wrap;gap:18px;padding:10px 0 0}
+a{color:#185694;text-underline-offset:3px}
+section,details{background:white;border:1px solid var(--rule);border-radius:14px;padding:30px;margin:24px 0}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
+.grid>div{background:#eef5f4;border-radius:10px;padding:12px 14px;font-size:15px}
+.grid b{display:block;font-size:26px;font-variant-numeric:tabular-nums}
+input[type=range]{width:100%;margin:15px 0;accent-color:var(--teal);cursor:pointer}
+button{border:1px solid #bed0d4;background:white;border-radius:7px;color:var(--ink);padding:9px 13px;font:600 15px -apple-system,Arial;cursor:pointer}
+button:hover,button[aria-pressed=true]{background:#def0ed}
+.row{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px}
+svg{width:100%;height:auto;display:block;max-width:100%;margin:12px auto}
+.small,figcaption{font-size:15px;color:#40596e}
+table{width:100%;font-size:16px;line-height:1.3;border-collapse:collapse;font-variant-numeric:tabular-nums;margin:18px 0}
+td,th{padding:10px 9px;text-align:right;border-bottom:1px solid var(--rule)}
+td:first-child,th:first-child{text-align:left}
+th{font-weight:600;background:#eef4f5}
+tr.bold{font-weight:650}
+.eq{font:20px/1.6 Georgia,serif;text-align:center;background:#f3f7f8;border-radius:8px;padding:12px;overflow:auto;margin:16px 0}
+summary{cursor:pointer;font-weight:650;font-size:21px}
+.tablewrap{overflow-x:auto}
+@media(max-width:650px){main{padding:26px 12px}section,details{padding:16px}h2{font-size:26px}.grid{grid-template-columns:1fr}.grid b{font-size:20px}button{font-size:13px;padding:8px}table{font-size:14px}td,th{padding:8px 5px}}
+@media print{body{background:white}main{max-width:100%;padding:0}svg,table,.grid{break-inside:avoid}nav,button{display:none}}

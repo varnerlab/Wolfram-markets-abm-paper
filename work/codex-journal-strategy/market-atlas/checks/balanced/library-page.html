@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>400 qualified markets · One-minute growth rates</title>
+<style>
+:root{color-scheme:light;--ink:#142d42;--teal:#006e6b;--dim:#426075;--line:#c9dce1}
+*{box-sizing:border-box}body{background:#f3f7f8;font:17px/1.55 -apple-system,BlinkMacSystemFont,"Helvetica Neue",Arial,sans-serif;color:var(--ink);margin:0}
+header{background:#102c3e;color:white;padding:30px 0 27px}header div,main{width:min(95%,1200px);margin:auto}header p{color:#d2e5e9;margin:4px 0;max-width:88ch}
+h1{font-size:clamp(31px,4.3vw,47px);line-height:1.2;margin:.2em 0;letter-spacing:-.02em}
+h2{font-size:23px;letter-spacing:-.01em;margin-top:0}p{max-width:96ch;margin:.5em 0}main{margin:20px auto 70px}
+button,select{font:inherit;color:var(--ink);border:1px solid #abc4ca;border-radius:6px;background:white;min-height:40px;padding:6px 10px;cursor:pointer;max-width:100%}
+button:disabled{opacity:.5;cursor:default}button:hover:enabled,select:hover{background:#edf7f7}
+button.primary{background:#006967;color:white;border-color:#006967;font-weight:600}button.primary:hover:enabled{background:#084e53}
+a{color:#00645f;text-underline-offset:.18em;font-weight:550}
+:focus-visible{outline:3px solid #bd622f;outline-offset:3px}
+label{font-size:14px;display:grid;gap:4px;font-weight:630;color:#38566a}
+select{font-size:16px;font-weight:450}
+.controls{display:flex;align-items:end;flex-wrap:wrap;gap:10px 12px;padding:18px 20px 16px;background:white;border-bottom:1px solid var(--line)}
+.controls label:nth-child(3){min-width:375px;flex:1;grid-template-columns:minmax(0,1fr)}
+#market{width:100%;min-width:0}
+.actions{display:flex;gap:8px}#status{margin-right:auto;font-variant-numeric:tabular-nums;font-weight:600}
+.info{display:flex;flex-wrap:wrap;gap:10px 20px;font-size:15px;color:var(--dim);padding:10px 20px;background:#edf5f5}
+.card,details{background:#fff;border:1px solid var(--line);border-radius:10px;overflow:hidden;margin:12px 0}
+img{display:block;width:100%;height:auto;max-width:1200px;margin:0 auto}img[hidden],a[hidden],details[hidden]{display:none}
+summary{font-weight:630;font-size:18px;color:var(--teal);cursor:pointer;padding:15px 20px}
+.pad{padding:0 20px 21px;overflow:auto}
+table{border-collapse:collapse;font-variant-numeric:tabular-nums;white-space:nowrap;font-size:16px;width:100%;margin:.8em 0}
+th,td{padding:8px 12px;border-bottom:1px solid #dbe6ea;text-align:right}th{background:#e8f2f3}th:first-child,td:first-child{text-align:left}
+.links{display:flex;flex-wrap:wrap;gap:18px;margin:14px 0;font-size:16px}
+.eyebrow{font-weight:600;text-transform:uppercase;letter-spacing:.1em;font-size:13px;color:#96ded3}
+.scores{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;padding:16px 20px 10px}
+.scores div{border:1px solid #d8e5e5;border-radius:8px;background:#f7fbfa;padding:10px 14px;color:#43616f;font-size:14px}
+.scores b{color:#142d42;font-size:21px;display:block;font-variant-numeric:tabular-nums}
+.source{font-size:14px;color:#416077;padding:0 22px 6px}
+@media(max-width:740px){.scores{grid-template-columns:1fr 1fr;padding:10px}body{font-size:16px}.controls{padding:12px}.controls label{flex:1}.actions{width:100%;justify-content:space-between}.info{padding:10px 12px}.controls label:nth-child(3){min-width:70%}.pad{padding:0 12px 14px}img{min-width:780px}.canvas{overflow:auto}header{padding:22px 0}}
+</style></head>
+<body>
+<header><div>
+<span class="eyebrow">Simulated markets · Six sessions each</span>
+<h1>400 qualified markets</h1>
+<p>Each population has 100 markets, with 25 per network type. Every market passed all seven growth rate checks against SPY and a separate visual review of the same six sessions.</p>
+</div></header>
+<main>
+<div class="card">
+<div class="controls">
+<label>Investors<select id="size"><option value="">All sizes</option>@@SIZES@@</select></label>
+<label>Network<select id="network"><option value="">All networks</option>@@GRAPHS@@</select></label>
+<label>Market<select id="market"></select></label>
+<div class="actions"><button type="button" id="prev">← Previous</button><button type="button" class="primary" id="next">Next →</button><button type="button" id="reset">Clear filters</button></div>
+</div>
+<div class="info">
+<span id="status" aria-live="polite"></span>
+<span id="rate"></span><a href="#" id="data" download>Minute data (.csv.gz)</a>
+</div>
+<div class="scores">
+<div>Initial policy preference <i>J</i><b id="pref"></b></div>
+<div>Entropy of the initial draw<b id="entropy"></b></div>
+<div>Mean policy energy<b id="energy"></b></div>
+<div>Distinct initial policies<b id="distinct"></b></div>
+</div>
+<div class="source" id="source"></div>
+<div class="canvas"><img id="chart" alt="Price, growth rate distribution, normal fit and two autocorrelation curves" width="1200" height="1180"></div>
+</div>
+<details id="zoom"><summary>Inspect the six sessions separately</summary>
+<div class="canvas"><img id="detail" alt="Six sessions on a shared price scale with expanded time axes" width="1120" height="620"></div></details>
+<details><summary>Growth rate statistics by population</summary><div class="pad">
+<p>Each row gives the median of each statistic across 100 selected markets or 136 overlapping SPY windows. Signed and absolute refer to autocorrelations at the stated lag. We used these statistics to select the markets, so the comparison describes the sample and cannot test the model on new data.</p>
+<table><thead><tr><th>Investors</th><th>Excess kurtosis</th><th>Signed 1 min</th><th>Absolute 1 min</th><th>Absolute 10 min</th><th>Absolute 50 min</th></tr></thead>
+<tbody>@@SUMMARY@@</tbody></table>
+<a href="medians.csv" download>Download the four population medians</a>
+</div></details>
+<details><summary>What the policy numbers mean</summary><div class="pad">
+<p>Each investor draws a policy at entry and keeps it until exit. An investor’s intention can be in one of five states, from selling to buying. In the three interior states, the policy uses a neighbor signal from −2 to +2 to choose a step toward selling (−1), no change (0) or a step toward buying (+1).</p>
+<p>To calculate alignment <i>A</i>, multiply each step by half its signed neighbor signal and sum over all 15 instructions. The initial draw assigns energy <i>E = −JA</i> to a policy and gives it probability proportional to <i>exp(−E)</i>. A negative preference <i>J</i> favors steps against neighbors. At <i>J</i> = 0, all 14,348,907 possible policies are equally likely.</p>
+<p>Entropy measures the uncertainty of the policy draw in nats, using natural logarithms. The energy and distinct count describe the actual initial population. The index also gives empirical entropy from the observed policy frequencies. Replacement investors draw policies influenced by news at entry.</p>
+</div></details>
+<details><summary>Selection, baseline pass rates and files</summary><div class="pad">
+<p>We selected 253 markets from the balanced baseline, 91 from earlier exploration and 56 from the targeted supplement. We filled each population and network group in that order, using the first qualifying starts in the planned sequence within each source. The supplement ended when every group had at least 25 passes.</p>
+<table><thead><tr><th>Investors</th><th>Listening seats</th><th>Baseline</th><th>Earlier</th><th>New</th><th>Selected</th><th>Baseline pass rate</th></tr></thead>
+<tbody>@@RATES@@</tbody></table>
+<p>The pass rates use all 512 baseline attempts at each size. The new runs targeted unfilled groups and stopped according to their results. The sample of 400 gives equal weight to each group. Use the baseline attempts to estimate how often the generator qualifies.</p>
+<div class="links"><a href="markets.csv" download>All 400 markets</a><a href="settings.csv" download>By network</a><a href="attempts.csv" download>All attempts</a><a href="screening.csv" download>Failed checks by group</a><a href="README.md">Data guide</a></div>
+</div></details>
+<details><summary>Market settings and the seven checks</summary><div class="pad">
+<p>Two exchanges each have half the investors. Randomly selected seats retain access to neighbors. All other seats use a neutral neighbor signal. Everyone can trade and respond to news. Investors who run out of shares or cannot afford one share leave. Each replacement inherits the seat’s access and receives 1,000 cash units, ten shares and a new policy.</p>
+<p>Grid and preferential attachment markets use policies biased toward opposing neighbors. Small-world and random markets have no average social bias. The network and social policy vary together, so comparing these groups alone cannot establish a network effect. After a one-share trade, continuing investors reverse their trading intention. Each dealer starts with 2,000 shares and matching cash.</p>
+<p>The simulator advances by 1/60 minute. The multiplier on direct news response is 512 divided by the investor population. News persistence and changes in dealer offers remain external inputs.</p>
+<p>Each price is the last transaction price at the minute close. The continuously compounded growth rate is gⱼ = ln(Pⱼ / Pⱼ₋₁) / Δt with Δt = 1 minute. Each session contributes 389 growth rates. Growth rates and lagged pairs stay within a session.</p>
+<p>The reference uses 136 overlapping six-session windows of SPY, an exchange-traded fund tracking the S&amp;P 500. Five statistics must fall within their respective 10th to 90th percentile ranges. These are excess kurtosis, the signed growth rate autocorrelation at one minute and the absolute growth rate autocorrelations at one, ten and 50 minutes. The other two compare both curves to the SPY medians over lags 1–50. The root mean square error limits are approximately 0.03596 for signed growth and 0.08438 for absolute growth. Qualification uses the unrounded limits.</p>
+<p>The screen leaves volatility magnitude unconstrained. The median growth rate standard deviation is @@MEDIAN@@% per minute in this sample and 0.0269% per minute in the SPY reference windows. The normal fit and 95% bands around zero are visual references.</p>
+</div></details>
+</main>
+<script>
+const items = [@@DATA@@];
+const el = id => document.getElementById(id);
+const size = el("size"), network = el("network"), market = el("market");
+let choices = [];
+function show(i) {
+  const ok = choices.length > 0;
+  for(const id of ["detail","chart","zoom","data"]) el(id).hidden = !ok;
+  market.disabled = !ok;
+  el("prev").disabled = el("next").disabled = choices.length < 2;
+  if (!ok) {
+    el("status").textContent = "No qualifying market for this combination. Clear filters to see all markets.";
+    el("rate").textContent = "";
+    return;
+  }
+  i=(i+choices.length)%choices.length;
+  market.selectedIndex = i;
+  const m=choices[i];
+  el("chart").src=m.chart;
+  el("detail").src=m.detail;
+  el("status").textContent="Market "+(i+1)+" of "+choices.length+"  ·  Start "+m.seed;
+  el("rate").textContent="Growth rate SD  "+m.sd+"% per minute";
+  el("data").href=m.file;
+  el("pref").textContent=m.pref;
+  el("entropy").textContent=m.entropy+" nats";
+  el("energy").textContent=m.energy;
+  el("distinct").textContent=m.distinct;
+  el("source").textContent=m.source+" · Market "+m.number+" of 100 at this size · "+m.listen+" listening seats";
+}
+function filterItems(){
+  choices=items.filter(m=>(!size.value||size.value===m.n)&&(!network.value||network.value===m.graph));
+  market.replaceChildren(...choices.map(m=>new Option(m.label)));
+  show(0);
+}
+size.onchange=network.onchange=filterItems;
+market.onchange=()=>show(market.selectedIndex);
+el("prev").onclick=()=>show(market.selectedIndex-1);
+el("next").onclick=()=>show(market.selectedIndex+1);
+el("reset").onclick=()=>{size.value="";network.value="";filterItems();};
+filterItems();
+</script></body></html>

@@ -1,0 +1,17 @@
+population,graph,social,selected,baseline,exploratory,additional
+524288,grid,-0.75,25,25,0,0
+524288,preferential,-0.75,25,16,1,8
+524288,random,0.0,25,9,4,12
+524288,smallworld,0.0,25,17,2,6
+131072,grid,-0.75,25,20,5,0
+131072,preferential,-0.75,25,19,4,2
+131072,random,0.0,25,15,9,1
+131072,smallworld,0.0,25,20,5,0
+32768,grid,-0.75,25,14,7,4
+32768,preferential,-0.75,25,16,3,6
+32768,random,0.0,25,11,6,8
+32768,smallworld,0.0,25,19,3,3
+8192,grid,-0.75,25,12,11,2
+8192,preferential,-0.75,25,12,12,1
+8192,random,0.0,25,16,9,0
+8192,smallworld,0.0,25,12,10,3
