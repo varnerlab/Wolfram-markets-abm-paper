@@ -1,0 +1,11 @@
+# Keep the archived checksums and CSV comparisons stable across Git clients.
+*.csv text eol=lf
+*.html text eol=lf
+*.md text eol=lf
+*.svg text eol=lf
+*.jl text eol=lf
+*.zsh text eol=lf
+*.toml text eol=lf
+SHA256SUMS text eol=lf
+*.gz binary
+*.jls binary

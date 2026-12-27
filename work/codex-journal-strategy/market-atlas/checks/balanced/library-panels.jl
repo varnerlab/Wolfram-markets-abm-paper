@@ -227,7 +227,7 @@ function gallery(io,r)
     # Verify minute order, market identity and the random start before drawing any path.
     t = CSV.read(r.file,DataFrame;ntasks=1)
     @assert t.minute==1:2340 && r.population==2r.side^2 && isfile(r.file)
-    @assert r.file==joinpath(library_folder(r),"$(r.seed).csv.gz") && all(0 .<= t.covered .<= r.population)
+    @assert normpath(r.file)==normpath(joinpath(library_folder(r),"$(r.seed).csv.gz")) && all(0 .<= t.covered .<= r.population)
     @assert r.fixed && r.budget==512 && r.inventory==2000 && r.width==0.375 && r.reset=="reverse"
     price = t.price
 

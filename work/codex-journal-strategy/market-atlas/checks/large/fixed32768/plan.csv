@@ -1,0 +1,9 @@
+group,side,population,inventory,delay,config,graph,social,reset,width,budget,seed,file
+fixed32768,128,32768,2000,1,31,smallworld,0.0,reverse,0.375,512,62716403,checks/large/fixed32768/fixed32768-32768-512-0.375-31-62716403.csv.gz
+fixed32768,128,32768,2000,1,15,grid,-0.75,reverse,0.375,512,62716407,checks/large/fixed32768/fixed32768-32768-512-0.375-15-62716407.csv.gz
+fixed32768,128,32768,2000,1,39,preferential,-0.75,reverse,0.375,512,62716411,checks/large/fixed32768/fixed32768-32768-512-0.375-39-62716411.csv.gz
+fixed32768,128,32768,2000,1,7,random,0.0,reverse,0.375,512,62716415,checks/large/fixed32768/fixed32768-32768-512-0.375-7-62716415.csv.gz
+fixed32768,128,32768,2000,1,31,smallworld,0.0,reverse,0.375,512,62716419,checks/large/fixed32768/fixed32768-32768-512-0.375-31-62716419.csv.gz
+fixed32768,128,32768,2000,1,15,grid,-0.75,reverse,0.375,512,62716423,checks/large/fixed32768/fixed32768-32768-512-0.375-15-62716423.csv.gz
+fixed32768,128,32768,2000,1,39,preferential,-0.75,reverse,0.375,512,62716427,checks/large/fixed32768/fixed32768-32768-512-0.375-39-62716427.csv.gz
+fixed32768,128,32768,2000,1,7,random,0.0,reverse,0.375,512,62716431,checks/large/fixed32768/fixed32768-32768-512-0.375-7-62716431.csv.gz

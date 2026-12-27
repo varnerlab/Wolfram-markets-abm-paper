@@ -2,14 +2,13 @@
 
 Open [the offline report](../../POLICY-ENTROPY.html) for the results. The slider selects among 61 exact founder distributions. Only the three indicated social preferences were simulated. The intermediate redraw probabilities in section 4 describe one isolated investor.
 
-Run the following commands in `work/codex-journal-strategy/market-atlas` using Julia 1.13.5 and the existing studies environment. The command sequence reuses recorded histories. The reference and replay checks still run. The two market scripts may each take several minutes without cached histories because they preserve all 197,800 one-second updates per market.
+After [setup](../../../README.md), run the following commands in `work/codex-journal-strategy/market-atlas` in a separate checkout. They write directly to the experiment directories. The command sequence reuses recorded histories. The reference and replay checks still run. The two market scripts may each take several minutes without cached histories because they preserve all 197,800 one-second updates per market.
 
 ```sh
-export JULIA_DEPOT_PATH="$PWD/../depot:$HOME/.julia" TMPDIR="$PWD/../tmp"
 export JULIA_NUM_PRECOMPILE_TASKS=1 JULIA_IMAGE_THREADS=1
 export OPENBLAS_NUM_THREADS=1 VECLIB_MAXIMUM_THREADS=1
 run_policy_experiment() {
-    julia --startup-file=no --project=../../../studies --gcthreads=1 -t "$1,0" "checks/entropy/$2.jl"
+    julia --startup-file=no --project=. --gcthreads=1 -t "$1,0" "checks/entropy/$2.jl"
 }
 run_policy_experiment 1 reference
 run_policy_experiment 1 ensemble
@@ -33,4 +32,4 @@ The main [effects](effects.csv) subtract contrarian from following at each start
 
 The reference checks reproduced 5 passes in 32 archived histories and two full 512-investor paths. The follow-up replayed both directions of one 8,192-investor start with redrawing disabled. Every recorded minute and every decision count matched. The [failure counts](failures.csv) and [follow-up counts](memory/failures.csv) keep the seven tests separate. Multiple misses can belong to one market.
 
-The original scripts for each extension are in the respective `source` directories. The copies used here still read the existing market engine, environment and SPY targets in the atlas. For a fresh simulation, use a separate working copy with empty experiment path directories and the same reference inputs.
+The scripts use the market engine in this repository and the SPY targets in the atlas. For a fresh simulation, use a separate working copy with empty experiment path directories and the same reference inputs.

@@ -16,8 +16,8 @@ function import_prior()
         @assert r.reset=="reverse" && r.width==0.375 && r.budget==512 && r.inventory==2000
         @assert r.limit==ACCESS[only(findall(==(r.population),POPS))]
         @assert any(c->c.config==r.config && c.graph==r.graph && c.social==r.social,BASE)
-        name = joinpath("paths","market-$(r.seed).csv.gz")
-        @assert r.path==joinpath(r.collection,name)
+        name = "paths/market-$(r.seed).csv.gz" # use forward slashes for the offline viewer
+        @assert r.path==r.collection*"/"*name
         cp(r.path,joinpath(COLLECTION,name);force=true)
         r.path = name
         source = r.collection=="Baseline-Markets" ? "baseline" : "library"

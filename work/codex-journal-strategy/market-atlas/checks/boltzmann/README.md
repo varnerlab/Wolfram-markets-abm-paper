@@ -4,14 +4,13 @@ Open [the local viewer](../../BOLTZMANN.html) in the market atlas. Keep the orig
 
 ## Reproduce the calculation
 
-Start in `work/codex-journal-strategy/market-atlas` with Julia 1.13.5 and the existing studies environment. No command below runs a new trading history. The `source` folder contains copies of the earlier scripts used in developing this analysis.
+After [setup](../../../README.md), run `julia --startup-file=no run.jl boltzmann` from `work/codex-journal-strategy/market-atlas` to check the nine tables in isolation. The following individual commands also rebuild the viewer and write directly to the working tree. They use saved trading histories.
 
 ```sh
-export JULIA_DEPOT_PATH="$PWD/../depot:$HOME/.julia" TMPDIR="$PWD/../tmp"
 export OPENBLAS_NUM_THREADS=1 VECLIB_MAXIMUM_THREADS=1
 export JULIA_NUM_PRECOMPILE_TASKS=1 JULIA_IMAGE_THREADS=1
 run_policy_archive() {
-    julia --startup-file=no --project=../../../studies --gcthreads=1 -t "$1,0" "checks/boltzmann/$2.jl"
+    julia --startup-file=no --project=. --gcthreads=1 -t "$1,0" "checks/boltzmann/$2.jl"
 }
 run_policy_archive 8 founders
 run_policy_archive 1 comparisons

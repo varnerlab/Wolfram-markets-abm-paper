@@ -27,7 +27,7 @@ function export_pass(row)
     raw = CSV.read(row.output,DataFrame;ntasks=1)
     @assert size(raw)==(2340,26)
     id = string(row.seed)
-    name = joinpath("paths","market-$id.csv.gz")
+    name = "paths/market-$id.csv.gz" # portable relative URL in the data index
     file = joinpath(COLLECTION,name)
     digest = bytes2hex(sha256(reinterpret(UInt8,raw.price)))
     data = bars(raw)

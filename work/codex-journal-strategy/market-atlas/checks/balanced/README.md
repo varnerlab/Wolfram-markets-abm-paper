@@ -1,18 +1,17 @@
 # Rebuild the 400-market collection
 
-The [portable data guide](../../Markets-400/README.md) describes the files, policy measurements and SPY checks. These scripts use the original minute files and the archived SPY targets in the market atlas. Start in `work/codex-journal-strategy/market-atlas` with Julia 1.13.5 and the existing studies environment.
+The [portable data guide](../../Markets-400/README.md) describes the files, policy measurements and SPY checks. These scripts use the original minute files and the archived SPY targets in the market atlas. After [setup](../../../README.md), run `julia --startup-file=no run.jl rebuild` from `work/codex-journal-strategy/market-atlas` for an isolated reproduction. The individual commands below write directly to the working tree. Use a separate checkout for them.
 
 ## Generate and inspect
 
-The supplement used `/bin/zsh checks/balanced/run.zsh` on this Mac. The script uses eight Julia workers and starts by checking the previous validation result of five passes in 32 histories. It verifies each saved batch plan before reusing the results. An incomplete batch resumes from the same seeds. The baseline and earlier exploratory files stay separate. The `source` folder holds copies of earlier scripts and the original index. The running code loads the atlas simulation through `size-audit.jl`.
+The optional Zsh command `zsh checks/balanced/run.zsh` resumes the supplemental generator from saved batches. The script uses eight Julia workers and starts by checking the previous validation result of five passes in 32 histories. It verifies each saved batch plan before reusing the results. An incomplete batch resumes from the same seeds. The baseline and earlier exploratory files stay separate. The `source` folder includes the policy distribution calculation and the original index of qualifying markets. The code loads the atlas simulation through `size-audit.jl`.
 
 Each batch has eight starts at one population. For each slot, choose the network with the largest remaining deficit divided by one plus its number of slots already allocated in that batch. Break ties in the order small-world, grid, preferential attachment, random. Update the deficits after the entire batch. Within each population and network, keep the first qualifying starts in assignment order up to the target of 25, including the archived selections.
 
 ```sh
-export JULIA_DEPOT_PATH="$PWD/../depot:$HOME/.julia" TMPDIR="$PWD/../tmp"
 export OPENBLAS_NUM_THREADS=1 VECLIB_MAXIMUM_THREADS=1 JULIA_NUM_PRECOMPILE_TASKS=1 JULIA_IMAGE_THREADS=1
 run_market_check() {
-    julia --startup-file=no --project=../../../studies --gcthreads=1 -t "$1,0" "checks/balanced/$2.jl" "${@:3}"
+    julia --startup-file=no --project=. --gcthreads=1 -t "$1,0" "checks/balanced/$2.jl" "${@:3}"
 }
 run_market_check 1 checkpoint
 ```
